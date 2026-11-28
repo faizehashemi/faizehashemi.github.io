@@ -21,3 +21,20 @@ describe('departure: Makkah → Madina airport', () => {
     it('by road: the UMS time as it is', () => expect(lastOut(group({ departure: { date: '2026-11-20', time: '18:00', flight: 'BUS-BUS', port: 'MADINA' } }))).toEqual(['makkah', '2026-11-20', '18:00']));
     it('the setting changes it', () => expect(staysOf(group(), { ...cfg, makkahMedinaDepHours: 9 }).stays[0].end).toEqual({ date: '2026-11-20', time: '09:00' }));
 });
+
+import { tripOf, itineraryHTML } from '@core/itinerary.js';
+describe('itinerary letter follows Setup times', () => {
+    const slip = { id: 1, site: 'makkah', checkin_date: '2026-11-01', checkin_time: '13:00', checkout_date: '2026-11-05', checkout_time: '07:00',
+        ums: { ref: 'R1', seg: 1, itinerary: 'MAKKAH → MADINA', arrival: { date: '2026-11-01', time: '10:00', port: 'JEDDAH' }, departure: { date: '2026-11-20', time: '18:00', flight: 'SV 2', port: 'JEDDAH' } } };
+    it('the other city uses the given transfer time and lead hours', () => {
+        const t = tripOf(slip, [slip], { ...UMS, transferCheckinTime: '15:30', departureLeadHours: 5 });
+        expect(t.legs[1].in).toEqual({ date: '2026-11-05', time: '15:30' });
+        expect(t.legs[1].out).toEqual({ date: '2026-11-20', time: '13:00' });
+    });
+    it('Wada Sabaq: 4 PM the day before leaving this hotel, MP floor, no Mawaid card', () => {
+        const t = tripOf(slip, [slip], UMS);
+        expect(t.wada).toEqual({ date: '2026-11-04', time: '16:00' });
+        const h = itineraryHTML(t);
+        expect(h).toContain('Wada Sabaq'); expect(h).toContain('MP floor'); expect(h).not.toContain('Mawaid');
+    });
+});

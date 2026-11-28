@@ -4,7 +4,7 @@
 // itineraryHTML() draws the A4 letter.
 
 import { SITES, UMS } from '../config.js';
-import { shiftTime } from './settings.js';
+import { shiftTime, umsConfigNow } from './settings.js';
 import { byRoad, baseSh, departAt } from './ums.js';
 
 const CITY_LABEL = { MAKKAH: 'Makkah', MADINA: 'Medina' };
@@ -30,7 +30,7 @@ const slipSite = (s) => s.site || String(s.ums?.key || '').split('|')[1] || '';
  * @param all   every slip of this site (db.all())
  * @returns the trip: route, group, pax, arrival / departure, `stops` (own stays and added stops in order) and `legs` (the UMS stays only)
  */
-export function tripOf(slip, all = [], cfg = UMS) {
+export function tripOf(slip, all = [], cfg = umsConfigNow(slipSite(slip) || undefined)) {
     const u = slip.ums || null;
     const site = slipSite(slip);
     const myCity = SITE_CITY(site);
@@ -44,8 +44,9 @@ export function tripOf(slip, all = [], cfg = UMS) {
         const own = city === myCity ? (u ? mine.find(s => (s.ums?.seg || 1) === seen[city]) : slip) : null;
         return { city, label: CITY_LABEL[city] || city, own: own || null, here: !!own && own.id === slip.id };
     });
+    // the other city's stays and the arrival / departure follow Setup → Stays & travel (the hotel stays are the slips' own times)
     const A = u?.arrival && (byRoad(u.arrival) ? { date: u.arrival.date, time: u.arrival.time } : shiftTime(u.arrival.date, u.arrival.time, +cfg.arrivalCommuteHours));
-    const D = u?.departure && departAt(u.departure, cities[cities.length - 1], cfg);
+    const D = u?.departure && departAt(u.departure, cities[cities.length - 1], cfg, u.depAirport);
     const at = (date, time) => (date ? { date, time: time || '' } : null);
     legs.forEach((l, i) => {
         const prev = legs[i - 1], next = legs[i + 1];
@@ -74,6 +75,8 @@ export function tripOf(slip, all = [], cfg = UMS) {
         name: norm(slip.tour_name), leader: norm(slip.group_leader), sh: norm(baseSh(slip.sh_no) || slip.sh_no),
         arrival: u?.arrival || null, departure: u?.departure || null, depFrom: legs.at(-1)?.label || '',
         hasMakkah: cities.includes('MAKKAH'),
+        // Wada Sabaq: the day before the group leaves this hotel (its last stay here), else the day before the departure
+        wada: (() => { const d = [...legs].reverse().find(l => l.own)?.out?.date || D?.date || u?.departure?.date; return d ? shiftTime(d, '16:00', -24) : null; })(),
     };
 }
 
@@ -137,14 +140,14 @@ export const ITINERARY_CSS = `
 .itin .foot b { color: #2b2217; }
 `;
 
-// "Instructions": kanban cards — Wifi, Regular Sabaq, Mawaid (the notice screens in the lobby have the details)
-function instructions(site) {
+// "Instructions": kanban cards — Wifi, Regular Sabaq, Wada Sabaq (1 day before departure, 4 PM, MP floor)
+function instructions(site, wada) {
     const card = (c, icon, tag, title, text) => `<div class="kc" style="--c:${c}"><span class="tag">${icon} ${tag}</span><h3>${title}</h3><p>${text}</p></div>`;
     const wifi = site === 'makkah' ? 'Select <b>“MH”</b> · Username <b>1448</b> · Password <b>m5253</b>' : 'The network and password are on the notice screens in the lobby.';
     return `<h2>Instructions</h2><div class="kb">
     ${card('#5f73d8', '📶', 'Connect', 'Wifi', wifi)}
     ${card('#3a8f6b', '📖', 'Daily', 'Regular Sabaq', '<b>10 AM</b>, from the day after arrival.')}
-    ${card('#c27a1a', '🍽️', 'Meals', 'Mawaid timings', 'Breakfast, lunch and dinner — see the notice screens (signage) for the timings and the floor.')}
+    ${card('#c27a1a', '🤲', 'Before you leave', 'Wada Sabaq', `${wada ? `<b>${esc(when(wada))}</b>` : '<b>4 PM</b>, 1 day before departure'}<br>at the <b>MP floor</b>.`)}
   </div>`;
 }
 
@@ -169,7 +172,7 @@ export function itineraryHTML(trip) {
   </div>
   <h2>Pax</h2>
   <div class="pax"><div><span>Gents</span><b>${p.gents}</b></div><div><span>Ladies</span><b>${p.ladies}</b></div><div><span>Children</span><b>${p.children}</b></div><div><span>Infants</span><b>${p.infants}</b></div><div class="tot"><span>Total</span><b>${p.total}</b></div></div>
-  ${instructions(trip.site)}
+  ${instructions(trip.site, trip.wada)}
   <div class="foot">${trip.hasMakkah ? 'Makkah Atraaf Ziyarat time will be informed later.<br>' : ''}<b>Please complete your checkout / Lawazim formalities at least 24 hours before your checkout date &amp; time.</b><br>Lawazim to be paid in Saudi Arabian Riyals only (cash or credit card).</div>
 </div></section>`;
 }

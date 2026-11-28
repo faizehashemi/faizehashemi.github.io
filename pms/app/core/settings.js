@@ -45,7 +45,7 @@ export function to12h(hhmm) {
 }
 
 // the site on the page address (#/makkah/…): an owner admin gets that site's values; a login of one site always gets its own
-const siteOfHash = () => { const m = String(location.hash || '').match(/^#\/([a-z]+)\//); return m ? m[1] : null; };
+const siteOfHash = () => { const m = String(globalThis.location?.hash || '').match(/^#\/([a-z]+)\//); return m ? m[1] : null; };
 const cacheKey = (site) => `${CACHE_KEY}:${site || 'all'}`;
 const readCache = (site) => { try { return JSON.parse(localStorage.getItem(cacheKey(site)) || 'null'); } catch { return null; } };
 const cachedBy = {};
@@ -87,6 +87,22 @@ export async function umsConfig() {
         makkahMedinaDepHours: s.makkah_medina_dep_hours ?? UMS.makkahMedinaDepHours,
         transferCheckinTime: s.transfer_checkin_time,
         transferCheckoutTime: s.transfer_checkout_time,
+    };
+}
+
+/** The same rules at once, from the copy of the settings this computer last loaded (no room capacities) — for the itinerary letter, which is
+ *  drawn while printing and cannot wait for the server. Each call also refreshes the copy in the background for the next letter. */
+export function umsConfigNow(site = siteOfHash()) {
+    const pick = (scope) => cachedBy[scope || 'all'] ?? (cachedBy[scope || 'all'] = readCache(scope));
+    const s = { ...DEFAULTS, ...(pick(site)?.settings || pick(null)?.settings || {}) };
+    if (!umsConfigNow.busy && globalThis.window && globalThis.document) { umsConfigNow.busy = true; loadSettings(site).catch(() => { }).finally(() => { setTimeout(() => { umsConfigNow.busy = false; }, 60000); }); }
+    return {
+        ...UMS,
+        arrivalCommuteHours: Number(s.arrival_commute_hours ?? UMS.arrivalCommuteHours),
+        departureLeadHours: Number(s.departure_lead_hours ?? UMS.departureLeadHours),
+        makkahMedinaDepHours: Number(s.makkah_medina_dep_hours ?? UMS.makkahMedinaDepHours),
+        transferCheckinTime: s.transfer_checkin_time || UMS.transferCheckinTime,
+        transferCheckoutTime: s.transfer_checkout_time || UMS.transferCheckoutTime,
     };
 }
 
