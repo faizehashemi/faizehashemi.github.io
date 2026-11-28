@@ -28,8 +28,8 @@ describe('itinerary letter follows Setup times', () => {
         ums: { ref: 'R1', seg: 1, itinerary: 'MAKKAH → MADINA', arrival: { date: '2026-11-01', time: '10:00', port: 'JEDDAH' }, departure: { date: '2026-11-20', time: '18:00', flight: 'SV 2', port: 'JEDDAH' } } };
     it('the other city uses the given transfer time and lead hours', () => {
         const t = tripOf(slip, [slip], { ...UMS, transferCheckinTime: '15:30', departureLeadHours: 5 });
-        expect(t.legs[1].in).toEqual({ date: '2026-11-05', time: '15:30' });
-        expect(t.legs[1].out).toEqual({ date: '2026-11-20', time: '13:00' });
+        expect((t.legs[1] as any).in).toEqual({ date: '2026-11-05', time: '15:30' });
+        expect((t.legs[1] as any).out).toEqual({ date: '2026-11-20', time: '13:00' });
     });
     it('Wada Sabaq: 4 PM the day before leaving this hotel, MP floor, no Mawaid card', () => {
         const t = tripOf(slip, [slip], UMS);
