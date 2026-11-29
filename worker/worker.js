@@ -1437,12 +1437,12 @@ async function hrPublic(p, m, url, req, env) {
         if (!sent.length && !fresh) throw new HttpError(400, 'Scan your face again. / আবার মুখ স্ক্যান করুন।');
         const fd = sent.length ? faceBest(faceSet(s.face), sent) : scan.fd;
         if (!sent.length) { b.blink = !!scan.blink; if (!b.selfie) b.selfie = scan.selfie; if (!Number.isFinite(Number(b.lat)) || b.lat == null) { b.lat = scan.lat; b.lng = scan.lng; b.acc = scan.acc; } }
-        if (fresh) await env.DB.prepare('UPDATE hr_tokens SET scan = NULL WHERE token = ?').bind(tk.token).run();
         const lat = b.lat == null ? NaN : Number(b.lat), lng = b.lng == null ? NaN : Number(b.lng), acc = Math.round(Number(b.acc) || 0);
         const dist = st.geo.lat != null && Number.isFinite(lat) && Number.isFinite(lng) ? metres(st.geo, { lat, lng }) : null;
         const flags = [];
-        const last = await env.DB.prepare(`SELECT kind, at FROM hr_attendance WHERE staff_id = ? AND day = ? AND kind IN ('in', 'out') ORDER BY at DESC LIMIT 1`).bind(s.id, day).first();
-        const kind = b.kind === 'in' || b.kind === 'out' ? b.kind : (last && last.kind === 'in' ? 'out' : 'in');
+        const last = await hrLastPunch(env, s.id);
+        const kind = last && last.kind === 'in' ? 'out' : 'in';
+        const pday = kind === 'out' ? last.day : day;   // an OUT belongs to its IN's day (night shifts)
         const at = riyadhNow().slice(0, 16), selfie = hrPic(b.selfie, 90e3), device = text(b.device, 40);
         const reject = async (why, code) => {   // kept: a refused attempt is a record too (who tried, where, how close the face was)
             await env.DB.prepare(`INSERT INTO hr_attendance (site, staff_id, kind, at, day, lat, lng, acc, dist, face_dist, blink, selfie, device, ip, source, flags, note) VALUES (?, ?, 'refused', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'selfie', ?, ?)`)
@@ -1456,10 +1456,16 @@ async function hrPublic(p, m, url, req, env) {
             if (dist > st.geo.radius) await reject(`You are ${dist} m away from work. / আপনি কর্মস্থল থেকে ${dist} মিটার দূরে।`, 'outside');
             if (acc > 150) flags.push('low-accuracy');
         }
-        if (last && Date.parse(at + 'Z') - Date.parse(last.at + 'Z') < 120e3) throw new HttpError(409, 'Already done just now. / এইমাত্র হয়ে গেছে।');
+        // a double tap: with a scan pass, the scan is used up atomically below (one save per scan, so IN then OUT a few seconds apart is fine);
+        // the old page sends its face each time, so a repeat within 20 s is refused instead
+        if (last && sent.length && Date.parse(at + 'Z') - Date.parse(last.at + 'Z') < 20e3) throw new HttpError(409, `Already done at ${last.at.slice(11, 16)}. / এইমাত্র হয়ে গেছে।`);
+        if (!sent.length) {
+            const used = await env.DB.prepare('UPDATE hr_tokens SET scan = NULL WHERE token = ? AND scan IS NOT NULL').bind(tk.token).run();
+            if (!used.meta.changes) throw new HttpError(400, 'Scan your face again. / আবার মুখ স্ক্যান করুন।');
+        }
         if (device) { const other = await env.DB.prepare(`SELECT COUNT(DISTINCT staff_id) AS n FROM hr_attendance WHERE site = ? AND device = ? AND staff_id != ? AND at >= ?`).bind(site, device, s.id, new Date(Date.now() + 3 * 3600e3 - 12 * 3600e3).toISOString().slice(0, 16)).first(); if (other && other.n) flags.push('shared-phone'); }
         await env.DB.prepare(`INSERT INTO hr_attendance (site, staff_id, kind, at, day, lat, lng, acc, dist, face_dist, blink, selfie, device, ip, source, flags, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'selfie', ?, '')`)
-            .bind(site, s.id, kind, at, day, lat, lng, acc || null, dist, Math.round(fd * 1000) / 1000, b.blink ? 1 : 0, selfie, device, ip, flags.join(',')).run();
+            .bind(site, s.id, kind, at, pday, lat, lng, acc || null, dist, Math.round(fd * 1000) / 1000, b.blink ? 1 : 0, selfie, device, ip, flags.join(',')).run();
         return json({ ok: true, kind, at, dist, ...(await hrMine(env, site, s, day)) });
     }
     if (p === '/api/public/hr/task' && m === 'POST') {
@@ -1476,15 +1482,22 @@ async function hrPublic(p, m, url, req, env) {
     if (p === '/api/public/hr/leave' && m === 'POST') { await hrAddLeave(env, site, s.id, b, 'worker', null); return json(await hrMine(env, site, s, day)); }
     return null;
 }
+/** the last IN / OUT of the last 16 hours (selfie or machine) — an IN in it means the person is at work now */
+async function hrLastPunch(env, staffId) {
+    const since = new Date(Date.now() + 3 * 3600e3 - 16 * 3600e3).toISOString().slice(0, 16);
+    return env.DB.prepare(`SELECT kind, at, day FROM hr_attendance WHERE staff_id = ? AND kind IN ('in', 'out') AND at >= ? ORDER BY at DESC, id DESC LIMIT 1`).bind(staffId, since).first();
+}
 async function hrMine(env, site, s, day) {
+    const since = new Date(Date.now() + 3 * 3600e3 - 16 * 3600e3).toISOString().slice(0, 16);
     const [pu, ta, le] = await env.DB.batch([
-        env.DB.prepare(`SELECT kind, at FROM hr_attendance WHERE staff_id = ? AND day = ? AND kind IN ('in', 'out') ORDER BY at`).bind(s.id, day),
+        env.DB.prepare(`SELECT kind, at FROM hr_attendance WHERE staff_id = ? AND kind IN ('in', 'out') AND (day = ? OR at >= ?) ORDER BY at, id`).bind(s.id, day, since),
         env.DB.prepare('SELECT id, title, title_local, details, place, due, priority, need_photo, status, checklist, note, staff_ids FROM hr_tasks WHERE site = ? AND day = ? AND staff_ids LIKE ? ORDER BY due').bind(site, day, `%${s.id}%`),
         env.DB.prepare('SELECT type, from_day, to_day, status FROM hr_leaves WHERE staff_id = ? AND to_day >= ? ORDER BY from_day LIMIT 5').bind(s.id, day),
     ]);
     const tasks = ta.results.filter(t => JSON.parse(t.staff_ids || '[]').includes(s.id)).map(t => ({ ...t, staff_ids: undefined, checklist: JSON.parse(t.checklist || '[]') }));
     const last = pu.results[pu.results.length - 1];
-    return { me: { id: s.id, name: s.name, name_local: s.name_local, photo: s.photo, has_face: !!s.face }, today: pu.results, next: last && last.kind === 'in' ? 'out' : 'in', tasks, leaves: le.results };
+    const open = last && last.kind === 'in' && last.at >= since;
+    return { me: { id: s.id, name: s.name, name_local: s.name_local, photo: s.photo, has_face: !!s.face }, today: pu.results, next: open ? 'out' : 'in', tasks, leaves: le.results };
 }
 
 function rowToSlip(r) {
