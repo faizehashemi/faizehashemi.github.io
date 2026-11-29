@@ -6,10 +6,11 @@
     <meta name="theme-color" content="#0b1020">
     <title>Attendance · হাজিরা</title>
     <!--
-      HR check-in page (public link, no PMS login): https://pms.raajsoftware.com/hr/?site=makkah
-      1. the person types their 4-digit PIN (given by the manager)  2. sees their own photo and name — "is this you?"
-      3. checks in / out: front camera, look and blink (a printed photo or a screen cannot blink), the phone's location must be inside the workplace circle;
-         the PMS compares the face with the one the manager enrolled (worker.js hrPublic)  4. sees today's tasks: Start / Done (with a photo when asked)
+      HR check-in page (public link, no PMS login): https://pms.raajsoftware.com/hr/?site=makkah — no PIN: the face says who it is.
+      1. Scan face → the phone's location must be inside the workplace circle first ("arrive first, then Refresh")
+      2. full-screen scan (app/core/facescan.js): only the oval is searched, live hints, the screen lights the face when dark, blink to finish
+         (a printed photo or a screen cannot blink); the PMS finds the enrolled face that matches (worker.js /api/public/hr/identify)
+      3. their name and photo → Check IN / OUT in one tap (the scan is the proof)  4. today's tasks: Start / Done (with a photo when asked)
       5. asks for leave / sick leave (photo of a doctor's note). Pictures and descriptors are made here, in the phone; the decision is the server's.
     -->
     <style>
@@ -44,15 +45,33 @@
         .back { background: none; border: 0; color: #c7cbe0; font-size: 18px; padding: 10px 0; }
         .err { color: #fecaca; text-align: center; min-height: 1.4em; font-weight: 700; }
         .bar { height: 10px; border-radius: 99px; background: #26304f; overflow: hidden; margin: 10px 0; } .bar i { display: block; height: 100%; background: #f5d78e; width: 0; transition: width .3s; }
+        .hero { min-height: 120px; font-size: 26px; } .hero .ic { font-size: 56px; }
+        .tips { text-align: center; font-size: 15px; } .bar.done { opacity: .35; }
+        .scan { position: fixed; inset: 0; background: #000; z-index: 10; overflow: hidden; }
+        .scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        .scan .hole { position: absolute; left: 50%; top: 45%; width: min(76vw, 52vh); aspect-ratio: 3 / 4; transform: translate(-50%, -50%); border-radius: 50%;
+            box-shadow: 0 0 0 200vmax rgba(8, 12, 26, .78); border: 6px dashed #f5d78e; transition: border-color .15s, box-shadow .3s; }
+        .scan .hole.near { border-color: #fbbf24; border-style: solid; } .scan .hole.ok { border-color: #34d399; border-style: solid; }
+        .scan .hole.done { border-width: 12px; }
+        .scan.light .hole { box-shadow: 0 0 0 200vmax #fffdf5; }   /* low light: the screen around the oval is a white light on the face */
+        .scan.light .say, .scan.light .top { color: #0b1020; } .scan.light .say { background: none; } .scan.light .say.go { color: #b45309; } .scan.light .say.ok { color: #047857; } .scan.light .say .en { color: #374151; }
+        .scan .top { position: absolute; top: max(14px, env(safe-area-inset-top)); left: 0; right: 0; padding: 0 70px; display: flex; justify-content: center; gap: 10px; font-size: 28px; }
+        .scan .top span { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .16); filter: grayscale(1); opacity: .6; transition: all .2s; }
+        .scan .top span.on { background: #34d399; filter: none; opacity: 1; }
+        .scan .say { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 16px max(22px, env(safe-area-inset-bottom)); text-align: center; font-size: 26px; font-weight: 800; background: linear-gradient(transparent, #000d); }
+        .scan .say.go { color: #fde68a; animation: pulse 1s infinite; } .scan .say.ok { color: #6ee7b7; }
+        @keyframes pulse { 50% { transform: scale(1.06); } }
+        .scan .x { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .2); color: #fff; font-size: 24px; }
+        .scan.light .x { background: #0b102022; color: #0b1020; }
     </style>
 </head>
 <body>
 <main id="app"></main>
 <script type="module">
 import { API_URL } from '../app/config.js';
+import { loadFace, openCamera, stopCamera, scanLoop, describe, snap, blinker, HINT } from '../app/core/facescan.js';
 const api = (() => { try { return localStorage.getItem('pms_api_url') || API_URL; } catch { return API_URL; } })().replace(/\/+$/, '');
 const site = new URLSearchParams(location.search).get('site') || 'makkah';
-const FACE = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13';
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = (bn, en) => `<span class="bn">${bn}</span><span class="en">${en}</span>`;
@@ -64,109 +83,147 @@ async function post(path, b) {
     if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
     return j;
 }
-const resetSoon = (ms = 90000) => { clearTimeout(idle); idle = setTimeout(() => { token = ''; me = null; pinScreen(); }, ms); };   // the phone may be shared at the gate
+const resetSoon = (ms = 90000) => { clearTimeout(idle); idle = setTimeout(() => { token = ''; me = null; startScreen(); }, ms); };   // the phone may be shared at the gate
 const beep = (ok) => { try { const a = new AudioContext(), o = a.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, ok ? 180 : 500); } catch { } if (navigator.vibrate) navigator.vibrate(ok ? 80 : [200, 80, 200]); };
 
-// ---- 1. PIN ----
-function pinScreen(msg = '') {
-    let pin = '';
-    app.innerHTML = `<h1>${T('হাজিরা', 'Attendance')}</h1><p class="sub">${esc(cfg?.name || '')}</p>
-        <div class="card" style="text-align:center">${T('আপনার ৪ সংখ্যার নম্বর দিন', 'Type your 4-digit number')}</div>
-        <div class="pin">${[0, 1, 2, 3].map(i => `<span id="d${i}"></span>`).join('')}</div><p class="err" id="err">${esc(msg)}</p>
-        <div class="keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-k="${n}">${n}</button>`).join('')}<button class="dim" data-k="c">⌫</button><button data-k="0">0</button><button class="dim" data-k="x">✖</button></div>`;
-    const show = () => [0, 1, 2, 3].forEach(i => { document.getElementById('d' + i).textContent = pin[i] ? '●' : ''; });
-    app.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
-        const k = b.dataset.k;
-        if (k === 'c') pin = pin.slice(0, -1); else if (k === 'x') pin = ''; else if (pin.length < 4) pin += k;
-        show();
-        if (pin.length === 4) {
-            document.getElementById('err').textContent = '…';
-            try { const r = await post('/api/public/hr/who', { pin }); token = r.token; me = r; resetSoon(); confirmScreen(); }
-            catch (e) { beep(false); pin = ''; show(); document.getElementById('err').textContent = e.message; }
+// ---- 1. start: one big button (the camera and the sound need a tap); the face models load in the background meanwhile ----
+let pos = null, posAt = 0;
+function startScreen(msg = '') {
+    token = ''; me = null; clearTimeout(idle);
+    app.innerHTML = `<h1>${T('হাজিরা', 'Attendance')}</h1><p class="sub">${esc(cfg?.name || '')}</p>${msg}
+        <button class="big g hero" id="go"><span class="ic">📷</span>${T('মুখ স্ক্যান করুন', 'Scan your face')}</button>
+        <div class="card tips">${T('ফোন মুখের সামনে ধরুন · আলোর দিকে মুখ করুন · পলক ফেলুন', 'Hold the phone in front of your face · face the light · blink')}</div>
+        <div class="bar" id="lb"><i id="bar"></i></div><p class="sub" id="lbt" style="font-size:13px"></p>`;
+    const bar = document.getElementById('bar'), lbt = document.getElementById('lbt');
+    loadFace(p => { bar.style.width = Math.round(p * 100) + '%'; lbt.textContent = p >= 1 ? '✓ ready' : 'loading…'; if (p >= 1) document.getElementById('lb')?.classList.add('done'); }).catch(() => { lbt.textContent = 'No internet? — check the connection'; });
+    document.getElementById('go').onclick = () => whereScreen();
+}
+// ---- 2. location first: at the workplace, or "come to the hotel first, then Refresh" ----
+const where = () => new Promise(res => {
+    if (!navigator.geolocation) return res({ err: 'none' });
+    navigator.geolocation.getCurrentPosition(p => res({ pos: p.coords }), e => res({ err: e.code === 1 ? 'denied' : 'unavailable' }), { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 });
+});
+const metres = (a, b) => { const R = 6371000, t = (x) => x * Math.PI / 180, dLat = t(b.lat - a.lat), dLng = t(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLng / 2) ** 2; return Math.round(2 * R * Math.asin(Math.sqrt(h))); };
+async function whereScreen() {
+    if (!cfg) { app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">⏳</div><div style="font-size:22px;font-weight:800">${T('সংযোগ হচ্ছে…', 'Connecting…')}</div></div>`; await Promise.race([cfgP, new Promise(r => setTimeout(r, 10000))]); }
+    if (!cfg) return result(false, T('ইন্টারনেট সংযোগ নেই', 'No internet — check the connection'));
+    const g = cfg.geo;
+    if (!g || g.lat == null) return scan();   // no workplace circle set: the server decides
+    if (pos && Date.now() - posAt < 60000) return scan();
+    app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">📍</div><div style="font-size:22px;font-weight:800">${T('আপনার লোকেশন দেখা হচ্ছে…', 'Checking your location…')}</div></div>`;
+    const r = await where();
+    const refresh = (ic, bn, en, extra = '') => {
+        beep(false);
+        app.innerHTML = `<div class="result r" style="color:#0b1020"><div class="ic">${ic}</div><div style="font-size:22px;font-weight:800">${T(bn, en)}</div>${extra}</div>
+            <button class="big w" id="rf"><span class="ic">🔄</span>${T('রিফ্রেশ করুন', 'Refresh')}</button><button class="back" id="bk">⟵ ${T('ফিরে যান', 'Back')}</button>`;
+        document.getElementById('rf').onclick = () => location.reload();
+        document.getElementById('bk').onclick = () => startScreen();
+    };
+    if (r.err === 'denied') return refresh('📍', 'লোকেশনের অনুমতি দিন, তারপর রিফ্রেশ করুন', 'Allow LOCATION for this page, then press Refresh', `<p style="font-size:15px">${T('ফোনের সেটিংস → লোকেশন চালু', 'Phone settings → Location ON → allow for the browser')}</p>`);
+    if (r.err) return refresh('📡', 'লোকেশন পাওয়া যায়নি — লোকেশন চালু করে রিফ্রেশ করুন', 'Location not found — turn Location ON, then Refresh');
+    const d = metres(g, { lat: r.pos.latitude, lng: r.pos.longitude }), acc = Math.round(r.pos.accuracy || 0);
+    if (d - Math.min(acc, 100) > g.radius) {
+        return refresh('🏨', `আপনি কর্মস্থল থেকে ${d} মিটার দূরে। আগে কর্মস্থলে পৌঁছান, তারপর রিফ্রেশ করুন`, `You are ${d} m away. Arrive at the workplace first, then press Refresh`,
+            acc > 150 ? `<p style="font-size:15px">${T('লোকেশন ঠিক নয় — খোলা জায়গায় / জানালার কাছে যান', `Location is rough (±${acc} m) — step outside or near a window`)}</p>` : '');
+    }
+    pos = r.pos; posAt = Date.now();
+    scan();
+}
+// ---- 3. the scan: full screen, the oval is the only place searched; live hints; blink; the face says who it is ----
+async function scan() {
+    clearTimeout(idle);
+    app.innerHTML = `<div class="scan" id="sc"><video id="v" autoplay playsinline muted></video><div class="hole" id="hole"></div>
+        <div class="top"><span id="c1">👤</span><span id="c2">✋</span><span id="c3">👁️</span><span id="lt" title="light" style="display:none">💡</span></div>
+        <div class="say" id="say">${T('ক্যামেরা চালু হচ্ছে…', 'Starting the camera…')}</div>
+        <button class="x" id="x" aria-label="Back">✕</button></div>`;
+    const sc = document.getElementById('sc'), hole = document.getElementById('hole'), sayEl = document.getElementById('say');
+    let last = '';
+    const say = (k, cls = '') => { if (k !== last) { last = k; const h = HINT[k] || [k, k]; sayEl.innerHTML = T(h[0], h[1]); } sayEl.className = 'say ' + cls; };
+    const chip = (id, on) => document.getElementById(id)?.classList.toggle('on', on);
+    let stream = null, loop = null, done = false, light = false;
+    const end = () => { done = true; loop?.stop(); stopCamera(stream); };
+    document.getElementById('x').onclick = () => { end(); startScreen(); };
+    const video = document.getElementById('v');
+    try { stream = await openCamera(video); }
+    catch (e) { end(); return result(false, T('ক্যামেরার অনুমতি দিন', 'Allow the CAMERA for this page, then try again')); }
+    if (!faceapi) say('still');
+    let m;
+    try { m = faceapi || (faceapi = await loadFace()); } catch { end(); return result(false, T('ইন্টারনেট সংযোগ দেখুন', 'Could not load — check the internet')); }
+    const blink = blinker(), descs = [];
+    let steady = 0, blinked = false, lastDesc = 0, darkSince = 0, busy = false;
+    const t0 = Date.now();
+    loop = scanLoop(m, video, async (f) => {
+        if (done || busy) return;
+        // low light: brighten the screen around the oval (the screen becomes the light), shown by 💡
+        const dark = f.luma < 70;
+        if (dark && !darkSince) darkSince = Date.now();
+        if (!dark) darkSince = 0;
+        if (dark !== light && (dark ? Date.now() - darkSince > 400 : true)) { light = dark; sc.classList.toggle('light', light); document.getElementById('lt').style.display = light ? '' : 'none'; }
+        if (Date.now() - t0 > 45000) { end(); return result(false, T('সময় শেষ — আলোতে দাঁড়িয়ে আবার চেষ্টা করুন', 'Time up — stand in good light and try again')); }
+        const ok = f.place === 'ok';
+        chip('c1', !!f.face);
+        hole.className = 'hole' + (f.face ? (ok ? ' ok' : ' near') : '');
+        if (!f.face) { steady = 0; chip('c2', false); return say(f.luma < 40 && f.missed > 8 ? 'dark' : 'none'); }
+        if (!ok) { steady = 0; chip('c2', false); return say(f.place); }
+        if (Math.abs(f.pose.yaw) > 0.3) { steady = 0; chip('c2', false); return say('turn'); }
+        steady++; chip('c2', steady >= 2);
+        // descriptors of good, straight frames (up to 3, a few apart) — the server compares them with everyone enrolled
+        if (Math.abs(f.pose.yaw) < 0.18 && descs.length < 3 && Date.now() - lastDesc > 350) {
+            busy = true; const d = await describe(m, f.canvas); busy = false;
+            if (d) { descs.push({ ...d, selfie: descs.length ? null : snap(f.canvas) }); lastDesc = Date.now(); }
         }
+        if (steady < 2) return say('still', 'ok');
+        const b = blink(f.ear);
+        if (b === 'blink') blinked = true;
+        if (!blinked) return say('blink', 'go');
+        chip('c3', true);
+        if (!descs.length) return say('still', 'ok');
+        // done: blinked, with a face to compare
+        end(); say('ok', 'ok'); hole.className = 'hole ok done';
+        await identify(descs);
     });
 }
-// ---- 2. is this you? ----
-function confirmScreen() {
-    app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="">` : '<div class="ph">👤</div>'}<b>${esc(me.me.name)}</b>${me.me.name_local ? `<span>${esc(me.me.name_local)}</span>` : ''}</div>
-        <div class="card" style="text-align:center">${T('এটা কি আপনি?', 'Is this you?')}</div>
-        <button class="big g" id="yes"><span class="ic">✅</span>${T('হ্যাঁ', 'Yes')}</button><button class="big r" id="no"><span class="ic">✖</span>${T('না', 'No')}</button>`;
-    document.getElementById('yes').onclick = () => menu();
-    document.getElementById('no').onclick = () => { token = ''; pinScreen(); };
+async function identify(descs) {
+    const best = [...descs].sort((a, b) => b.score - a.score);
+    try {
+        const r = await post('/api/public/hr/identify', { descriptors: best.map(d => d.descriptor), blink: true, selfie: descs[0].selfie || '', lat: pos?.latitude, lng: pos?.longitude, acc: pos?.accuracy, device });
+        token = r.token; me = r; beep(true); menu('', true);
+    } catch (e) { result(false, esc(e.message)); }
 }
-// ---- 3. menu ----
-function menu(msg = '') {
-    resetSoon();
+// ---- 4. the person: name + photo; Check in / out in one tap (the scan just made is the proof) ----
+function menu(msg = '', fresh = false) {
+    resetSoon(fresh ? 60000 : 90000);
     const open = me.tasks.filter(t => t.status === 'open' || t.status === 'started').length;
     const inNow = me.next === 'out';
-    app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="" style="width:90px;height:90px">` : ''}<b>${esc(me.me.name)}</b></div>${msg}
-        <button class="big ${inNow ? 'r' : 'g'}" id="punch"><span class="ic">${inNow ? '🏁' : '🟢'}</span>${inNow ? T('কাজ শেষ — বের হচ্ছি', 'Check OUT') : T('কাজে এসেছি — হাজিরা দিন', 'Check IN')}</button>
+    app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="">` : '<div class="ph">👤</div>'}<b>${esc(me.me.name)}</b>${me.me.name_local ? `<span>${esc(me.me.name_local)}</span>` : ''}</div>${msg}
+        <button class="big ${inNow ? 'r' : 'g'} hero" id="punch"><span class="ic">${inNow ? '🏁' : '🟢'}</span>${inNow ? T('কাজ শেষ — বের হচ্ছি', 'Check OUT') : T('কাজে এসেছি — হাজিরা দিন', 'Check IN')}</button>
         <button class="big y" id="tasks"><span class="ic">📋</span>${T(`আমার কাজ (${open})`, `My tasks (${open})`)}</button>
         <button class="big b" id="leave"><span class="ic">🤒</span>${T('ছুটি / অসুস্থ', 'Leave / sick')}</button>
         <div class="card">${T('আজ', 'Today')}${me.today.length ? me.today.map(p => `<div>${p.kind === 'in' ? '🟢 IN' : '🏁 OUT'} &nbsp; <b>${esc(p.at.slice(11, 16))}</b></div>`).join('') : '<div>—</div>'}</div>
-        <button class="back" id="out">⟵ ${T('বের হন', 'Exit')}</button>`;
-    document.getElementById('punch').onclick = () => camera(me.next);
+        <button class="back" id="out">⟵ ${T('এটা আমি নই / বের হন', 'Not me / Exit')}</button>`;
+    document.getElementById('punch').onclick = () => punch(me.next);
     document.getElementById('tasks').onclick = () => tasks();
     document.getElementById('leave').onclick = () => leave();
-    document.getElementById('out').onclick = () => { token = ''; pinScreen(); };
+    document.getElementById('out').onclick = () => startScreen();
 }
-// ---- 4. camera: face + blink + location ----
-async function loadFace(bar) {
-    if (faceapi) return faceapi;
-    faceapi = await import(`${FACE}/dist/face-api.esm.js`);
-    const parts = ['tinyFaceDetector', 'faceLandmark68Net', 'faceRecognitionNet'];
-    for (let i = 0; i < parts.length; i++) { await faceapi.nets[parts[i]].loadFromUri(`${FACE}/model/`); bar.style.width = `${Math.round((i + 1) / parts.length * 100)}%`; }
-    return faceapi;
-}
-const ear = (e) => { const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y); return (d(e[1], e[5]) + d(e[2], e[4])) / (2 * d(e[0], e[3])); };
-async function camera(kind) {
-    clearTimeout(idle);
-    app.innerHTML = `<div class="cam"><video id="v" autoplay playsinline muted></video><div class="ring" id="ring"></div><div class="say" id="say">${T('ক্যামেরা চালু হচ্ছে…', 'Starting the camera…')}</div></div>
-        <div class="bar"><i id="bar"></i></div><p class="err" id="err"></p><button class="back" id="back">⟵ ${T('ফিরে যান', 'Back')}</button>`;
-    const say = (bn, en) => { document.getElementById('say').innerHTML = T(bn, en); };
-    let stream, stop = false, pos = null, posErr = '';
-    document.getElementById('back').onclick = () => { stop = true; stream?.getTracks().forEach(t => t.stop()); menu(); };
-    // location starts at once (it can take a few seconds)
-    navigator.geolocation?.getCurrentPosition(p => { pos = p.coords; }, e => { posErr = e.message; }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } }, audio: false }); }
-    catch { say('ক্যামেরার অনুমতি দিন', 'Allow the camera'); return; }
-    const v = document.getElementById('v'); v.srcObject = stream; await v.play().catch(() => { });
-    say('একটু অপেক্ষা করুন…', 'Please wait…');
-    const fa = await loadFace(document.getElementById('bar'));
-    const opt = new fa.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.5 });
-    let open = false, blinked = false, started = Date.now();
-    say('ক্যামেরার দিকে তাকান, তারপর চোখের পলক ফেলুন 👁️', 'Look at the camera, then BLINK');
-    while (!stop) {
-        if (Date.now() - started > 25000) { say('আবার চেষ্টা করুন', 'Try again'); beep(false); setTimeout(() => { stream.getTracks().forEach(t => t.stop()); menu(); }, 1500); return; }
-        const r = await fa.detectSingleFace(v, opt).withFaceLandmarks();
-        const ring = document.getElementById('ring');
-        if (!r) { ring.classList.remove('ok'); say('মুখ ক্যামেরার মাঝে আনুন', 'Put your face in the circle'); await new Promise(x => setTimeout(x, 120)); continue; }
-        ring.classList.add('ok');
-        const e = (ear(r.landmarks.getLeftEye()) + ear(r.landmarks.getRightEye())) / 2;
-        if (e > 0.27) { if (blinked) break; open = true; }
-        if (open && e < 0.21) { blinked = true; say('ভালো! চোখ খোলা রাখুন', 'Good! Keep your eyes open'); }
-        await new Promise(x => setTimeout(x, 60));
-    }
-    if (stop) return;
-    say('মিলিয়ে দেখা হচ্ছে…', 'Checking…');
-    const full = await fa.detectSingleFace(v, opt).withFaceLandmarks().withFaceDescriptor();
-    const c = document.createElement('canvas'), w = 360, h = Math.round(w * v.videoHeight / v.videoWidth);
-    c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h);
-    const selfie = c.toDataURL('image/jpeg', 0.7);
-    stream.getTracks().forEach(t => t.stop());
-    if (!full) { result(false, T('মুখ পাওয়া যায়নি', 'No face found')); return; }
-    for (let i = 0; i < 40 && !pos && !posErr; i++) await new Promise(x => setTimeout(x, 250));   // up to 10 s more for the location
+async function punch(kind) {
+    const btn = document.getElementById('punch'); if (btn) { btn.disabled = true; btn.style.opacity = .6; }
     try {
-        const r = await post('/api/public/hr/punch', { kind, blink: true, descriptor: Array.from(full.descriptor), selfie, lat: pos?.latitude, lng: pos?.longitude, acc: pos?.accuracy, device });
+        const r = await post('/api/public/hr/punch', { kind, device });
         me = { ...me, ...r };
         result(true, r.kind === 'in' ? T(`হাজিরা হয়েছে ${r.at.slice(11, 16)}`, `Checked IN at ${r.at.slice(11, 16)}`) : T(`বের হওয়া হয়েছে ${r.at.slice(11, 16)}`, `Checked OUT at ${r.at.slice(11, 16)}`));
-    } catch (e) { result(false, esc(e.message) + (posErr ? `<br><small>${esc(posErr)}</small>` : '')); }
+    } catch (e) {
+        if (/scan your face|আবার মুখ/i.test(e.message)) { token = ''; return scan(); }   // the scan is older than 5 minutes: scan again
+        result(false, esc(e.message));
+    }
 }
 function result(ok, html) {
     beep(ok);
     app.innerHTML = `<div class="result ${ok ? 'g' : 'r'}" style="color:#0b1020"><div class="ic">${ok ? '✅' : '❌'}</div><div style="font-size:24px;font-weight:800">${html}</div></div>
-        <button class="big w" id="go"><span class="ic">${ok ? '📋' : '🔁'}</span>${ok ? T('আমার কাজ দেখুন', 'See my tasks') : T('আবার চেষ্টা করুন', 'Try again')}</button>`;
-    document.getElementById('go').onclick = () => ok ? tasks() : menu();
+        ${ok ? `<button class="big w" id="go"><span class="ic">📋</span>${T('আমার কাজ দেখুন', 'See my tasks')}</button>` : `<button class="big w" id="go"><span class="ic">🔁</span>${T('আবার স্ক্যান করুন', 'Scan again')}</button>`}
+        <button class="back" id="home">⟵ ${T('শুরুতে', 'Start')}</button>`;
+    document.getElementById('go').onclick = () => ok ? tasks() : (token && me ? menu() : scan());
+    document.getElementById('home').onclick = () => startScreen();
     resetSoon(ok ? 20000 : 60000);
 }
 // ---- 5. tasks ----
@@ -210,8 +267,10 @@ function leave() {
         catch (e) { document.getElementById('err').textContent = e.message; beep(false); }
     };
 }
-try { cfg = await (await fetch(`${api}/api/public/hr/config?site=${encodeURIComponent(site)}`)).json(); } catch { cfg = { name: '' }; }
-pinScreen();
+// the page shows at once; the workplace name and circle arrive when the connection allows
+const cfgP = fetch(`${api}/api/public/hr/config?site=${encodeURIComponent(site)}`).then(r => r.json()).catch(() => null).then(c => { cfg = c; const el = document.querySelector('.sub'); if (el && !me && c?.name) el.textContent = c.name; return c; });
+startScreen();
+loadFace().catch(() => { });   // the models load while the person walks up
 </script>
 </body>
 </html>

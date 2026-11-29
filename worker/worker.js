@@ -997,11 +997,18 @@ async function hrSettings(env, site) {
 }
 const metres = (a, b) => { const R = 6371000, t = (x) => x * Math.PI / 180; const dLat = t(b.lat - a.lat), dLng = t(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLng / 2) ** 2; return Math.round(2 * R * Math.asin(Math.sqrt(h))); };
 const faceDist = (a, b) => { if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return 9; let s = 0; for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
-const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!r.face,
+// a stored face: one descriptor (enrolled before 2026-11-29) or several, one per angle → always a list
+const faceSet = (f) => { try { const v = typeof f === 'string' ? JSON.parse(f) : f; return Array.isArray(v) && Array.isArray(v[0]) ? v : Array.isArray(v) && v.length === 128 ? [v] : []; } catch { return []; } };
+const faceBest = (set, descs) => { let m = 9; for (const a of set) for (const d of descs) m = Math.min(m, faceDist(a, d)); return m; };
+const okDesc = (d) => Array.isArray(d) && d.length === 128 && d.every(x => typeof x === 'number' && Number.isFinite(x));
+/** the descriptors a phone sent: descriptors: [[128], …] (up to max) or descriptor: [128] */
+const descsOf = (b, max = 3) => (Array.isArray(b.descriptors) ? b.descriptors : b.descriptor ? [b.descriptor] : []).filter(okDesc).slice(0, max).map(d => d.map(x => Math.round(x * 1e5) / 1e5));
+const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length,
     has_pin: !!r.pin_hash, device_pin: r.device_pin || '', wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
 async function hrAll(env, site) {
     const [st, sh, ro] = await env.DB.batch([
-        env.DB.prepare('SELECT * FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name').bind(site),
+        env.DB.prepare(`SELECT id, site, name, name_local, phone, emp_no, role_id, dept, photo, pin_hash, device_pin, wage, shift_id, active, joined_on, nationality, notes, updated_at,
+            CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
         env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ? ORDER BY start').bind(site),
         env.DB.prepare('SELECT * FROM hr_roles WHERE site = ? ORDER BY title').bind(site),
     ]);
@@ -1025,11 +1032,17 @@ async function hrRoute(p, m, url, req, env, me) {
         const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ? AND deleted = 0').bind(Number(mm[1])).first();
         if (!s) throw new HttpError(404, 'No such person.');
         W(s.site);
-        const b = m === 'DELETE' ? {} : await body(req);
-        if (mm[2] === '/face' && m === 'POST') {
-            const d = b.descriptor; if (!Array.isArray(d) || d.length !== 128 || d.some(x => typeof x !== 'number' || !Number.isFinite(x))) throw new HttpError(400, 'No face found — take the picture again.');
-            await env.DB.batch([env.DB.prepare('UPDATE hr_staff SET face = ?, photo = COALESCE(NULLIF(?, \'\'), photo), updated_at = ? WHERE id = ?').bind(JSON.stringify(d.map(x => Math.round(x * 1e5) / 1e5)), hrPic(b.photo, 120e3), now(), s.id),
-                auditStmt(env, me, 'hr-staff', null, `${s.site}: face enrolled for ${s.name}`)]);
+        const b = m === 'DELETE' || m === 'GET' ? {} : await body(req);
+        if (mm[2] === '/face' && m === 'GET') {   // the angle photos of the last enrollment
+            let photos = []; try { photos = JSON.parse(s.face_photos || '[]'); } catch { }
+            return json({ photos, n: faceSet(s.face).length });
+        }
+        if (mm[2] === '/face' && m === 'POST') {   // descriptors: one per angle (front, left, right, up, down …); photos: [{ angle, photo }]
+            const ds = descsOf(b, 12);
+            if (!ds.length) throw new HttpError(400, 'No face found — take the picture again.');
+            const photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 12).map(x => ({ angle: text(x?.angle, 20), photo: hrPic(x?.photo, 60e3) })).filter(x => x.photo);
+            await env.DB.batch([env.DB.prepare('UPDATE hr_staff SET face = ?, face_photos = ?, photo = COALESCE(NULLIF(?, \'\'), photo), updated_at = ? WHERE id = ?').bind(JSON.stringify(ds), JSON.stringify(photos), hrPic(b.photo, 120e3), now(), s.id),
+                auditStmt(env, me, 'hr-staff', null, `${s.site}: face enrolled for ${s.name} (${ds.length} angle${ds.length === 1 ? '' : 's'})`)]);
             return json(await hrAll(env, s.site));
         }
         if (mm[2] === '/pin' && m === 'POST') {
@@ -1360,11 +1373,39 @@ async function hrPublic(p, m, url, req, env) {
     if (p === '/api/public/hr/config' && m === 'GET') {
         const site = String(url.searchParams.get('site') || ''); if (!SITES[site]) throw new HttpError(400, 'Unknown site.');
         const st = await hrSettings(env, site);
-        return json({ site, name: SITES[site], geo: st.geo });
+        return json({ site, name: SITES[site], geo: st.geo, faceLogin: true });
     }
     const b = await body(req);
     const site = String(b.site || ''); if (!SITES[site]) throw new HttpError(400, 'Unknown site.');
     const ip = req.headers.get('CF-Connecting-IP') || 'x';
+    if (p === '/api/public/hr/identify' && m === 'POST') {
+        // no PIN: the face says who it is. The closest enrolled face must be close enough AND clearly closer than the next person's,
+        // or the scan is refused ("try again"). A pass (10 min) carries the verified scan, so Check in / out needs no second scan.
+        const key = `face|${site}|${ip}`;
+        const f = await env.DB.prepare('SELECT n, until FROM hr_pin_fails WHERE key = ?').bind(key).first();
+        if (f && f.until && f.until > now()) throw new HttpError(429, 'Too many tries. Wait 10 minutes. / অনেকবার চেষ্টা হয়েছে, ১০ মিনিট অপেক্ষা করুন।');
+        const ds = descsOf(b, 3);
+        if (!ds.length) throw new HttpError(400, 'No face found — try again. / মুখ পাওয়া যায়নি, আবার চেষ্টা করুন।');
+        if (!b.blink) throw new HttpError(400, 'Blink was not seen — try again and blink. / পলক দেখা যায়নি, আবার চেষ্টা করুন।');
+        const st = await hrSettings(env, site);
+        const { results } = await env.DB.prepare('SELECT id, face FROM hr_staff WHERE site = ? AND deleted = 0 AND active = 1 AND face IS NOT NULL').bind(site).all();
+        const ranked = results.map(r => ({ id: r.id, d: faceBest(faceSet(r.face), ds) })).sort((a, c) => a.d - c.d);
+        const best = ranked[0], next = ranked[1];
+        const sure = best && best.d <= st.faceMax && (!next || next.d - best.d >= 0.04 || next.d > st.faceMax + 0.06);
+        if (!sure) {
+            const n = (f ? f.n : 0) + 1;
+            await env.DB.prepare('INSERT INTO hr_pin_fails (key, n, until) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = excluded.n, until = excluded.until').bind(key, n >= 15 ? 0 : n, n >= 15 ? new Date(Date.now() + 10 * 60e3).toISOString() : null).run();
+            throw new HttpError(404, best && best.d <= st.faceMax ? 'Not sure who you are — more light, look straight, try again. / নিশ্চিত হওয়া যায়নি, আলোতে সোজা তাকিয়ে আবার চেষ্টা করুন।'
+                : 'Face not recognised — ask the manager to register your face. / চেহারা চেনা যায়নি, ম্যানেজারকে বলুন।');
+        }
+        if (f) await env.DB.prepare('DELETE FROM hr_pin_fails WHERE key = ?').bind(key).run();
+        const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ?').bind(best.id).first();
+        const lat = Number(b.lat), lng = Number(b.lng);
+        const scan = { fd: Math.round(best.d * 1000) / 1000, at: now(), lat: Number.isFinite(lat) ? lat : null, lng: Number.isFinite(lng) ? lng : null, acc: Math.round(Number(b.acc) || 0) || null, selfie: hrPic(b.selfie, 90e3) };
+        const token = toHex(crypto.getRandomValues(new Uint8Array(18)));
+        await env.DB.batch([env.DB.prepare('DELETE FROM hr_tokens WHERE exp < ?').bind(now()), env.DB.prepare('INSERT INTO hr_tokens (token, staff_id, site, exp, scan) VALUES (?, ?, ?, ?, ?)').bind(token, s.id, site, new Date(Date.now() + 10 * 60e3).toISOString(), JSON.stringify(scan))]);
+        return json({ token, fd: scan.fd, ...(await hrMine(env, site, s, riyadhNow().slice(0, 10))) });
+    }
     if (p === '/api/public/hr/who' && m === 'POST') {
         const key = `hrpin|${ip}`;
         const f = await env.DB.prepare('SELECT n, until FROM hr_pin_fails WHERE key = ?').bind(key).first();
@@ -1390,8 +1431,14 @@ async function hrPublic(p, m, url, req, env) {
     if (p === '/api/public/hr/punch' && m === 'POST') {
         const st = await hrSettings(env, site);
         if (!s.face) throw new HttpError(400, 'Your face is not registered — ask the manager. / আপনার চেহারা নিবন্ধিত নয়, ম্যানেজারকে বলুন।');
-        const fd = faceDist(JSON.parse(s.face), b.descriptor);
-        const lat = Number(b.lat), lng = Number(b.lng), acc = Math.round(Number(b.acc) || 0);
+        // the face: sent with the punch, or the scan that opened this pass (identify) when it is under 5 minutes old — used once
+        let scan = null; try { scan = tk.scan ? JSON.parse(tk.scan) : null; } catch { }
+        const sent = descsOf(b, 3), fresh = scan && Date.now() - Date.parse(scan.at) < 5 * 60e3;
+        if (!sent.length && !fresh) throw new HttpError(400, 'Scan your face again. / আবার মুখ স্ক্যান করুন।');
+        const fd = sent.length ? faceBest(faceSet(s.face), sent) : scan.fd;
+        if (!sent.length) { b.blink = true; if (!b.selfie) b.selfie = scan.selfie; if (!Number.isFinite(Number(b.lat)) || b.lat == null) { b.lat = scan.lat; b.lng = scan.lng; b.acc = scan.acc; } }
+        if (fresh) await env.DB.prepare('UPDATE hr_tokens SET scan = NULL WHERE token = ?').bind(tk.token).run();
+        const lat = b.lat == null ? NaN : Number(b.lat), lng = b.lng == null ? NaN : Number(b.lng), acc = Math.round(Number(b.acc) || 0);
         const dist = st.geo.lat != null && Number.isFinite(lat) && Number.isFinite(lng) ? metres(st.geo, { lat, lng }) : null;
         const flags = [];
         const last = await env.DB.prepare(`SELECT kind, at FROM hr_attendance WHERE staff_id = ? AND day = ? AND kind IN ('in', 'out') ORDER BY at DESC LIMIT 1`).bind(s.id, day).first();

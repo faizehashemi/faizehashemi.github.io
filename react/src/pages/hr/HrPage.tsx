@@ -9,14 +9,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useConfirm } from '@/components/ConfirmDialog';
-import { useCore, useGuard, useSite } from '@/pms/PmsContext';
+import { useCore, useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
 import { DEPTS, ROLES, TASKS, type LibRole, type LibTask } from './library';
 import { FLAG, STATUS, addDays, annualTaken, dayLine, daysBetween, dow, hm, saudiNow, shiftOf, type DayLine, type Row, type Shift } from './hr';
 
 // Main menu → HR: staff, faces and PINs, the check-in link, today at a glance, attendance and timesheets, the weekly roster, leave, the day's tasks,
 // job roles with their duties, shifts and the workplace circle. Server: worker.js hrRoute; the public check-in page: pms/hr/index.html.
 
-const FACE = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13';
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fmtDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
 const sel = 'h-9 rounded-md border bg-background px-2 text-sm';
@@ -111,7 +110,7 @@ function Today(c: Ctx) {
                             {l.ins[0] && <button type="button" className="text-xs text-primary underline" onClick={() => void selfie.open(l.ins[0].id)}>selfie</button>}</div>
                     </Card>))}
             </div>
-            {!c.active.length && <p className="text-sm text-muted-foreground">Add your staff on the Staff tab, enroll their faces and give each a PIN.</p>}
+            {!c.active.length && <p className="text-sm text-muted-foreground">Add your staff on the Staff tab, enroll their faces (five looks each) — they then check in by scanning their face, no PIN.</p>}
             {selfie.node}
         </div>
     );
@@ -133,11 +132,11 @@ function Staff(c: Ctx) {
                     <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
                         <b className="truncate text-base">{s.name}</b>{s.name_local && <span className="text-muted-foreground">{s.name_local}</span>}
                         <span className="text-muted-foreground">{[s.emp_no && '#' + s.emp_no, role(s.role_id)?.title, c.shifts.find(x => x.id === s.shift_id)?.name, s.phone].filter(Boolean).join(' · ') || '—'}</span>
-                        <span className="flex flex-wrap gap-1"><Badge variant={s.has_face ? 'default' : 'outline'}>{s.has_face ? '🙂 face enrolled' : '⚠ no face'}</Badge><Badge variant={s.has_pin ? 'default' : 'outline'}>{s.has_pin ? '🔢 PIN set' : '⚠ no PIN'}</Badge></span>
+                        <span className="flex flex-wrap gap-1"><Badge variant={s.has_face ? 'default' : 'outline'}>{s.has_face ? `🙂 face · ${s.face_n || 1} angle${(s.face_n || 1) === 1 ? '' : 's'}` : '⚠ no face'}</Badge></span>
                         {c.can && <span className="mt-1 flex flex-wrap gap-1">
                             <Button size="sm" variant="outline" onClick={() => setEdit(s)}>✏️ Edit</Button>
                             <Button size="sm" variant="outline" onClick={() => setEnroll(s)}>📸 {s.has_face ? 'Re-enroll face' : 'Enroll face'}</Button>
-                            <Button size="sm" variant="outline" onClick={async () => { if (s.has_pin && !(await c.confirm({ title: `New PIN for ${s.name}?`, body: 'The old PIN stops working.', confirmLabel: 'New PIN' }))) return; const r = await c.api('POST', `/api/hr/staff/${s.id}/pin`, {}); setPin({ s, pin: r.pin }); await c.reloadAll(); }}>🔢 {s.has_pin ? 'New PIN' : 'Give PIN'}</Button>
+                            
                         </span>}
                     </div>
                 </Card>))}
@@ -176,41 +175,104 @@ function StaffForm({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
             <span className="flex gap-2"><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={() => void save()}>Save</Button></span></div>
     </DialogContent></Dialog>;
 }
-/** Face enrollment: three looks a second apart, averaged into one face descriptor (the check-in page compares against it) */
+/** Face enrollment from several angles — front, left, right, up, down. Each is captured by itself when the head is turned that way
+ *  (or by hand with Capture now / skipped); the check-in page then knows the face from any of them. Low light: the picture is brightened
+ *  for the search (app/core/facescan.js) and the screen around the oval turns white as a light. */
+const ANGLES: { id: string; label: string; say: string }[] = [
+    { id: 'front', label: 'Front', say: 'Look straight at the camera' },
+    { id: 'left', label: 'Left', say: 'Turn your head slowly to the LEFT' },
+    { id: 'right', label: 'Right', say: 'Now turn to the RIGHT' },
+    { id: 'up', label: 'Up', say: 'Look UP a little' },
+    { id: 'down', label: 'Down', say: 'Look DOWN a little' },
+];
+type Look = { angle: string; descriptor: number[]; photo: string };
 function Enroll({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
-    const v = useRef<HTMLVideoElement>(null), [msg, setMsg] = useState('Starting the camera…'), [busy, setBusy] = useState(false), fa = useRef<any>(null), stream = useRef<MediaStream | null>(null);
+    const loadCore = useLoadCore();
+    const v = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), loop = useRef<{ stop: () => void } | null>(null);
+    const [msg, setMsg] = useState('Starting the camera…'), [hint, setHint] = useState(''), [step, setStep] = useState(0), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
+    const [got, setGot] = useState<Look[]>([]), [old, setOld] = useState<Row[]>([]), [light, setLight] = useState(false), [placed, setPlaced] = useState(''), [late, setLate] = useState(false);
+    const st = useRef({ step: 0, base: 0.58, side: 0, steady: 0, since: Date.now(), want: false, got: [] as Look[], profile: '' });
+    useEffect(() => { void c.api('GET', `/api/hr/staff/${s.id}/face`).then((r: any) => setOld(r.photos || [])).catch(() => { }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let off = false;
         void (async () => {
             try {
-                stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 } } });
-                if (off) return; v.current!.srcObject = stream.current; await v.current!.play();
+                const fs = await loadCore('facescan');
+                stream.current = await fs.openCamera(v.current!);
+                if (off) return;
                 setMsg('Loading face models (first time takes a moment)…');
-                const m = await import(/* @vite-ignore */ `${FACE}/dist/face-api.esm.js`);
-                for (const n of ['tinyFaceDetector', 'faceLandmark68Net', 'faceRecognitionNet']) await m.nets[n].loadFromUri(`${FACE}/model/`);
-                fa.current = m; setMsg(`Ask ${s.name} to look straight at the camera, in good light, then press Capture.`);
-            } catch (e: any) { setMsg('Camera / models not available: ' + (e.message || e)); }
+                const m = await fs.loadFace();
+                if (off) return;
+                setReady(true); setMsg('');
+                st.current.since = Date.now();
+                loop.current = fs.scanLoop(m, v.current!, async (f: any) => {
+                    const x = st.current; if (x.step >= ANGLES.length) return;
+                    setLight(f.luma < 70);
+                    setPlaced(f.face ? f.place : 'none');
+                    if (Date.now() - x.since > 9000) setLate(true);
+                    if (!f.face) { x.steady = 0; setHint(fs.HINT[f.luma < 40 && f.missed > 8 ? 'dark' : 'none'][1]); return; }
+                    const a = ANGLES[x.step].id;
+                    if (f.place !== 'ok' && a === 'front' && !x.want) { x.steady = 0; setHint(fs.HINT[f.place][1]); return; }
+                    const { yaw, pitch } = f.pose;
+                    const fits = x.want || (a === 'front' ? Math.abs(yaw) < 0.1
+                        : a === 'left' ? Math.abs(yaw) > 0.2
+                        : a === 'right' ? Math.abs(yaw) > 0.2 && Math.sign(yaw) === -x.side
+                        : a === 'up' ? pitch < x.base - 0.07 && Math.abs(yaw) < 0.2
+                        : pitch > x.base + 0.08 && Math.abs(yaw) < 0.2);
+                    if (!fits) { x.steady = 0; setHint(ANGLES[x.step].say); return; }
+                    if (++x.steady < 3 && !x.want) { setHint('Hold still…'); return; }
+                    const d = await fs.describe(m, f.canvas);
+                    if (!d) return;
+                    if (a === 'front') {
+                        x.base = pitch;
+                        const vv = v.current!, cv = document.createElement('canvas'); cv.width = vv.videoWidth; cv.height = vv.videoHeight; cv.getContext('2d')!.drawImage(vv, 0, 0);
+                        x.profile = f.gain > 1.2 ? fs.snap(f.canvas, 360, 0.8) : await shrink(await new Promise<Blob>(r => cv.toBlob(b => r(b!), 'image/jpeg', 0.85)), 360);
+                    }
+                    if (a === 'left') x.side = Math.sign(yaw) || 1;
+                    x.got = [...x.got.filter(g => g.angle !== a), { angle: a, descriptor: d.descriptor, photo: fs.snap(f.canvas, 200, 0.7) }];
+                    setGot(x.got); x.want = false; x.steady = 0; x.step++; x.since = Date.now(); setLate(false); setStep(x.step);
+                    if (navigator.vibrate) navigator.vibrate(60);
+                    setHint(x.step < ANGLES.length ? ANGLES[x.step].say : 'All angles captured — press Save.');
+                });
+            } catch (e: any) { setMsg('Camera / models not available: ' + (e?.message || e)); }
         })();
-        return () => { off = true; stream.current?.getTracks().forEach(t => t.stop()); };
+        return () => { off = true; loop.current?.stop(); stream.current?.getTracks().forEach(t => t.stop()); };
     }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-    async function capture() {
-        const m = fa.current; if (!m) return; setBusy(true);
+    const skip = () => { const x = st.current; if (x.step === 0 || x.step >= ANGLES.length) return; x.step++; x.steady = 0; x.since = Date.now(); setLate(false); setStep(x.step); setHint(x.step < ANGLES.length ? ANGLES[x.step].say : 'Press Save.'); };
+    const redo = () => { const x = st.current; x.got = []; x.step = 0; x.steady = 0; x.side = 0; x.since = Date.now(); setGot([]); setStep(0); setLate(false); setHint(ANGLES[0].say); };
+    async function save() {
+        const x = st.current;
+        if (!x.got.some(g => g.angle === 'front')) { setMsg('The front look is needed.'); return; }
+        setBusy(true);
         try {
-            const opt = new m.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }), got: Float32Array[] = [];
-            for (let i = 0; i < 3; i++) { setMsg(`Look ${i + 1} of 3…`); const r = await m.detectSingleFace(v.current, opt).withFaceLandmarks().withFaceDescriptor(); if (r) got.push(r.descriptor); await new Promise(x => setTimeout(x, 900)); }
-            if (got.length < 2) { setMsg('No clear face — better light, face the camera, try again.'); return; }
-            const avg = Array.from({ length: 128 }, (_, i) => got.reduce((n, d) => n + d[i], 0) / got.length);
-            const cv = document.createElement('canvas'); cv.width = v.current!.videoWidth; cv.height = v.current!.videoHeight; cv.getContext('2d')!.drawImage(v.current!, 0, 0);
-            const photo = await shrink(await new Promise<Blob>(r => cv.toBlob(b => r(b!), 'image/jpeg', 0.85)), 360);
-            c.setD({ ...c.D, ...(await c.api('POST', `/api/hr/staff/${s.id}/face`, { descriptor: avg, photo })) });
+            c.setD({ ...c.D, ...(await c.api('POST', `/api/hr/staff/${s.id}/face`, { descriptors: x.got.map(g => g.descriptor), photos: x.got.map(g => ({ angle: g.angle, photo: g.photo })), photo: x.profile })) });
             onClose();
         } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
     }
+    const doneAll = step >= ANGLES.length;
+    const ring = placed === 'ok' ? 'border-emerald-400 border-solid' : placed && placed !== 'none' ? 'border-amber-400 border-solid' : 'border-amber-200 border-dashed';
+    const icons = ['🙂', '⬅️', '➡️', '⬆️', '⬇️'];
     return <Dialog open onOpenChange={onClose}><DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>📸 Enroll the face of {s.name}</DialogTitle><DialogDescription>Only the person themself, in person. Tell them their photo is kept for attendance only.</DialogDescription></DialogHeader>
-        <video ref={v} playsInline muted className="aspect-[3/4] w-full -scale-x-100 rounded-xl bg-black object-cover" />
-        <p className="text-sm">{msg}</p>
-        <Button disabled={busy || !fa.current} onClick={() => void capture()}>{busy ? 'Capturing…' : '📸 Capture'}</Button>
+        <DialogHeader><DialogTitle>📸 Enroll the face of {s.name}</DialogTitle><DialogDescription>Only the person themself, in person. Five looks — front, left, right, up, down — each captured by itself. Tell them their photo is kept for attendance only.</DialogDescription></DialogHeader>
+        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-black">
+            <video ref={v} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+            <div className={cn('pointer-events-none absolute left-1/2 top-[46%] aspect-[3/4] w-[70%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-[5px] transition-colors', ring)}
+                style={{ boxShadow: `0 0 0 999px ${light ? '#fffdf5' : 'rgba(8,12,26,.72)'}` }} />
+            <div className={cn('absolute inset-x-0 bottom-0 p-3 text-center text-lg font-bold', light ? 'text-slate-900' : 'bg-gradient-to-t from-black/80 text-white')}>{msg || hint || (ready ? ANGLES[step]?.say : '')}</div>
+            {light && <div className="absolute left-2 top-2 rounded bg-amber-200 px-2 text-xs font-bold text-slate-900">💡 low light — the screen is the light</div>}
+        </div>
+        <div className="grid grid-cols-5 gap-1.5">{ANGLES.map((a, i) => {
+            const g = got.find(x => x.angle === a.id);
+            return <div key={a.id} className={cn('rounded-md border p-1 text-center text-[11px]', i === step && 'border-primary ring-2 ring-primary/40', g && 'border-emerald-500')}>
+                {g ? <img src={g.photo} alt="" className="mx-auto aspect-square w-full rounded object-cover" /> : <div className="grid aspect-square place-items-center text-xl">{icons[i]}</div>}{g ? '✓ ' : ''}{a.label}</div>;
+        })}</div>
+        {old.length > 0 && !got.length && <div className="text-xs text-muted-foreground">Enrolled now: {old.length} angle{old.length === 1 ? '' : 's'} <span className="inline-flex gap-1 align-middle">{old.map((o, i) => <img key={i} src={o.photo} alt={o.angle} title={o.angle} className="size-8 rounded object-cover" />)}</span></div>}
+        <div className="flex flex-wrap gap-2">
+            {!doneAll && <Button variant="outline" disabled={!ready} onClick={() => { st.current.want = true; }}>📸 Capture now</Button>}
+            {!doneAll && step > 0 && late && <Button variant="outline" onClick={skip}>Skip this angle</Button>}
+            {got.length > 0 && <Button variant="ghost" onClick={redo}>↺ Start again</Button>}
+            <Button className="ml-auto" disabled={busy || !got.some(g => g.angle === 'front')} onClick={() => void save()}>{busy ? 'Saving…' : `💾 Save (${got.length} angle${got.length === 1 ? '' : 's'})`}</Button>
+        </div>
     </DialogContent></Dialog>;
 }
 
@@ -445,7 +507,7 @@ function Settings(c: Ctx) {
                 <p className="text-xs text-muted-foreground">Saudi Labour Law: at least 21 days' annual leave (30 after 5 years), overtime paid at the hourly wage plus 50% (×1.5), normally up to 8 hours a day / 48 a week.</p>
                 {c.can && <Button onClick={() => void save()}>Save settings</Button>}<span className="text-sm text-muted-foreground">{msg}</span></Card>
             <Card className="content-start gap-3 p-4"><h2 className="font-bold">📱 The check-in page</h2><PublicLink siteId={c.siteId} big />
-                <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground"><li>Add each person on Staff, take their photo and <b>Enroll face</b> (in person, good light).</li><li>Press <b>Give PIN</b> and print their card.</li><li>Put the QR poster at the staff entrance. They open it on their own phone (or a phone at the gate), type the PIN, look and blink.</li><li>Refused attempts (wrong face, no blink, outside the circle) are kept with the selfie on Attendance.</li></ol>
+                <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground"><li>Add each person on Staff and <b>Enroll face</b> in person — five looks (front, left, right, up, down), captured by themselves.</li><li>Put the QR poster at the staff entrance. They open it on their own phone (or a phone at the gate) and press <b>Scan your face</b>: no PIN — the face says who it is. They must be at the workplace (location), look into the oval and blink.</li><li>Refused attempts (wrong face, no blink, outside the circle) are kept with the selfie on Attendance.</li></ol>
                 <p className="text-xs text-muted-foreground">Faces and selfies are personal data: tell staff what is taken and why (attendance only), keep it to that, and remove people when they leave.</p></Card>
         </div>
     );
