@@ -1386,7 +1386,7 @@ async function hrPublic(p, m, url, req, env) {
         if (f && f.until && f.until > now()) throw new HttpError(429, 'Too many tries. Wait 10 minutes. / অনেকবার চেষ্টা হয়েছে, ১০ মিনিট অপেক্ষা করুন।');
         const ds = descsOf(b, 3);
         if (!ds.length) throw new HttpError(400, 'No face found — try again. / মুখ পাওয়া যায়নি, আবার চেষ্টা করুন।');
-        if (!b.blink) throw new HttpError(400, 'Blink was not seen — try again and blink. / পলক দেখা যায়নি, আবার চেষ্টা করুন।');
+        // blink: not required for now (2026-11-29, it did not catch on the phones) — recorded when seen
         const st = await hrSettings(env, site);
         const { results } = await env.DB.prepare('SELECT id, face FROM hr_staff WHERE site = ? AND deleted = 0 AND active = 1 AND face IS NOT NULL').bind(site).all();
         const ranked = results.map(r => ({ id: r.id, d: faceBest(faceSet(r.face), ds) })).sort((a, c) => a.d - c.d);
@@ -1401,7 +1401,7 @@ async function hrPublic(p, m, url, req, env) {
         if (f) await env.DB.prepare('DELETE FROM hr_pin_fails WHERE key = ?').bind(key).run();
         const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ?').bind(best.id).first();
         const lat = Number(b.lat), lng = Number(b.lng);
-        const scan = { fd: Math.round(best.d * 1000) / 1000, at: now(), lat: Number.isFinite(lat) ? lat : null, lng: Number.isFinite(lng) ? lng : null, acc: Math.round(Number(b.acc) || 0) || null, selfie: hrPic(b.selfie, 90e3) };
+        const scan = { fd: Math.round(best.d * 1000) / 1000, at: now(), lat: Number.isFinite(lat) ? lat : null, lng: Number.isFinite(lng) ? lng : null, acc: Math.round(Number(b.acc) || 0) || null, selfie: hrPic(b.selfie, 90e3), blink: b.blink ? 1 : 0 };
         const token = toHex(crypto.getRandomValues(new Uint8Array(18)));
         await env.DB.batch([env.DB.prepare('DELETE FROM hr_tokens WHERE exp < ?').bind(now()), env.DB.prepare('INSERT INTO hr_tokens (token, staff_id, site, exp, scan) VALUES (?, ?, ?, ?, ?)').bind(token, s.id, site, new Date(Date.now() + 10 * 60e3).toISOString(), JSON.stringify(scan))]);
         return json({ token, fd: scan.fd, ...(await hrMine(env, site, s, riyadhNow().slice(0, 10))) });
@@ -1436,7 +1436,7 @@ async function hrPublic(p, m, url, req, env) {
         const sent = descsOf(b, 3), fresh = scan && Date.now() - Date.parse(scan.at) < 5 * 60e3;
         if (!sent.length && !fresh) throw new HttpError(400, 'Scan your face again. / আবার মুখ স্ক্যান করুন।');
         const fd = sent.length ? faceBest(faceSet(s.face), sent) : scan.fd;
-        if (!sent.length) { b.blink = true; if (!b.selfie) b.selfie = scan.selfie; if (!Number.isFinite(Number(b.lat)) || b.lat == null) { b.lat = scan.lat; b.lng = scan.lng; b.acc = scan.acc; } }
+        if (!sent.length) { b.blink = !!scan.blink; if (!b.selfie) b.selfie = scan.selfie; if (!Number.isFinite(Number(b.lat)) || b.lat == null) { b.lat = scan.lat; b.lng = scan.lng; b.acc = scan.acc; } }
         if (fresh) await env.DB.prepare('UPDATE hr_tokens SET scan = NULL WHERE token = ?').bind(tk.token).run();
         const lat = b.lat == null ? NaN : Number(b.lat), lng = b.lng == null ? NaN : Number(b.lng), acc = Math.round(Number(b.acc) || 0);
         const dist = st.geo.lat != null && Number.isFinite(lat) && Number.isFinite(lng) ? metres(st.geo, { lat, lng }) : null;
@@ -1449,7 +1449,7 @@ async function hrPublic(p, m, url, req, env) {
                 .bind(site, s.id, at, day, Number.isFinite(lat) ? lat : null, Number.isFinite(lng) ? lng : null, acc || null, dist, Math.round(fd * 1000) / 1000, b.blink ? 1 : 0, selfie, device, ip, code, why).run();
             throw new HttpError(403, why);
         };
-        if (!b.blink) await reject('Blink was not seen — try again and blink. / পলক দেখা যায়নি, আবার চেষ্টা করুন।', 'no-blink');
+        // (blink not required for now — see identify)
         if (fd > st.faceMax) await reject('Face did not match. / চেহারা মেলেনি।', 'face');
         if (st.geo.lat != null) {
             if (dist == null) await reject('Location is off — turn on location. / লোকেশন চালু করুন।', 'no-location');
@@ -1458,8 +1458,8 @@ async function hrPublic(p, m, url, req, env) {
         }
         if (last && Date.parse(at + 'Z') - Date.parse(last.at + 'Z') < 120e3) throw new HttpError(409, 'Already done just now. / এইমাত্র হয়ে গেছে।');
         if (device) { const other = await env.DB.prepare(`SELECT COUNT(DISTINCT staff_id) AS n FROM hr_attendance WHERE site = ? AND device = ? AND staff_id != ? AND at >= ?`).bind(site, device, s.id, new Date(Date.now() + 3 * 3600e3 - 12 * 3600e3).toISOString().slice(0, 16)).first(); if (other && other.n) flags.push('shared-phone'); }
-        await env.DB.prepare(`INSERT INTO hr_attendance (site, staff_id, kind, at, day, lat, lng, acc, dist, face_dist, blink, selfie, device, ip, source, flags, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 'selfie', ?, '')`)
-            .bind(site, s.id, kind, at, day, lat, lng, acc || null, dist, Math.round(fd * 1000) / 1000, selfie, device, ip, flags.join(',')).run();
+        await env.DB.prepare(`INSERT INTO hr_attendance (site, staff_id, kind, at, day, lat, lng, acc, dist, face_dist, blink, selfie, device, ip, source, flags, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'selfie', ?, '')`)
+            .bind(site, s.id, kind, at, day, lat, lng, acc || null, dist, Math.round(fd * 1000) / 1000, b.blink ? 1 : 0, selfie, device, ip, flags.join(',')).run();
         return json({ ok: true, kind, at, dist, ...(await hrMine(env, site, s, day)) });
     }
     if (p === '/api/public/hr/task' && m === 'POST') {

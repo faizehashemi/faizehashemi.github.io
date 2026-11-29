@@ -87,12 +87,12 @@ const resetSoon = (ms = 90000) => { clearTimeout(idle); idle = setTimeout(() => 
 const beep = (ok) => { try { const a = new AudioContext(), o = a.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, ok ? 180 : 500); } catch { } if (navigator.vibrate) navigator.vibrate(ok ? 80 : [200, 80, 200]); };
 
 // ---- 1. start: one big button (the camera and the sound need a tap); the face models load in the background meanwhile ----
-let pos = null, posAt = 0;
+let pos = null, posAt = 0, blinkSeen = false;
 function startScreen(msg = '') {
     token = ''; me = null; clearTimeout(idle);
     app.innerHTML = `<h1>${T('হাজিরা', 'Attendance')}</h1><p class="sub">${esc(cfg?.name || '')}</p>${msg}
         <button class="big g hero" id="go"><span class="ic">📷</span>${T('মুখ স্ক্যান করুন', 'Scan your face')}</button>
-        <div class="card tips">${T('ফোন মুখের সামনে ধরুন · আলোর দিকে মুখ করুন · পলক ফেলুন', 'Hold the phone in front of your face · face the light · blink')}</div>
+        <div class="card tips">${T('ফোন মুখের সামনে ধরুন · আলোর দিকে মুখ করুন · স্থির থাকুন', 'Hold the phone in front of your face · face the light · hold still')}</div>
         <div class="bar" id="lb"><i id="bar"></i></div><p class="sub" id="lbt" style="font-size:13px"></p>`;
     const bar = document.getElementById('bar'), lbt = document.getElementById('lbt');
     loadFace(p => { bar.style.width = Math.round(p * 100) + '%'; lbt.textContent = p >= 1 ? '✓ ready' : 'loading…'; if (p >= 1) document.getElementById('lb')?.classList.add('done'); }).catch(() => { lbt.textContent = 'No internet? — check the connection'; });
@@ -133,7 +133,7 @@ async function whereScreen() {
 async function scan() {
     clearTimeout(idle);
     app.innerHTML = `<div class="scan" id="sc"><video id="v" autoplay playsinline muted></video><div class="hole" id="hole"></div>
-        <div class="top"><span id="c1">👤</span><span id="c2">✋</span><span id="c3">👁️</span><span id="lt" title="light" style="display:none">💡</span></div>
+        <div class="top"><span id="c1">👤</span><span id="c2">✋</span><span id="c3" style="display:none">👁️</span><span id="lt" title="light" style="display:none">💡</span></div>
         <div class="say" id="say">${T('ক্যামেরা চালু হচ্ছে…', 'Starting the camera…')}</div>
         <button class="x" id="x" aria-label="Back">✕</button></div>`;
     const sc = document.getElementById('sc'), hole = document.getElementById('hole'), sayEl = document.getElementById('say');
@@ -173,20 +173,18 @@ async function scan() {
             if (d) { descs.push({ ...d, selfie: descs.length ? null : snap(f.canvas) }); lastDesc = Date.now(); }
         }
         if (steady < 2) return say('still', 'ok');
-        const b = blink(f.ear);
-        if (b === 'blink') blinked = true;
-        if (!blinked) return say('blink', 'go');
-        chip('c3', true);
-        if (!descs.length) return say('still', 'ok');
-        // done: blinked, with a face to compare
-        end(); say('ok', 'ok'); hole.className = 'hole ok done';
+        // blink: not required for now (it did not catch on the phones) — a blink seen is still sent along
+        if (blink(f.ear) === 'blink') { blinked = true; chip('c3', true); }
+        if (!descs.length || steady < 3) return say('still', 'ok');
+        // done: a steady face to compare
+        end(); say('ok', 'ok'); hole.className = 'hole ok done'; blinkSeen = blinked;
         await identify(descs);
     });
 }
 async function identify(descs) {
     const best = [...descs].sort((a, b) => b.score - a.score);
     try {
-        const r = await post('/api/public/hr/identify', { descriptors: best.map(d => d.descriptor), blink: true, selfie: descs[0].selfie || '', lat: pos?.latitude, lng: pos?.longitude, acc: pos?.accuracy, device });
+        const r = await post('/api/public/hr/identify', { descriptors: best.map(d => d.descriptor), blink: blinkSeen, selfie: descs[0].selfie || '', lat: pos?.latitude, lng: pos?.longitude, acc: pos?.accuracy, device });
         token = r.token; me = r; beep(true); menu('', true);
     } catch (e) { result(false, esc(e.message)); }
 }
