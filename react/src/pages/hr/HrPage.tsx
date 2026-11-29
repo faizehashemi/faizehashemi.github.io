@@ -176,7 +176,7 @@ function StaffForm({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
     </DialogContent></Dialog>;
 }
 /** Face enrollment from several angles — front, left, right, up, down. Each is captured by itself when the head is turned that way
- *  (or by hand with Capture now / skipped); the check-in page then knows the face from any of them. Low light: the picture is brightened
+ *  (the oval turns green, then it is taken — no button; an angle can be skipped after a while); the check-in page then knows the face from any of them. Low light: the picture is brightened
  *  for the search (app/core/facescan.js) and the screen around the oval turns white as a light. */
 const ANGLES: { id: string; label: string; say: string }[] = [
     { id: 'front', label: 'Front', say: 'Look straight at the camera' },
@@ -191,7 +191,8 @@ function Enroll({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
     const v = useRef<HTMLVideoElement>(null), stream = useRef<MediaStream | null>(null), loop = useRef<{ stop: () => void } | null>(null);
     const [msg, setMsg] = useState('Starting the camera…'), [hint, setHint] = useState(''), [step, setStep] = useState(0), [ready, setReady] = useState(false), [busy, setBusy] = useState(false);
     const [got, setGot] = useState<Look[]>([]), [old, setOld] = useState<Row[]>([]), [light, setLight] = useState(false), [placed, setPlaced] = useState(''), [late, setLate] = useState(false);
-    const st = useRef({ step: 0, base: 0.58, side: 0, steady: 0, since: Date.now(), want: false, got: [] as Look[], profile: '' });
+    const st = useRef({ step: 0, base: 0.58, side: 0, steady: 0, since: Date.now(), got: [] as Look[], profile: '' });
+    const [fit, setFit] = useState(false);
     useEffect(() => { void c.api('GET', `/api/hr/staff/${s.id}/face`).then((r: any) => setOld(r.photos || [])).catch(() => { }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
         let off = false;
@@ -210,17 +211,21 @@ function Enroll({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
                     setLight(f.luma < 70);
                     setPlaced(f.face ? f.place : 'none');
                     if (Date.now() - x.since > 9000) setLate(true);
-                    if (!f.face) { x.steady = 0; setHint(fs.HINT[f.luma < 40 && f.missed > 8 ? 'dark' : 'none'][1]); return; }
+                    if (!f.face) { x.steady = Math.max(0, x.steady - 1); setFit(false); setHint(fs.HINT[f.luma < 40 && f.missed > 8 ? 'dark' : 'none'][1]); return; }
                     const a = ANGLES[x.step].id;
-                    if (f.place !== 'ok' && a === 'front' && !x.want) { x.steady = 0; setHint(fs.HINT[f.place][1]); return; }
+                    // the longer an angle takes, the less it asks (some people barely turn; cheap cameras wobble)
+                    const k = Date.now() - x.since > 8000 ? 0.6 : 1;
+                    if (a === 'front' && (f.place === 'far' || f.place === 'near')) { x.steady = 0; setFit(false); setHint(fs.HINT[f.place][1]); return; }
                     const { yaw, pitch } = f.pose;
-                    const fits = x.want || (a === 'front' ? Math.abs(yaw) < 0.1
-                        : a === 'left' ? Math.abs(yaw) > 0.2
-                        : a === 'right' ? Math.abs(yaw) > 0.2 && Math.sign(yaw) === -x.side
-                        : a === 'up' ? pitch < x.base - 0.07 && Math.abs(yaw) < 0.2
-                        : pitch > x.base + 0.08 && Math.abs(yaw) < 0.2);
-                    if (!fits) { x.steady = 0; setHint(ANGLES[x.step].say); return; }
-                    if (++x.steady < 3 && !x.want) { setHint('Hold still…'); return; }
+                    const fits = a === 'front' ? Math.abs(yaw) < 0.22 / k
+                        : a === 'left' ? Math.abs(yaw) > 0.17 * k
+                        : a === 'right' ? Math.abs(yaw) > 0.17 * k && Math.sign(yaw) === -x.side
+                        : a === 'up' ? pitch < x.base - 0.05 * k
+                        : pitch > x.base + 0.06 * k;
+                    setFit(fits);
+                    // one wobbly frame does not start the count again
+                    if (!fits) { x.steady = Math.max(0, x.steady - 1); setHint(ANGLES[x.step].say); return; }
+                    if (++x.steady < 2) { setHint('Hold still…'); return; }
                     const d = await fs.describe(m, f.canvas);
                     if (!d) return;
                     if (a === 'front') {
@@ -230,7 +235,7 @@ function Enroll({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
                     }
                     if (a === 'left') x.side = Math.sign(yaw) || 1;
                     x.got = [...x.got.filter(g => g.angle !== a), { angle: a, descriptor: d.descriptor, photo: fs.snap(f.canvas, 200, 0.7) }];
-                    setGot(x.got); x.want = false; x.steady = 0; x.step++; x.since = Date.now(); setLate(false); setStep(x.step);
+                    setGot(x.got); x.steady = 0; setFit(false); x.step++; x.since = Date.now(); setLate(false); setStep(x.step);
                     if (navigator.vibrate) navigator.vibrate(60);
                     setHint(x.step < ANGLES.length ? ANGLES[x.step].say : 'All angles captured — press Save.');
                 });
@@ -250,10 +255,10 @@ function Enroll({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
         } catch (e: any) { setMsg(e.message); } finally { setBusy(false); }
     }
     const doneAll = step >= ANGLES.length;
-    const ring = placed === 'ok' ? 'border-emerald-400 border-solid' : placed && placed !== 'none' ? 'border-amber-400 border-solid' : 'border-amber-200 border-dashed';
+    const ring = fit ? 'border-emerald-400 border-solid border-[8px]' : placed && placed !== 'none' ? 'border-amber-400 border-solid' : 'border-amber-200 border-dashed';
     const icons = ['🙂', '⬅️', '➡️', '⬆️', '⬇️'];
     return <Dialog open onOpenChange={onClose}><DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>📸 Enroll the face of {s.name}</DialogTitle><DialogDescription>Only the person themself, in person. Five looks — front, left, right, up, down — each captured by itself. Tell them their photo is kept for attendance only.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>📸 Enroll the face of {s.name}</DialogTitle><DialogDescription>Only the person themself, in person. Five looks — front, left, right, up, down — each captured by itself the moment the oval turns green, one after the other. Tell them their photo is kept for attendance only.</DialogDescription></DialogHeader>
         <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-black">
             <video ref={v} playsInline muted className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
             <div className={cn('pointer-events-none absolute left-1/2 top-[46%] aspect-[3/4] w-[70%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-[5px] transition-colors', ring)}
@@ -268,7 +273,6 @@ function Enroll({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
         })}</div>
         {old.length > 0 && !got.length && <div className="text-xs text-muted-foreground">Enrolled now: {old.length} angle{old.length === 1 ? '' : 's'} <span className="inline-flex gap-1 align-middle">{old.map((o, i) => <img key={i} src={o.photo} alt={o.angle} title={o.angle} className="size-8 rounded object-cover" />)}</span></div>}
         <div className="flex flex-wrap gap-2">
-            {!doneAll && <Button variant="outline" disabled={!ready} onClick={() => { st.current.want = true; }}>📸 Capture now</Button>}
             {!doneAll && step > 0 && late && <Button variant="outline" onClick={skip}>Skip this angle</Button>}
             {got.length > 0 && <Button variant="ghost" onClick={redo}>↺ Start again</Button>}
             <Button className="ml-auto" disabled={busy || !got.some(g => g.angle === 'front')} onClick={() => void save()}>{busy ? 'Saving…' : `💾 Save (${got.length} angle${got.length === 1 ? '' : 's'})`}</Button>

@@ -163,13 +163,13 @@ async function scan() {
         const ok = f.place === 'ok';
         chip('c1', !!f.face);
         hole.className = 'hole' + (f.face ? (ok ? ' ok' : ' near') : '');
-        if (!f.face) { steady = 0; chip('c2', false); return say(f.luma < 40 && f.missed > 8 ? 'dark' : 'none'); }
-        if (!ok) { steady = 0; chip('c2', false); return say(f.place); }
-        if (Math.abs(f.pose.yaw) > 0.3) { steady = 0; chip('c2', false); return say('turn'); }
+        if (!f.face) { steady = Math.max(0, steady - 1); chip('c2', false); return say(f.luma < 40 && f.missed > 8 ? 'dark' : 'none'); }
+        if (!ok) { steady = Math.max(0, steady - 1); chip('c2', false); return say(f.place); }
+        if (Math.abs(f.pose.yaw) > 0.35) { steady = Math.max(0, steady - 1); chip('c2', false); return say('turn'); }
         steady++; chip('c2', steady >= 2);
         // descriptors of good, straight frames (up to 3, a few apart) — the server compares them with everyone enrolled
         if (Math.abs(f.pose.yaw) < 0.18 && descs.length < 3 && Date.now() - lastDesc > 350) {
-            busy = true; const d = await describe(m, f.canvas); busy = false;
+            busy = true; let d = null; try { d = await describe(m, f.canvas); } finally { busy = false; }
             if (d) { descs.push({ ...d, selfie: descs.length ? null : snap(f.canvas) }); lastDesc = Date.now(); }
         }
         if (steady < 2) return say('still', 'ok');

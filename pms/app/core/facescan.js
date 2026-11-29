@@ -145,7 +145,7 @@ export function scanLoop(m, video, onFrame) {
             missed = r ? 0 : missed + 1;
             const res = { face: r, canvas: f.canvas, luma: f.luma, gain: f.gain, place: placement(r?.detection.box), pose: r ? pose(r.landmarks) : null, ear: r ? ear(r.landmarks) : null,
                 score: r?.detection.score || 0, ms: performance.now() - t, waited: Date.now() - t0, missed };
-            await onFrame(res);
+            try { await onFrame(res); } catch (e) { console.warn('face scan frame', e); }   // one bad frame must never stop the scan
             await new Promise(x => setTimeout(x, 15));
         }
     })();
@@ -153,7 +153,9 @@ export function scanLoop(m, video, onFrame) {
 }
 /** The descriptor of the face in this scan square (null when no face) */
 export async function describe(m, canvas) {
-    const r = await m.detectSingleFace(canvas, new m.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.3 })).withFaceLandmarks().withFaceDescriptor().catch(() => null);
+    // (face-api tasks are thenables without .catch — wrap in try)
+    let r = null;
+    try { r = await m.detectSingleFace(canvas, new m.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.25 })).withFaceLandmarks().withFaceDescriptor(); } catch { r = null; }
     return r ? { descriptor: Array.from(r.descriptor, x => Math.round(x * 1e5) / 1e5), score: r.detection.score } : null;
 }
 /** A JPEG of the scan square (the face, brightened when it was dark) */
