@@ -105,6 +105,9 @@ export default function SlipPage() {
     function load(data: Row) {
         loadedRooms.current = new Set(['gents', 'ladies'].flatMap(side => (data.rooms?.[side] || []).map((x: Row) => roomKey(side, x.room_no, x.building || data.building))));
         const f = formFrom(data);
+        // a slip with no building and no rooms yet (e.g. made by the UMS import, opened from Check-ins) starts on the default building too
+        const noRooms = !['gents', 'ladies'].some(side => (data.rooms?.[side] || []).some((x: Row) => String(x.room_no || '').trim()));
+        if (!String(f.form.building || '').trim() && noRooms) f.form = { ...f.form, building: defBld(prefs, siteId) };
         setExtras(Array.isArray(data.trip_extra) ? data.trip_extra : []);
         setForm(f.form); setDelay(f.delay); setGents(f.gents.length ? f.gents : [newRow()]); setLadies(f.ladies.length ? f.ladies : [newRow()]); setConflicts(new Set()); setOkFill(new Set());
     }

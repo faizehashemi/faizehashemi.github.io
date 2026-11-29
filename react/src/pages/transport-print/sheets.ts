@@ -80,8 +80,20 @@ export type Libs = T & { tripRows: (buses: Row[]) => { r: Row; b: Row; rider: bo
 /** a group's room numbers on the Transport day (Madina: Bus sheets → Include room numbers) */
 const roomsOf = (r: Row) => (Array.isArray(r.rooms) ? r.rooms.join(', ') : String(r.rooms || ''));
 
-function table(L: Libs, day: string, { dest, buses }: { dest: Row; buses: Row[] }, rooms = false) {
+// plain = the "Umrah normal" format: no BUS NO, BUILDING, TRANSPORTER or VEHICLE columns (print, picture and Excel)
+function table(L: Libs, day: string, { dest, buses }: { dest: Row; buses: Row[] }, rooms = false, plain = false) {
     const pax = buses.reduce((s, b) => s + b.pax, 0);
+    if (plain) return `<table class="sum plain">
+      <colgroup><col style="width:30%"><col style="width:${rooms ? 26 : 34}%"><col style="width:12%"><col style="width:9%"><col style="width:15%">${rooms ? '<col style="width:8%">' : ''}</colgroup>
+      <thead>
+        <tr class="band"><th class="d" colspan="2">${esc(L.sheetDate(day))}</th><th class="t" colspan="${rooms ? 4 : 3}">${esc(dest.label)}</th></tr>
+        <tr class="cols"><th>GROUP</th><th>GROUP LEADER</th><th>SH REF</th><th>PAX</th><th>TIME</th>${rooms ? '<th>ROOM NO</th>' : ''}</tr>
+      </thead>
+      <tbody>${L.tripRows(buses).map(({ r, b, rider }) => `<tr${rider ? ' class="rider"' : ''}>
+        <td>${esc(r.operator || '')}</td><td>${esc(r.leader || '')}</td><td class="n">${esc(r.ref)}</td><td class="n">${esc(r.pax)}</td>
+        <td class="n">${esc(L.time12(b.at))}</td>${rooms ? `<td>${esc(roomsOf(r))}</td>` : ''}</tr>`).join('')}</tbody>
+      <tfoot><tr><td colspan="3">${buses.reduce((s, b) => s + b.rows.length, 0)} groups</td><td class="n">${pax}</td><td colspan="${rooms ? 2 : 1}"></td></tr></tfoot>
+    </table>`;
     return `<table class="sum">
       <colgroup><col style="width:6%"><col style="width:17%"><col style="width:22%"><col style="width:9%"><col style="width:6%"><col style="width:9%"><col style="width:11%"><col style="width:12%"><col style="width:8%">${rooms ? '<col style="width:10%">' : ''}</colgroup>
       <thead>
@@ -96,11 +108,11 @@ function table(L: Libs, day: string, { dest, buses }: { dest: Row; buses: Row[] 
 }
 
 /** The day's summary: per destination, in the sheet yellows — every chosen trip with its time, vehicle and number */
-export function summary(L: Libs, day: string, groups: Row[], rooms = false) {
+export function summary(L: Libs, day: string, groups: Row[], rooms = false, plain = false) {
     return groups.map(g => {
         // Medina Ziyarat split into gents / ladies: the desks' Ziyarat sheets, then any bus not split as usual
-        if (g.dest.id === 'mdziyarat') { const z = L.ziyaratSummary(day, g, { rooms }); return z.html + (z.rest.length ? table(L, day, { dest: g.dest, buses: z.rest }, rooms) : ''); }
-        return table(L, day, g as { dest: Row; buses: Row[] }, rooms);
+        if (g.dest.id === 'mdziyarat' && !plain) { const z = L.ziyaratSummary(day, g, { rooms }); return z.html + (z.rest.length ? table(L, day, { dest: g.dest, buses: z.rest }, rooms) : ''); }
+        return table(L, day, g as { dest: Row; buses: Row[] }, rooms, plain);
     }).join('');
 }
 

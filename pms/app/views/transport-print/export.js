@@ -88,38 +88,44 @@ export async function exportSheets(day, groups, site) {
 }
 
 export async function exportSummary(day, groups, site, opts = {}) {
-    const RM = !!opts.rooms, N = RM ? 10 : 9;   // Madina: Bus sheets → Include room numbers adds ROOM NO at the end
+    const RM = !!opts.rooms;   // Madina: Bus sheets → Include room numbers adds ROOM NO at the end
+    // opts.plain = the "Umrah normal" format: no BUS NO, BUILDING, TRANSPORTER or VEHICLE columns
+    const PL = !!opts.plain, KEEP = PL ? [1, 2, 3, 4, 5] : [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const cols = (a) => [...KEEP.map(i => a[i]), ...(RM ? [a[9]] : [])];
+    const N = KEEP.length + (RM ? 1 : 0);
     const roomsOf = (r) => (Array.isArray(r.rooms) ? r.rooms.join(', ') : String(r.rooms || ''));
     const wb = await workbook();
     const ws = wb.addWorksheet('Summary', landscape());
-    ws.columns = [{ width: 9 }, { width: 28 }, { width: 32 }, { width: 11 }, { width: 8 }, { width: 13 }, { width: 17 }, { width: 20 }, { width: 13 }, ...(RM ? [{ width: 16 }] : [])];   // BUS NO first, as on the printed summary
+    ws.columns = cols([{ width: 9 }, { width: 28 }, { width: 32 }, { width: 11 }, { width: 8 }, { width: 13 }, { width: 17 }, { width: 20 }, { width: 13 }, { width: 16 }]);   // BUS NO first, as on the printed summary
     const zy = [];
     let row = 1;
     for (const g of groups) {
         let buses = g.buses;
-        if (g.dest.id === 'mdziyarat') { const z = ziyaratTables(day, g); zy.push(...z.tables); buses = z.rest; }
+        if (g.dest.id === 'mdziyarat' && !PL) { const z = ziyaratTables(day, g); zy.push(...z.tables); buses = z.rest; }
         if (!buses.length) continue;
         const pax = buses.reduce((s, b) => s + b.pax, 0);
         // band: date and destination, bold black on the yellow
         ws.mergeCells(row, 1, row, 2); ws.getCell(row, 1).value = sheetDate(day); ws.mergeCells(row, 3, row, N); ws.getCell(row, 3).value = g.dest.label;
         for (let c = 1; c <= N; c++) { const x = ws.getCell(row, c); x.fill = fill('FFF1C232'); x.font = { bold: true, size: c <= 2 ? 15 : 20, underline: true, color: BLACK, name: 'Arial Black' }; x.alignment = center; x.border = box(); }
         ws.getRow(row).height = 32; row++;
-        ['BUS NO', 'GROUP', 'GROUP LEADER', 'SH REF', 'PAX', 'TIME', 'BUILDING', 'TRANSPORTER', 'VEHICLE', ...(RM ? ['ROOM NO'] : [])].forEach((h, i) => {
+        cols(['BUS NO', 'GROUP', 'GROUP LEADER', 'SH REF', 'PAX', 'TIME', 'BUILDING', 'TRANSPORTER', 'VEHICLE', 'ROOM NO']).forEach((h, i) => {
             const x = ws.getCell(row, i + 1); x.value = h; x.fill = fill('FFFFD966'); x.font = { bold: true, size: 10.5, underline: true, name: 'Arial Black' }; x.alignment = center; x.border = box();
         });
         row++;
         for (const { r, b, rider } of tripRows(buses)) {
-            [b.bus ?? '', r.operator || '', r.leader || '', r.ref ?? '', r.pax ?? '', time12(b.at), r.building || b.building || '', r.transporter || b.transporter || '', vehicleWord(b.vehicle, b.vlabel), ...(RM ? [roomsOf(r)] : [])].forEach((v, i) => {
+            const names = cols(['bus', 'g', 'l', 'ref', 'pax', 'time', 'b', 't', 'v', 'rm']);
+            cols([b.bus ?? '', r.operator || '', r.leader || '', r.ref ?? '', r.pax ?? '', time12(b.at), r.building || b.building || '', r.transporter || b.transporter || '', vehicleWord(b.vehicle, b.vlabel), RM ? roomsOf(r) : '']).forEach((v, i) => {
                 const x = ws.getCell(row, i + 1); x.value = v; x.fill = fill(rider ? 'FFFFFAF0' : 'FFFFF2CC'); x.border = box();
                 x.font = { bold: true, size: 11, color: { argb: 'FF3D3100' }, name: 'Times New Roman' };
-                x.alignment = { ...center, horizontal: i === 1 || i === 2 || i === 6 || i === 7 ? 'left' : 'center' };
+                x.alignment = { ...center, horizontal: ['g', 'l', 'b', 't'].includes(names[i]) ? 'left' : 'center' };
             });
             ws.getRow(row).height = 22; row++;
         }
-        ws.mergeCells(row, 1, row, 4);
-        ws.getCell(row, 1).value = `${buses.length} vehicle${buses.length === 1 ? '' : 's'} · ${buses.reduce((s, b) => s + b.rows.length, 0)} groups`;
-        ws.getCell(row, 5).value = pax;
-        for (let c = 1; c <= N; c++) { const x = ws.getCell(row, c); x.border = box(); x.font = { bold: true, size: 11 }; x.alignment = { vertical: 'middle', horizontal: c === 5 ? 'center' : 'left' }; }
+        const PC = PL ? 4 : 5;   // the PAX column
+        ws.mergeCells(row, 1, row, PC - 1);
+        ws.getCell(row, 1).value = PL ? `${buses.reduce((s, b) => s + b.rows.length, 0)} groups` : `${buses.length} vehicle${buses.length === 1 ? '' : 's'} · ${buses.reduce((s, b) => s + b.rows.length, 0)} groups`;
+        ws.getCell(row, PC).value = pax;
+        for (let c = 1; c <= N; c++) { const x = ws.getCell(row, c); x.border = box(); x.font = { bold: true, size: 11 }; x.alignment = { vertical: 'middle', horizontal: c === PC ? 'center' : 'left' }; }
         row += 2;
     }
     if (row === 1) wb.removeWorksheet(ws.id);

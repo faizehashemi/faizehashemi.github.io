@@ -44,8 +44,10 @@ export default function TransportPrintPage() {
     const [msg, setMsg] = useState(''), [note, setNote] = useState('');
     // sign format: 1 = A4 landscape sign, 2 = A4 portrait with a very large bus number. Medina's default is 2, Makkah's 1; a desk's own pick is kept per site.
     const fmtKey = `pms_bus_format:${siteId}`;
-    const [fmt, setFmt] = useState<'1' | '2'>(() => { try { const v = localStorage.getItem(fmtKey); if (v === '1' || v === '2') return v; } catch { /* default */ } return siteId === 'medina' ? '2' : '1'; });
-    const pickFmt = (v: '1' | '2') => { setFmt(v); try { localStorage.setItem(fmtKey, v); } catch { /* not saved */ } };
+    // 'umrah' = Umrah normal: the summary (print, picture, Excel) without BUS NO, BUILDING, TRANSPORTER and VEHICLE; the bus signs print as format one
+    const [fmt, setFmt] = useState<'1' | '2' | 'umrah'>(() => { try { const v = localStorage.getItem(fmtKey); if (v === '1' || v === '2' || v === 'umrah') return v; } catch { /* default */ } return siteId === 'medina' ? '2' : '1'; });
+    const plain = fmt === 'umrah';
+    const pickFmt = (v: '1' | '2' | 'umrah') => { setFmt(v); try { localStorage.setItem(fmtKey, v); } catch { /* not saved */ } };
     // print font: auto = each format's own look (format two's bus number is Rockwell Extra Bold), or one typeface for every sheet
     const pfKey = 'pms_bus_font';
     const [pfont, setPfont] = useState<'auto' | 'rock' | 'gar'>(() => { try { const v = localStorage.getItem(pfKey); if (v === 'rock' || v === 'gar') return v; } catch { /* auto */ } return 'auto'; });
@@ -116,7 +118,7 @@ export default function TransportPrintPage() {
         w.document.close();
     }
     const printSheets = () => printTab(`Bus sheets ${day}`, 'tq-sheets', pages.join(''));
-    const printSummary = () => { if (L) printTab(`Bus summary ${day}`, 'tq-summary', summary(L, day, chosen(), rooms)); };
+    const printSummary = () => { if (L) printTab(`Bus summary ${day}`, 'tq-summary', summary(L, day, chosen(), rooms, plain)); };
     const lugGroups = groups.filter(g => g.buses.length);
     const lugCount = groups.filter(g => !lugOff.includes(g.dest.id)).reduce((s, g) => s + g.buses.length, 0);
     const printLug = () => printTab(`Luggage sheets ${day}`, 'tq-lugsheets', groups.filter(g => !lugOff.includes(g.dest.id)).flatMap(g => g.buses.map((b: Row) => luggageSheet(T, b))).join(''));
@@ -127,7 +129,7 @@ export default function TransportPrintPage() {
         const host = document.createElement('div');
         host.className = 'tq-summary';
         host.style.cssText = 'display:block;position:fixed;left:-10000px;top:0;width:1000px;background:#fff';
-        host.innerHTML = summary(L, day, chosen(), rooms);
+        host.innerHTML = summary(L, day, chosen(), rooms, plain);
         document.body.appendChild(host);
         try {
             const lib = await loadCore('table-image');
@@ -138,7 +140,7 @@ export default function TransportPrintPage() {
     }
     async function toExcel(what: 'sheets' | 'summary') {
         setXl(what); setMsg('');
-        try { await (what === 'sheets' ? libs.ex.exportSheets : libs.ex.exportSummary)(day, chosen(), site.label, { rooms }); }
+        try { await (what === 'sheets' ? libs.ex.exportSheets : libs.ex.exportSummary)(day, chosen(), site.label, { rooms, plain }); }
         catch (e: any) { setMsg(e?.message || 'Could not make the Excel file.'); }
         finally { setXl(''); }
     }
@@ -149,11 +151,11 @@ export default function TransportPrintPage() {
             <style>{css}</style>
             <div className="tq-tools mx-auto grid grid-cols-[minmax(0,1fr)] max-w-[2400px] min-w-0 gap-3 px-3 pt-4 sm:px-4">
                 <header className="flex flex-wrap items-start justify-between gap-3">
-                    <div><h1 className="text-2xl font-bold text-primary">Bus sheets</h1><p className="text-sm text-muted-foreground">One page per bus, to stick on the bus. {fmt === '2' ? 'Format two prints A4 portrait.' : 'Format one prints A4 landscape — choose “Landscape” if the printer asks.'}</p></div>
+                    <div><h1 className="text-2xl font-bold text-primary">Bus sheets</h1><p className="text-sm text-muted-foreground">One page per bus, to stick on the bus. {fmt === '2' ? 'Format two prints A4 portrait.' : 'Format one prints A4 landscape — choose “Landscape” if the printer asks.'}{plain ? ' Umrah normal: the summary has no bus no, building, transporter or vehicle columns.' : ''}</p></div>
                     <div className="flex flex-wrap gap-2">
                         <Button asChild variant="outline"><a href={href('transport', { day })}>🚌 Transport day</a></Button>
                         <select aria-label="Print font" className="h-9 rounded-md border bg-background px-2 text-sm" value={pfont} onChange={e => pickFont(e.target.value as 'auto' | 'rock' | 'gar')} title="The typeface of the printed sheets"><option value="auto">Font: each format's own</option><option value="rock">Font: Rockwell Extra Bold</option><option value="gar">Font: Garamond</option></select>
-                        <select aria-label="Sign format" className="h-9 rounded-md border bg-background px-2 text-sm" value={fmt} onChange={e => pickFmt(e.target.value as '1' | '2')} title="The layout of the bus sign"><option value="1">Format 1 — landscape</option><option value="2">Format 2 — portrait, big number</option></select>
+                        <select aria-label="Sign format" className="h-9 rounded-md border bg-background px-2 text-sm" value={fmt} onChange={e => pickFmt(e.target.value as '1' | '2' | 'umrah')} title="The layout of the bus sign; Umrah normal: the summary without bus no, building, transporter and vehicle"><option value="1">Format 1 — landscape</option><option value="2">Format 2 — portrait, big number</option><option value="umrah">Umrah normal — summary without bus / building / transporter / vehicle</option></select>
                         {fmt === '2' && (
                             <span className="flex h-9 items-center gap-2 rounded-md border bg-background px-2 text-sm" title="The Hajj Mishkat emblem printed lightly behind format two">
                                 <Switch checked={wm.on} onCheckedChange={on => pickWm({ ...wm, on })} aria-label="Watermark" />
