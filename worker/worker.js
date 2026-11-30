@@ -1092,7 +1092,9 @@ async function hrRoute(p, m, url, req, env, me) {
         const cur = await hrSettings(env, site);
         const g = b.geo || {}, lat = Number(g.lat), lng = Number(g.lng);
         const next = { ...cur, geo: { lat: Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : cur.geo.lat, lng: Number.isFinite(lng) && Math.abs(lng) <= 180 ? lng : cur.geo.lng, radius: Math.max(30, Math.min(2000, Number(g.radius) || cur.geo.radius)), code: text(g.code, 60) },
-            faceMax: Math.max(0.35, Math.min(0.65, Number(b.faceMax) || cur.faceMax)), annualDays: Math.max(0, Math.min(60, Number(b.annualDays) ?? cur.annualDays)), otRate: Math.max(1, Math.min(3, Number(b.otRate) || cur.otRate)) };
+            faceMax: Math.max(0.35, Math.min(0.65, Number(b.faceMax) || cur.faceMax)), annualDays: Math.max(0, Math.min(60, Number(b.annualDays) ?? cur.annualDays)), otRate: Math.max(1, Math.min(3, Number(b.otRate) || cur.otRate)),
+            // departments in their order (every HRM view lists people department by department)
+            depts: Array.isArray(b.depts) ? [...new Set(b.depts.map(x => text(x, 60)).filter(Boolean))].slice(0, 80) : (cur.depts || []) };
         await env.DB.batch([env.DB.prepare(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(`hr:${site}`, JSON.stringify(next), now(), me.id),
             auditStmt(env, me, 'hr-settings', null, `${site}: workplace ${next.geo.lat},${next.geo.lng} ±${next.geo.radius} m`)]);
         return json(await hrAll(env, site));

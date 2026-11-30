@@ -33,6 +33,8 @@ export default function HrPage() {
     const [range, setRange] = useState({ from: addDays(today, -6), to: today });
     const [punches, setPunches] = useState<Row[]>([]), [leaves, setLeaves] = useState<Row[]>([]), [roster, setRoster] = useState<Map<string, number | null>>(new Map()), [tasks, setTasks] = useState<Row[]>([]);
     const [tab, setTab] = useState('today');
+    const [dept, setDept] = useState(() => { try { return localStorage.getItem(`pms_hrm_dept:${siteId}`) || '*'; } catch { return '*'; } });
+    const pickDept = (d: string) => { setDept(d); try { localStorage.setItem(`pms_hrm_dept:${siteId}`, d); } catch { /* not kept */ } };
     const load = async () => { try { setD(await api('GET', `/api/hr/data?site=${siteId}`)); } catch (e: any) { setErr(e.message); } };
     const loadRange = async () => {
         const from = range.from < addDays(today, -1) ? range.from : addDays(today, -1), to = range.to > addDays(today, 13) ? range.to : addDays(today, 13);
@@ -44,17 +46,36 @@ export default function HrPage() {
     };
     useEffect(() => { void load(); }, [siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { void loadRange(); const t = setInterval(() => { if (document.visibilityState === 'visible') void loadRange(); }, 60000); return () => clearInterval(t); }, [siteId, range.from, range.to]);   // eslint-disable-line react-hooks/exhaustive-deps
-    if (!D) return <div className="p-6 text-sm text-muted-foreground">{err || 'Loading HR…'}</div>;
-    const staff: Row[] = D.staff, shifts: Shift[] = D.shifts, roles: Row[] = D.roles, can = !!D.can_edit;
+    if (!D) return <div className="p-6 text-sm text-muted-foreground">{err || 'Loading HRM…'}</div>;
+    // departments: in the order of Settings → Departments (the HR list's order), then any others A–Z, then "no department"
+    const order: string[] = Array.isArray(D.settings?.depts) ? D.settings.depts : [];
+    const rank = (d: string) => { const i = order.findIndex(o => o.toLowerCase() === d.toLowerCase()); return i >= 0 ? i : d ? 500 : 999; };
+    const sortS = (a: Row, b: Row) => rank(deptOf(a)) - rank(deptOf(b)) || deptOf(a).localeCompare(deptOf(b)) || String(a.name).localeCompare(String(b.name));
+    const all: Row[] = [...D.staff].sort(sortS);
+    const depts = [...new Set(all.filter(s => s.active).map(deptOf))];
+    const cur = dept !== '*' && !depts.includes(dept) ? '*' : dept;
+    const staff = cur === '*' ? all : all.filter(s => deptOf(s) === cur);
+    const shifts: Shift[] = D.shifts, roles: Row[] = D.roles, can = !!D.can_edit;
     const active = staff.filter(s => s.active);
-    const ctx = { api, siteId, site, staff, active, shifts, roles, D, setD, can, punches, leaves, roster, tasks, today, range, setRange, reload: loadRange, reloadAll: async () => { await load(); await loadRange(); }, confirm };
+    const ids = new Set(staff.map(s => s.id));
+    const groups = <T,>(items: T[], who: (x: T) => Row | undefined) => {
+        const m = new Map<string, T[]>();
+        for (const x of items) { const d = deptOf(who(x)); if (!m.has(d)) m.set(d, []); m.get(d)!.push(x); }
+        return [...m].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([d, list]) => ({ dept: d, items: list }));
+    };
+    const ctx = { api, siteId, site, staff, active, all, ids, depts, groups, rank, deptSel: cur, shifts, roles, D, setD, can, punches, leaves, roster, tasks, today, range, setRange, reload: loadRange, reloadAll: async () => { await load(); await loadRange(); }, confirm };
     const pending = leaves.filter(l => l.status === 'pending').length;
     return (
         <div className="mx-auto grid max-w-[1800px] gap-4 px-3 pb-12 pt-4 sm:px-5">
             <header className="flex flex-wrap items-end justify-between gap-3">
-                <div><h1 className="font-serif text-3xl font-black">HR</h1><p className="text-sm text-muted-foreground">{site.label} · staff, attendance, roster, leave and tasks</p></div>
+                <div><h1 className="font-serif text-3xl font-black">HRM</h1><p className="text-sm text-muted-foreground">{site.label} · staff, attendance, roster, leave and tasks — department by department</p></div>
                 <PublicLink siteId={siteId} />
             </header>
+            {depts.length > 1 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Department">
+                <span className="mr-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Department</span>
+                {['*', ...depts].map(d => { const n = all.filter(s => s.active && (d === '*' || deptOf(s) === d)).length; return <button key={d} type="button" onClick={() => pickDept(d)}
+                    className={cn('rounded-full border px-3 py-1 text-sm', cur === d ? 'border-primary bg-primary text-primary-foreground font-semibold' : 'bg-card hover:bg-muted')}>{d === '*' ? 'All' : d || 'No department'} <span className="opacity-70">{n}</span></button>; })}
+            </div>}
             {err && <p className="text-sm text-destructive">{err}</p>}
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList variant="underline" className="flex-wrap">
@@ -73,7 +94,16 @@ export default function HrPage() {
         </div>
     );
 }
-type Ctx = Row & { api: (m: string, p: string, b?: unknown) => Promise<any>; staff: Row[]; active: Row[]; shifts: Shift[]; roles: Row[]; punches: Row[]; leaves: Row[]; roster: Map<string, number | null>; tasks: Row[]; can: boolean };
+type Group<T> = { dept: string; items: T[] };
+type Ctx = Row & { api: (m: string, p: string, b?: unknown) => Promise<any>; staff: Row[]; active: Row[]; all: Row[]; ids: Set<number>; depts: string[]; deptSel: string;
+    groups: <T>(items: T[], who: (x: T) => Row | undefined) => Group<T>[]; rank: (d: string) => number;
+    shifts: Shift[]; roles: Row[]; punches: Row[]; leaves: Row[]; roster: Map<string, number | null>; tasks: Row[]; can: boolean };
+const deptOf = (s?: Row) => String(s?.dept || '').trim();
+const DeptHead = ({ d, children }: { d: string; children?: React.ReactNode }) => <div className="mt-2 flex flex-wrap items-baseline gap-x-3 border-b-2 border-primary/30 pb-1">
+    <h3 className="font-serif text-lg font-black text-primary">{d || 'No department'}</h3><span className="text-xs text-muted-foreground">{children}</span></div>;
+const DeptRow = ({ d, span, children }: { d: string; span: number; children?: React.ReactNode }) => <tr className="bg-primary/10"><td colSpan={span} className="p-2 font-serif font-black text-primary">{d || 'No department'} <span className="ml-2 font-sans text-xs font-normal text-muted-foreground">{children}</span></td></tr>;
+/** a person picker grouped by department */
+const PersonOpts = ({ c, list }: { c: Ctx; list: Row[] }) => <>{c.groups(list, s => s).map(g => <optgroup key={g.dept} label={g.dept || 'No department'}>{g.items.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>)}</>;
 const Face = ({ s, cls = 'size-10' }: { s?: Row; cls?: string }) => s?.photo ? <img src={s.photo} alt="" className={cn(cls, 'shrink-0 rounded-full object-cover')} /> : <span className={cn(cls, 'grid shrink-0 place-items-center rounded-full bg-muted')}>👤</span>;
 const Kpi = ({ v, l, tone }: { v: React.ReactNode; l: string; tone?: string }) => <div className={cn('min-w-28 rounded-xl border bg-card p-3', tone)}><b className="block font-serif text-3xl">{v}</b><small className="text-xs uppercase tracking-wider text-muted-foreground">{l}</small></div>;
 function useSelfie(api: Ctx['api']) {
@@ -97,8 +127,10 @@ function Today(c: Ctx) {
                 <Kpi v={`${todayTasks.filter(t => t.status === 'done' || t.status === 'verified').length}/${todayTasks.length}`} l="Tasks done" />
                 <Kpi v={lines.reduce((s, l) => s + l.refused, 0)} l="Refused check-ins" tone="border-red-200" />
             </div>
+            {c.groups(lines, l => l.staff).map(g => <div key={g.dept} className="grid gap-2">
+            <DeptHead d={g.dept}>{g.items.length} people · came {g.items.filter(l => ['present', 'working', 'late'].includes(l.status)).length} · late {g.items.filter(l => l.status === 'late').length} · absent {g.items.filter(l => l.status === 'absent').length} · leave {g.items.filter(l => l.status === 'leave').length}</DeptHead>
             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                {lines.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)).map(l => (
+                {g.items.sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status)).map(l => (
                     <Card key={l.staff.id} className="flex-row items-center gap-3 p-3">
                         <Face s={l.staff} cls="size-12" />
                         <div className="grid min-w-0 flex-1 gap-0.5">
@@ -109,7 +141,7 @@ function Today(c: Ctx) {
                         <div className="grid justify-items-end gap-1"><span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', STATUS[l.status][1])}>{STATUS[l.status][0]}</span>
                             {l.ins[0] && <button type="button" className="text-xs text-primary underline" onClick={() => void selfie.open(l.ins[0].id)}>selfie</button>}</div>
                     </Card>))}
-            </div>
+            </div></div>)}
             {!c.active.length && <p className="text-sm text-muted-foreground">Add your staff on the Staff tab, enroll their faces (five looks each) — they then check in by scanning their face, no PIN.</p>}
             {selfie.node}
         </div>
@@ -126,7 +158,8 @@ function Staff(c: Ctx) {
             <div className="flex flex-wrap items-center gap-2"><Input type="search" className="max-w-xs" placeholder="🔎 Name, number, phone" value={q} onChange={e => setQ(e.target.value)} />
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showOld} onChange={e => setShowOld(e.target.checked)} />Show inactive</label>
                 {c.can && <Button className="ml-auto" onClick={() => setEdit({ active: true })}>➕ Add staff</Button>}</div>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{list.map(s => (
+            {c.groups(list, s => s).map(g => <div key={g.dept} className="grid gap-2"><DeptHead d={g.dept}>{g.items.length} people · {g.items.filter(s => s.has_face).length} with face</DeptHead>
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{g.items.map(s => (
                 <Card key={s.id} className={cn('flex-row gap-3 p-3', !s.active && 'opacity-60')}>
                     <Face s={s} cls="size-16" />
                     <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
@@ -139,8 +172,8 @@ function Staff(c: Ctx) {
                             
                         </span>}
                     </div>
-                </Card>))}
-                {!list.length && <p className="text-sm text-muted-foreground">No staff yet.</p>}</div>
+                </Card>))}</div></div>)}
+                {!list.length && <p className="text-sm text-muted-foreground">No staff yet.</p>}
             {edit && <StaffForm c={c} s={edit} onClose={() => setEdit(null)} />}
             {enroll && <Enroll c={c} s={enroll} onClose={() => setEnroll(null)} />}
             {pin && <Dialog open onOpenChange={() => setPin(null)}><DialogContent className="max-w-sm text-center">
@@ -165,7 +198,7 @@ function StaffForm({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
             {field('Name (English)', 'name')}{field('Name (Bangla / own language)', 'name_local')}{field('Staff number', 'emp_no')}{field('Mobile', 'phone')}
             <label className="grid gap-1 text-xs font-semibold">Job role<select className={sel} value={f.role_id ?? ''} onChange={e => set('role_id', Number(e.target.value) || null)}><option value="">—</option>{c.roles.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
             <label className="grid gap-1 text-xs font-semibold">Usual shift<select className={sel} value={f.shift_id ?? ''} onChange={e => set('shift_id', Number(e.target.value) || null)}><option value="">—</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}–{x.end}</option>)}</select></label>
-            {field('Department', 'dept')}{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}
+            {field('Department', 'dept', { list: 'hrm-depts' })}<datalist id="hrm-depts">{[...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean).map((d: string) => <option key={d} value={d} />)}</datalist>{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}
             <label className="grid gap-1 text-xs font-semibold sm:col-span-2">Notes<Textarea value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active !== false} onChange={e => set('active', e.target.checked)} />Active (can check in)</label>
             <label className="text-xs font-semibold">Photo <input type="file" accept="image/*" onChange={async e => { if (e.target.files?.[0]) set('photo', await shrink(e.target.files[0], 360)); }} /></label>
@@ -294,29 +327,29 @@ function Attendance(c: Ctx) {
             <div className="flex flex-wrap items-end gap-2">
                 <label className="grid gap-1 text-xs font-semibold">From<Input type="date" value={c.range.from} onChange={e => c.setRange({ ...c.range, from: e.target.value })} /></label>
                 <label className="grid gap-1 text-xs font-semibold">To<Input type="date" value={c.range.to} onChange={e => c.setRange({ ...c.range, to: e.target.value })} /></label>
-                <label className="grid gap-1 text-xs font-semibold">Person<select className={sel} value={who} onChange={e => setWho(Number(e.target.value))}><option value={0}>Everyone</option>{c.staff.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-                <Button variant="outline" onClick={() => csv(`timesheet_${c.range.from}_${c.range.to}.csv`, [['Date', 'Name', 'Shift', 'In', 'Out', 'Worked', 'Late min', 'Early min', 'Overtime', 'Status', 'Flags'], ...lines.map(l => [l.day, l.staff.name, l.shift?.name || '', l.first, l.last, hm(l.worked), l.late, l.early, hm(l.ot), STATUS[l.status][0], l.flags.join(' ')])])}>⬇️ CSV</Button>
+                <label className="grid gap-1 text-xs font-semibold">Person<select className={sel} value={who} onChange={e => setWho(Number(e.target.value))}><option value={0}>Everyone{c.deptSel !== '*' ? ` in ${c.deptSel || 'no department'}` : ''}</option><PersonOpts c={c} list={c.staff} /></select></label>
+                <Button variant="outline" onClick={() => csv(`timesheet_${c.range.from}_${c.range.to}.csv`, [['Date', 'Department', 'Name', 'Shift', 'In', 'Out', 'Worked', 'Late min', 'Early min', 'Overtime', 'Status', 'Flags'], ...lines.map(l => [l.day, deptOf(l.staff), l.staff.name, l.shift?.name || '', l.first, l.last, hm(l.worked), l.late, l.early, hm(l.ot), STATUS[l.status][0], l.flags.join(' ')])])}>⬇️ CSV</Button>
                 {c.can && <Button variant="outline" onClick={() => setAdd({ kind: 'in', at: saudiNow() })}>✍️ Add a missed punch</Button>}
             </div>
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left"><tr><th className="p-2">Person</th><th className="p-2 text-right">Days</th><th className="p-2 text-right">Absent</th><th className="p-2 text-right">Late (times · min)</th><th className="p-2 text-right">Worked</th><th className="p-2 text-right">Overtime</th><th className="p-2 text-right">Leave days</th><th className="p-2 text-right">Overtime pay (×{ot})</th></tr></thead>
-                <tbody>{[...per.values()].map(p => <tr key={p.s.id} className="border-t"><td className="p-2"><span className="flex items-center gap-2"><Face s={p.s} cls="size-7" />{p.s.name}</span></td><td className="p-2 text-right">{p.days}</td><td className="p-2 text-right">{p.absent}</td><td className="p-2 text-right">{p.late} · {p.lateMin}</td><td className="p-2 text-right">{hm(p.worked)}</td><td className="p-2 text-right">{hm(p.ot)}</td><td className="p-2 text-right">{p.leave}</td><td className="p-2 text-right">{p.s.wage ? `${(hourly(p.s) * ot * p.ot / 60).toFixed(2)} SAR` : '—'}</td></tr>)}</tbody>
+                <tbody>{c.groups([...per.values()], p => p.s).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={8}>{g.items.length} people · absent {g.items.reduce((n, p) => n + p.absent, 0)} · late {g.items.reduce((n, p) => n + p.late, 0)} · worked {hm(g.items.reduce((n, p) => n + p.worked, 0))}</DeptRow>, ...g.items.map(p => <tr key={p.s.id} className="border-t"><td className="p-2"><span className="flex items-center gap-2"><Face s={p.s} cls="size-7" />{p.s.name}</span></td><td className="p-2 text-right">{p.days}</td><td className="p-2 text-right">{p.absent}</td><td className="p-2 text-right">{p.late} · {p.lateMin}</td><td className="p-2 text-right">{hm(p.worked)}</td><td className="p-2 text-right">{hm(p.ot)}</td><td className="p-2 text-right">{p.leave}</td><td className="p-2 text-right">{p.s.wage ? `${(hourly(p.s) * ot * p.ot / 60).toFixed(2)} SAR` : '—'}</td></tr>)])}</tbody>
             </table></Card>
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
-                <thead className="bg-muted/60 text-left"><tr><th className="p-2">Day</th><th className="p-2">Person</th><th className="p-2">Shift</th><th className="p-2">In</th><th className="p-2">Out</th><th className="p-2 text-right">Worked</th><th className="p-2 text-right">Late</th><th className="p-2 text-right">Early</th><th className="p-2 text-right">OT</th><th className="p-2">Status</th><th className="p-2">Checks</th></tr></thead>
-                <tbody>{lines.slice().reverse().map(l => { const k = `${l.day}|${l.staff.id}`; const all = c.punches.filter(p => p.staff_id === l.staff.id && p.day === l.day); return [
+                <thead className="bg-muted/60 text-left"><tr><th className="p-2">Day</th><th className="p-2">Department</th><th className="p-2">Person</th><th className="p-2">Shift</th><th className="p-2">In</th><th className="p-2">Out</th><th className="p-2 text-right">Worked</th><th className="p-2 text-right">Late</th><th className="p-2 text-right">Early</th><th className="p-2 text-right">OT</th><th className="p-2">Status</th><th className="p-2">Checks</th></tr></thead>
+                <tbody>{lines.map((l, i) => ({ l, i })).sort((a, b) => (a.l.day < b.l.day ? 1 : a.l.day > b.l.day ? -1 : a.i - b.i)).map(({ l }) => { const k = `${l.day}|${l.staff.id}`; const all = c.punches.filter(p => p.staff_id === l.staff.id && p.day === l.day); return [
                     <tr key={k} className="cursor-pointer border-t hover:bg-accent/40" onClick={() => setOpen(open === k ? null : k)}>
-                        <td className="p-2 whitespace-nowrap">{fmtDay(l.day)}</td><td className="p-2">{l.staff.name}</td><td className="p-2">{l.shift ? `${l.shift.start}–${l.shift.end}` : '—'}</td><td className="p-2">{l.first || '—'}</td><td className="p-2">{l.last || '—'}</td>
+                        <td className="p-2 whitespace-nowrap">{fmtDay(l.day)}</td><td className="p-2 text-xs text-muted-foreground">{deptOf(l.staff) || '—'}</td><td className="p-2">{l.staff.name}</td><td className="p-2">{l.shift ? `${l.shift.start}–${l.shift.end}` : '—'}</td><td className="p-2">{l.first || '—'}</td><td className="p-2">{l.last || '—'}</td>
                         <td className="p-2 text-right">{hm(l.worked)}</td><td className={cn('p-2 text-right', l.late && 'font-semibold text-amber-700')}>{l.late || ''}</td><td className={cn('p-2 text-right', l.early && 'text-amber-700')}>{l.early || ''}</td><td className="p-2 text-right">{l.ot ? hm(l.ot) : ''}</td>
                         <td className="p-2"><span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', STATUS[l.status][1])}>{STATUS[l.status][0]}</span></td>
                         <td className="p-2 text-xs text-red-700">{[...l.flags.map(f => FLAG[f] || f), l.refused ? `❌ ${l.refused} refused` : ''].filter(Boolean).join(' · ')}</td></tr>,
-                    open === k && <tr key={k + 'x'} className="bg-muted/30"><td colSpan={11} className="p-2"><div className="flex flex-wrap gap-2">{all.map(p => <span key={p.id} className={cn('flex items-center gap-2 rounded-lg border bg-card px-2 py-1 text-xs', p.kind === 'refused' && 'border-red-300')}>
+                    open === k && <tr key={k + 'x'} className="bg-muted/30"><td colSpan={12} className="p-2"><div className="flex flex-wrap gap-2">{all.map(p => <span key={p.id} className={cn('flex items-center gap-2 rounded-lg border bg-card px-2 py-1 text-xs', p.kind === 'refused' && 'border-red-300')}>
                         <b>{p.kind.toUpperCase()}</b> {p.at.slice(11, 16)} · {p.source}{p.dist != null ? ` · ${p.dist} m` : ''}{p.face_dist != null ? ` · face ${p.face_dist}` : ''}{p.note ? ` · ${p.note}` : ''}
                         {p.has_selfie ? <button type="button" className="text-primary underline" onClick={() => void selfie.open(p.id)}>selfie</button> : null}
                         {c.can && p.source === 'manual' && <button type="button" className="text-destructive" onClick={async () => { await c.api('DELETE', `/api/hr/attendance/${p.id}`); await c.reload(); }}>✕</button>}</span>)}{!all.length && <span className="text-xs text-muted-foreground">No punches.</span>}</div></td></tr>]; })}</tbody>
             </table></Card>
             {add && <Dialog open onOpenChange={() => setAdd(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Add a missed punch</DialogTitle><DialogDescription>Kept as “entered by a manager”, with your reason.</DialogDescription></DialogHeader>
-                <select className={sel} value={add.staff_id ?? ''} onChange={e => setAdd({ ...add, staff_id: Number(e.target.value) })}><option value="">Person…</option>{c.active.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                <select className={sel} value={add.staff_id ?? ''} onChange={e => setAdd({ ...add, staff_id: Number(e.target.value) })}><option value="">Person…</option><PersonOpts c={c} list={c.active} /></select>
                 <select className={sel} value={add.kind} onChange={e => setAdd({ ...add, kind: e.target.value })}><option value="in">IN</option><option value="out">OUT</option></select>
                 <Input type="datetime-local" value={add.at} onChange={e => setAdd({ ...add, at: e.target.value })} />
                 <Input placeholder="Reason (required)" value={add.note ?? ''} onChange={e => setAdd({ ...add, note: e.target.value })} />
@@ -350,11 +383,11 @@ function Roster(c: Ctx) {
             <p className="text-xs text-muted-foreground">Each person works their usual shift on its weekdays unless changed here. Choose “off” for a day off.</p>
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
                 <thead className="bg-muted/60"><tr><th className="p-2 text-left">Person</th>{days.map(d => <th key={d} className={cn('p-2', d === c.today && 'bg-primary/10')}>{fmtDay(d)}</th>)}</tr></thead>
-                <tbody>{c.active.map(s => <tr key={s.id} className="border-t"><td className="p-2"><span className="flex items-center gap-2"><Face s={s} cls="size-7" />{s.name}</span></td>
+                <tbody>{c.groups(c.active, s => s).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={8}>{g.items.length} people</DeptRow>, ...g.items.map(s => <tr key={s.id} className="border-t"><td className="p-2"><span className="flex items-center gap-2"><Face s={s} cls="size-7" />{s.name}</span></td>
                     {days.map(d => { const v = cur(d, s), sh = c.shifts.find(x => x.id === v), lv = c.leaves.find(l => l.staff_id === s.id && l.status === 'approved' && l.from_day <= d && l.to_day >= d);
                         return <td key={d} className="p-1 text-center" style={{ background: sh ? sh.color + '22' : undefined }}>{lv ? <span className="text-xs font-semibold text-sky-700">🤒 {lv.type}</span>
                             : <select disabled={!c.can} className="h-8 w-full rounded border bg-background px-1 text-xs" value={String(v)} onChange={e => setEdits(m => new Map(m).set(`${d}|${s.id}`, e.target.value === 'off' ? null : Number(e.target.value)))}>
-                                <option value="off">off</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}</option>)}</select>}</td>; })}</tr>)}</tbody>
+                                <option value="off">off</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}</option>)}</select>}</td>; })}</tr>)])}</tbody>
             </table></Card>
         </div>
     );
@@ -363,9 +396,10 @@ function Roster(c: Ctx) {
 /* ------------------------------ leave ------------------------------ */
 function Leave(c: Ctx) {
     const [add, setAdd] = useState<Row | null>(null), [photo, setPhoto] = useState<string | null>(null);
-    const name = (id: number) => c.staff.find(s => s.id === id)?.name || '—';
+    const person = (id: number) => c.all.find(s => s.id === id);
+    const name = (id: number) => person(id)?.name || '—';
     const year = c.today.slice(0, 4), annual = c.D.settings.annualDays ?? 21;
-    const list = [...c.leaves].sort((a, b) => (a.status === 'pending' ? -1 : 0) - (b.status === 'pending' ? -1 : 0));
+    const list = c.leaves.filter(l => c.ids.has(l.staff_id)).sort((a, b) => (a.status === 'pending' ? -1 : 0) - (b.status === 'pending' ? -1 : 0));
     const decide = async (l: Row, status: string) => { await c.api('PUT', `/api/hr/leaves/${l.id}`, { status }); await c.reload(); };
     return (
         <div className="grid gap-3">
@@ -373,16 +407,16 @@ function Leave(c: Ctx) {
                 <span className="text-sm text-muted-foreground">Annual leave: {annual} days a year each (Settings).</span></div>
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left"><tr><th className="p-2">Person</th><th className="p-2">Type</th><th className="p-2">Dates</th><th className="p-2 text-right">Days</th><th className="p-2">Reason</th><th className="p-2">Annual left</th><th className="p-2">Status</th><th className="p-2" /></tr></thead>
-                <tbody>{list.map(l => <tr key={l.id} className={cn('border-t', l.status === 'pending' && 'bg-amber-50 dark:bg-amber-950/30')}>
+                <tbody>{c.groups(list, l => person(l.staff_id)).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={9}>{g.items.filter(l => l.status === 'pending').length} waiting</DeptRow>, ...g.items.map(l => <tr key={l.id} className={cn('border-t', l.status === 'pending' && 'bg-amber-50 dark:bg-amber-950/30')}>
                     <td className="p-2">{name(l.staff_id)}</td><td className="p-2">{l.type}</td><td className="p-2 whitespace-nowrap">{fmtDay(l.from_day)}{l.to_day !== l.from_day ? ` – ${fmtDay(l.to_day)}` : ''}</td><td className="p-2 text-right">{l.days}</td>
                     <td className="p-2">{l.reason}{l.has_photo ? <button type="button" className="ml-1 text-primary underline" onClick={async () => setPhoto((await c.api('GET', `/api/hr/leaves/${l.id}/photo`)).photo)}>📎 note</button> : null}<small className="block text-muted-foreground">{l.via === 'worker' ? 'asked on the check-in page' : 'entered by a manager'}</small></td>
                     <td className="p-2">{annual - annualTaken(c.leaves, l.staff_id, year)}</td>
                     <td className="p-2"><Badge variant={l.status === 'approved' ? 'default' : 'outline'}>{l.status}</Badge>{l.decided_by && <small className="block text-muted-foreground">{l.decided_by}</small>}</td>
                     <td className="p-2 whitespace-nowrap">{c.can && l.status === 'pending' && <><Button size="sm" onClick={() => void decide(l, 'approved')}>✔ Approve</Button> <Button size="sm" variant="outline" onClick={() => void decide(l, 'rejected')}>✖ Refuse</Button></>}
-                        {c.can && l.status === 'approved' && <Button size="sm" variant="ghost" onClick={() => void decide(l, 'cancelled')}>Cancel</Button>}</td></tr>)}</tbody>
+                        {c.can && l.status === 'approved' && <Button size="sm" variant="ghost" onClick={() => void decide(l, 'cancelled')}>Cancel</Button>}</td></tr>)])}</tbody>
             </table></Card>
             {add && <Dialog open onOpenChange={() => setAdd(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Add leave</DialogTitle></DialogHeader>
-                <select className={sel} value={add.staff_id ?? ''} onChange={e => setAdd({ ...add, staff_id: Number(e.target.value) })}><option value="">Person…</option>{c.active.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+                <select className={sel} value={add.staff_id ?? ''} onChange={e => setAdd({ ...add, staff_id: Number(e.target.value) })}><option value="">Person…</option><PersonOpts c={c} list={c.active} /></select>
                 <select className={sel} value={add.type} onChange={e => setAdd({ ...add, type: e.target.value })}>{['annual', 'sick', 'emergency', 'unpaid', 'other'].map(t => <option key={t}>{t}</option>)}</select>
                 <div className="grid grid-cols-2 gap-2"><Input type="date" value={add.from_day} onChange={e => setAdd({ ...add, from_day: e.target.value })} /><Input type="date" value={add.to_day} onChange={e => setAdd({ ...add, to_day: e.target.value })} /></div>
                 <Input placeholder="Reason" value={add.reason ?? ''} onChange={e => setAdd({ ...add, reason: e.target.value })} />
@@ -398,8 +432,8 @@ function Leave(c: Ctx) {
 function Tasks(c: Ctx) {
     const [day, setDay] = useState(c.today), [form, setForm] = useState<Row | null>(null), [photo, setPhoto] = useState<string | null>(null), [lib, setLib] = useState(false);
     const fromLib = (t: LibTask) => { setLib(false); setForm({ day, days: [day], staff_ids: [], priority: t.priority, checklist: t.steps, title: t.title, title_local: t.bn, place: t.place, minutes: t.minutes, need_photo: t.photo, details: `How often: ${t.freq}` }); };
-    const list = c.tasks.filter(t => t.day === day);
-    const name = (id: number) => c.staff.find(s => s.id === id)?.name || '?';
+    const list = c.tasks.filter(t => t.day === day && (c.deptSel === '*' || (t.staff_ids || []).some((id: number) => c.ids.has(id))));
+    const name = (id: number) => c.all.find(s => s.id === id)?.name || '?';
     const act = async (t: Row, action: string) => { await c.api('PUT', `/api/hr/tasks/${t.id}`, { action }); await c.reload(); };
     const cols: [string, string][] = [['open', 'To do'], ['started', 'Started'], ['done', 'Done — check it'], ['verified', 'Checked ✔']];
     const took = (t: Row) => (t.started_at && t.done_at ? Math.round((Date.parse(t.done_at + ':00Z') - Date.parse(t.started_at + ':00Z')) / 60000) : null);
@@ -447,8 +481,8 @@ function TaskForm({ c, t, onClose }: { c: Ctx; t: Row; onClose: () => void }) {
                 <label className="flex items-center gap-2"><input type="checkbox" checked={!!f.need_photo} onChange={e => set('need_photo', e.target.checked)} />📷 Photo when done</label></div>
             <Textarea placeholder="Details" value={f.details ?? ''} onChange={e => set('details', e.target.value)} />
             <Textarea placeholder="Checklist — one step a line" value={f.checklistText} onChange={e => set('checklistText', e.target.value)} />
-            <div className="grid gap-1"><b className="text-xs">Who does it</b><div className="flex flex-wrap gap-1.5">{c.active.map(s => { const on = f.staff_ids.includes(s.id); return <button key={s.id} type="button" onClick={() => set('staff_ids', on ? f.staff_ids.filter((x: number) => x !== s.id) : [...f.staff_ids, s.id])}
-                className={cn('flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs', on && 'border-primary bg-primary/10 font-semibold')}><Face s={s} cls="size-5" />{s.name}{role(s.role_id) ? ` · ${role(s.role_id)!.title}` : ''}</button>; })}</div></div>
+            <div className="grid gap-1"><b className="text-xs">Who does it</b>{c.groups(c.active, s => s).map(g => { const gids = g.items.map(s => s.id), allOn = gids.every(id => f.staff_ids.includes(id)); return <div key={g.dept} className="grid gap-1"><span className="flex items-center gap-2 text-xs font-bold text-primary">{g.dept || 'No department'}<button type="button" className="font-normal text-muted-foreground underline" onClick={() => set('staff_ids', allOn ? f.staff_ids.filter((x: number) => !gids.includes(x)) : [...new Set([...f.staff_ids, ...gids])])}>{allOn ? 'none' : 'all'}</button></span><div className="flex flex-wrap gap-1.5">{g.items.map(s => { const on = f.staff_ids.includes(s.id); return <button key={s.id} type="button" onClick={() => set('staff_ids', on ? f.staff_ids.filter((x: number) => x !== s.id) : [...f.staff_ids, s.id])}
+                className={cn('flex items-center gap-1.5 rounded-full border px-2 py-1 text-xs', on && 'border-primary bg-primary/10 font-semibold')}><Face s={s} cls="size-5" />{s.name}{role(s.role_id) ? ` · ${role(s.role_id)!.title}` : ''}</button>; })}</div></div>; })}</div>
             {!f.id && c.roles.length > 0 && <div className="text-xs"><b>From a job role's duties:</b> {c.roles.map(r => <button key={r.id} type="button" className="ml-1 text-primary underline" onClick={() => set('checklistText', (r.duties || []).join('\n'))}>{r.title}</button>)}</div>}
         </div>
         {err && <p className="text-sm text-destructive">{err}</p>}
@@ -461,17 +495,26 @@ function Setup(c: Ctx) {
     const [sh, setSh] = useState<Row | null>(null), [ro, setRo] = useState<Row | null>(null), [lib, setLib] = useState(false);
     const saveShift = async () => { const r = sh!.id ? await c.api('PUT', `/api/hr/shifts/${sh!.id}`, sh) : await c.api('POST', '/api/hr/shifts', { site: c.siteId, ...sh }); c.setD({ ...c.D, ...r }); setSh(null); };
     const saveRole = async () => { const b = { ...ro, duties: String(ro!.dutiesText || '').split('\n').map((x: string) => x.trim()).filter(Boolean) }; const r = ro!.id ? await c.api('PUT', `/api/hr/roles/${ro!.id}`, b) : await c.api('POST', '/api/hr/roles', { site: c.siteId, ...b }); c.setD({ ...c.D, ...r }); setRo(null); };
+    const usedBy = (pick: (s: Row) => boolean) => c.groups(c.active.filter(pick), s => s).map(g => `${g.dept || 'No department'} ${g.items.length}`).join(' · ');
     return (
         <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="content-start gap-2 p-4 lg:col-span-2"><h2 className="font-bold">🏢 Department by department</h2>
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{c.groups(c.active, s => s).map(g => {
+                    const count = (key: string) => { const m = new Map<number, number>(); for (const s of g.items) if (s[key]) m.set(s[key], (m.get(s[key]) || 0) + 1); return [...m]; };
+                    return <div key={g.dept} className="grid content-start gap-1 rounded-lg border p-3 text-sm"><b className="font-serif text-base text-primary">{g.dept || 'No department'} <span className="font-sans text-xs font-normal text-muted-foreground">· {g.items.length} people</span></b>
+                        <span><b className="text-xs uppercase text-muted-foreground">Shifts </b>{count('shift_id').map(([id, n]) => { const x = c.shifts.find(y => y.id === id); return x ? <span key={id} className="mr-1 inline-flex items-center gap-1 rounded border px-1.5 text-xs"><span className="size-2 rounded-full" style={{ background: x.color }} />{x.name} {x.start}–{x.end} · {n}</span> : null; })}{g.items.some(s => !s.shift_id) && <span className="text-xs text-amber-700">{g.items.filter(s => !s.shift_id).length} without a shift</span>}</span>
+                        <span><b className="text-xs uppercase text-muted-foreground">Roles </b>{count('role_id').map(([id, n]) => <span key={id} className="mr-1 inline-block rounded border px-1.5 text-xs">{c.roles.find(r => r.id === id)?.title || '?'} · {n}</span>)}{g.items.some(s => !s.role_id) && <span className="text-xs text-muted-foreground">{g.items.filter(s => !s.role_id).length} without a role</span>}</span>
+                    </div>; })}</div>
+                <p className="text-xs text-muted-foreground">Give people their shift and role on Staff (✏️). The department order is in Settings.</p></Card>
             <Card className="content-start gap-2 p-4"><div className="flex items-center justify-between"><h2 className="font-bold">Shifts</h2>{c.can && <Button size="sm" onClick={() => setSh({ name: 'Morning', start: '07:00', end: '15:00', break_min: 60, grace_min: 10, days: [0, 1, 2, 3, 4, 6], color: '#2563eb' })}>➕ Shift</Button>}</div>
-                {c.shifts.map(s => <div key={s.id} className="flex items-center gap-2 rounded-lg border p-2 text-sm"><span className="size-4 rounded" style={{ background: s.color }} /><b>{s.name}</b><span>{s.start}–{s.end}</span><span className="text-muted-foreground">break {s.break_min} · grace {s.grace_min} min · {s.days.map(d => DOW[d]).join(' ')}</span>
+                {c.shifts.map(s => <div key={s.id} className="flex items-center gap-2 rounded-lg border p-2 text-sm"><span className="size-4 rounded" style={{ background: s.color }} /><b>{s.name}</b><span>{s.start}–{s.end}</span><span className="text-muted-foreground">break {s.break_min} · grace {s.grace_min} min · {s.days.map(d => DOW[d]).join(' ')}{usedBy(p => p.shift_id === s.id) ? <span className="block text-xs">👥 {usedBy(p => p.shift_id === s.id)}</span> : null}</span>
                     {c.can && <span className="ml-auto flex gap-1"><Button size="sm" variant="ghost" onClick={() => setSh(s)}>✏️</Button><Button size="sm" variant="ghost" onClick={async () => c.setD({ ...c.D, ...(await c.api('DELETE', `/api/hr/shifts/${s.id}`)) })}>🗑</Button></span>}</div>)}
                 {!c.shifts.length && <p className="text-sm text-muted-foreground">No shifts yet.</p>}</Card>
             <Card className="content-start gap-2 p-4"><div className="flex items-center justify-between"><h2 className="font-bold">Job roles and their duties</h2>{c.can && <span className="flex gap-1"><Button size="sm" variant="outline" onClick={() => setLib(true)}>📚 Add from the library</Button><Button size="sm" onClick={() => setRo({ title: '', duties: [], dutiesText: '' })}>➕ Role</Button></span>}</div>
                 {c.roles.map(r => <div key={r.id} className="grid gap-1 rounded-lg border p-2 text-sm"><span className="flex items-center gap-2"><b>{r.title}</b>{r.title_local && <span className="text-muted-foreground">{r.title_local}</span>}
                     {c.can && <span className="ml-auto flex gap-1"><Button size="sm" variant="ghost" onClick={() => setRo({ ...r, dutiesText: (r.duties || []).join('\n') })}>✏️</Button><Button size="sm" variant="ghost" onClick={async () => c.setD({ ...c.D, ...(await c.api('DELETE', `/api/hr/roles/${r.id}`)) })}>🗑</Button></span>}</span>
                     {(r.duties || []).length > 0 && <ul className="list-disc pl-5 text-muted-foreground">{r.duties.map((d: string, i: number) => <li key={i}>{d}</li>)}</ul>}
-                    <small className="text-muted-foreground">{c.staff.filter(s => s.role_id === r.id && s.active).length} people</small></div>)}
+                    <small className="text-muted-foreground">{c.staff.filter(s => s.role_id === r.id && s.active).length} people{usedBy(p => p.role_id === r.id) ? ` — ${usedBy(p => p.role_id === r.id)}` : ''}</small></div>)}
                 {!c.roles.length && <p className="text-sm text-muted-foreground">E.g. Room cleaner, Laundry, Kitchen helper, Driver, Security — each with its daily duties (they become task checklists).</p>}</Card>
             {sh && <Dialog open onOpenChange={() => setSh(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Shift</DialogTitle></DialogHeader>
                 <Input value={sh.name} onChange={e => setSh({ ...sh, name: e.target.value })} placeholder="Name" />
@@ -494,8 +537,10 @@ function Setup(c: Ctx) {
 /* ------------------------------ settings and the public link ------------------------------ */
 function Settings(c: Ctx) {
     const s = c.D.settings;
-    const [f, setF] = useState<Row>({ lat: s.geo.lat ?? '', lng: s.geo.lng ?? '', radius: s.geo.radius ?? 200, code: s.geo.code ?? '', faceMax: s.faceMax, annualDays: s.annualDays, otRate: s.otRate }), [msg, setMsg] = useState('');
-    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, geo: { lat: f.lat, lng: f.lng, radius: f.radius, code: f.code }, faceMax: f.faceMax, annualDays: f.annualDays, otRate: f.otRate })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
+    const [f, setF] = useState<Row>({ lat: s.geo.lat ?? '', lng: s.geo.lng ?? '', radius: s.geo.radius ?? 200, code: s.geo.code ?? '', faceMax: s.faceMax, annualDays: s.annualDays, otRate: s.otRate, depts: (s.depts || []).join('\n') }), [msg, setMsg] = useState('');
+    const deptList = String(f.depts || '').split('\n').map((x: string) => x.trim()).filter(Boolean);
+    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, geo: { lat: f.lat, lng: f.lng, radius: f.radius, code: f.code }, faceMax: f.faceMax, annualDays: f.annualDays, otRate: f.otRate, depts: deptList })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
+    const missing = [...new Set(c.all.filter(x => x.active).map(deptOf).filter(d => d && !deptList.some(o => o.toLowerCase() === d.toLowerCase())))];
     return (
         <div className="grid gap-4 lg:grid-cols-2">
             <Card className="content-start gap-3 p-4"><h2 className="font-bold">📍 Workplace circle (geofence)</h2>
@@ -509,6 +554,10 @@ function Settings(c: Ctx) {
                 <div className="grid grid-cols-2 gap-2"><label className="grid gap-1 text-xs font-semibold">Annual leave days a year<Input type="number" value={f.annualDays} onChange={e => setF({ ...f, annualDays: Number(e.target.value) })} /></label>
                     <label className="grid gap-1 text-xs font-semibold">Overtime pay rate (× hourly)<Input type="number" step={0.25} value={f.otRate} onChange={e => setF({ ...f, otRate: Number(e.target.value) })} /></label></div>
                 <p className="text-xs text-muted-foreground">Saudi Labour Law: at least 21 days' annual leave (30 after 5 years), overtime paid at the hourly wage plus 50% (×1.5), normally up to 8 hours a day / 48 a week.</p>
+                <h2 className="mt-2 font-bold">🏢 Departments — in this order</h2>
+                <p className="text-xs text-muted-foreground">Every HRM view lists people department by department, in this order (one a line). A person's department is on Staff (✏️).</p>
+                <Textarea className="min-h-48 font-mono text-sm" value={f.depts} onChange={e => setF({ ...f, depts: e.target.value })} disabled={!c.can} />
+                {missing.length > 0 && <p className="text-xs text-amber-700">Not in the list (shown after it): {missing.join(', ')} {c.can && <button type="button" className="text-primary underline" onClick={() => setF({ ...f, depts: [...deptList, ...missing].join('\n') })}>add them</button>}</p>}
                 {c.can && <Button onClick={() => void save()}>Save settings</Button>}<span className="text-sm text-muted-foreground">{msg}</span></Card>
             <Card className="content-start gap-3 p-4"><h2 className="font-bold">📱 The check-in page</h2><PublicLink siteId={c.siteId} big />
                 <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground"><li>Add each person on Staff and <b>Enroll face</b> in person — five looks (front, left, right, up, down), captured by themselves.</li><li>Put the QR poster at the staff entrance. They open it on their own phone (or a phone at the gate) and press <b>Scan your face</b>: no PIN — the face says who it is. They must be at the workplace (location), look into the oval and blink.</li><li>Refused attempts (wrong face, no blink, outside the circle) are kept with the selfie on Attendance.</li></ol>

@@ -59,7 +59,7 @@ export const VIEWS = [
     { id: 'slip-search',  label: 'Search slips',       title: 'Search Slips',          hint: 'Find a slip and see its details — view only' },
     { id: 'performance',  label: 'Performance',        title: 'Performance',           hint: 'Page speed on the desks and their feedback (admins)' },
     { id: 'backups',      label: 'Backups',            title: 'Backups',               hint: 'Hourly database backups: health, download, and restore a slip as it was (admins)' },
-    { id: 'hr',           label: 'HR',                 title: 'HR',                    hint: 'Staff, selfie check-in, attendance, roster, leave and tasks' },
+    { id: 'hr',           label: 'HRM',                title: 'HRM',                   hint: 'Staff by department, face check-in, attendance, roster, leave and tasks' },
     { id: 'reports',      label: 'Reports',            title: 'Reports',               hint: 'Mawaid, occupancy, transport, website, development, KG and laundry reports as PDF' },
     { id: 'changelog',    label: 'Change log',         title: 'Change Log',            hint: 'Every deployed change, by feature or day by day' },
     { id: 'setup',        label: 'Setup',              title: 'Setup',                 hint: 'This desk, old data upload, desk logins' },
@@ -88,7 +88,7 @@ export const NAV = [
     { id: 'transport', label: 'Transport',   views: ['transport', 'transport-import', 'transport-print', 'arrival', 'notice-screens', 'signage-builder'] },
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },
     { id: 'accounts', label: 'Accounts',     views: ['pending-checkouts', 'building-hisaab', 'passport'] },
-    { id: 'hr',      label: 'HR',            views: ['hr'] },
+    { id: 'hr',      label: 'HRM',           views: ['hr'] },
     { id: 'reports', label: 'Reports',       views: ['reports'] },
     { id: 'data',   label: 'Data',           views: ['slip-search', 'ums', 'admin', 'setup', 'performance', 'backups', 'changelog'] },
 ];
