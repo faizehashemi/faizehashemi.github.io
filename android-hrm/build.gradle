@@ -1,0 +1,7 @@
+// The HRM staff app (com.raajsoftware.hrm): a native shell around the check-in page, with a background task watcher that shows new tasks
+// over the screen. Plain Android SDK, no libraries — the APK stays tiny for cheap phones.
+buildscript {
+    repositories { google(); jcenter(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.9.1' }
+}
+allprojects { repositories { google(); jcenter(); mavenCentral() } }

@@ -1003,12 +1003,13 @@ const faceBest = (set, descs) => { let m = 9; for (const a of set) for (const d 
 const okDesc = (d) => Array.isArray(d) && d.length === 128 && d.every(x => typeof x === 'number' && Number.isFinite(x));
 /** the descriptors a phone sent: descriptors: [[128], …] (up to max) or descriptor: [128] */
 const descsOf = (b, max = 3) => (Array.isArray(b.descriptors) ? b.descriptors : b.descriptor ? [b.descriptor] : []).filter(okDesc).slice(0, max).map(d => d.map(x => Math.round(x * 1e5) / 1e5));
-const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length,
+const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length, app_seen: r.app_seen || null,
     has_pin: !!r.pin_hash, device_pin: r.device_pin || '', wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
 async function hrAll(env, site) {
     const [st, sh, ro] = await env.DB.batch([
         env.DB.prepare(`SELECT id, site, name, name_local, phone, emp_no, role_id, dept, photo, pin_hash, device_pin, wage, shift_id, active, joined_on, nationality, notes, updated_at,
-            CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
+            CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n,
+            (SELECT MAX(last_seen) FROM hr_app_devices a WHERE a.staff_id = hr_staff.id) AS app_seen FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
         env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ? ORDER BY start').bind(site),
         env.DB.prepare('SELECT * FROM hr_roles WHERE site = ? ORDER BY title').bind(site),
     ]);
@@ -1407,6 +1408,54 @@ async function hrPublic(p, m, url, req, env) {
         const token = toHex(crypto.getRandomValues(new Uint8Array(18)));
         await env.DB.batch([env.DB.prepare('DELETE FROM hr_tokens WHERE exp < ?').bind(now()), env.DB.prepare('INSERT INTO hr_tokens (token, staff_id, site, exp, scan) VALUES (?, ?, ?, ?, ?)').bind(token, s.id, site, new Date(Date.now() + 10 * 60e3).toISOString(), JSON.stringify(scan))]);
         return json({ token, fd: scan.fd, ...(await hrMine(env, site, s, riyadhNow().slice(0, 10))) });
+    }
+    // ---- the HRM Android app: a phone is linked to one person once (by a face scan); then it opens tasks and leave without a scan,
+    //      and its background watcher asks every minute for new tasks / leave decisions (shown over the screen). Check in / out still needs the face.
+    if (p.startsWith('/api/public/hr/app/') && m === 'POST') {
+        const t0 = now();
+        if (p === '/api/public/hr/app/register') {
+            const tk = await env.DB.prepare('SELECT * FROM hr_tokens WHERE token = ? AND site = ? AND exp > ?').bind(String(b.token || ''), site, t0).first();
+            if (!tk) throw new HttpError(401, 'Scan your face first. / আগে মুখ স্ক্যান করুন।');
+            const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ? AND deleted = 0 AND active = 1').bind(tk.staff_id).first(); if (!s) throw new HttpError(401, 'Not active.');
+            const key = toHex(crypto.getRandomValues(new Uint8Array(32)));
+            await env.DB.batch([env.DB.prepare('INSERT INTO hr_app_devices (key_hash, staff_id, site, model, created_at, last_seen) VALUES (?, ?, ?, ?, ?, ?)').bind(await sha256(key), s.id, site, text(b.model, 80), t0, t0),
+                auditStmt(env, null, 'hr-app', null, `${site}: HRM app phone linked to ${s.name}${b.model ? ` (${text(b.model, 60)})` : ''}`)]);
+            return json({ key, me: { id: s.id, name: s.name, name_local: s.name_local, photo: s.photo } });
+        }
+        const kh = /^[a-f0-9]{64}$/.test(String(b.key || '')) ? await sha256(String(b.key)) : '';
+        const dev = kh ? await env.DB.prepare('SELECT * FROM hr_app_devices WHERE key_hash = ? AND site = ?').bind(kh, site).first() : null;
+        if (!dev) throw new HttpError(401, 'This phone is not linked — open the app and scan your face. / ফোনটি যুক্ত নয়, অ্যাপ খুলে মুখ স্ক্যান করুন।');
+        const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ? AND deleted = 0 AND active = 1').bind(dev.staff_id).first();
+        if (!s) throw new HttpError(401, 'Not active.');
+        const day = riyadhNow().slice(0, 10);
+        await env.DB.prepare('UPDATE hr_app_devices SET last_seen = ?, app_v = ? WHERE key_hash = ?').bind(t0, text(b.v, 20), kh).run();
+        if (p === '/api/public/hr/app/session') {   // a pass without a face scan: tasks and leave (check in / out asks for the face)
+            const token = toHex(crypto.getRandomValues(new Uint8Array(18)));
+            await env.DB.prepare('INSERT INTO hr_tokens (token, staff_id, site, exp) VALUES (?, ?, ?, ?)').bind(token, s.id, site, new Date(Date.now() + 30 * 60e3).toISOString()).run();
+            return json({ token, ...(await hrMine(env, site, s, day)) });
+        }
+        if (p === '/api/public/hr/app/poll') {   // the background watcher: open tasks of today and yesterday, leave decided in the last 7 days
+            const y = new Date(Date.now() + 3 * 3600e3 - 864e5).toISOString().slice(0, 10);
+            const [ta, le] = await env.DB.batch([
+                env.DB.prepare(`SELECT id, day, title, title_local, details, place, due, priority, need_photo, status, checklist, staff_ids FROM hr_tasks WHERE site = ? AND day IN (?, ?) AND status IN ('open', 'started') AND staff_ids LIKE ? ORDER BY day, due`).bind(site, y, day, `%${s.id}%`),
+                env.DB.prepare(`SELECT id, type, from_day, to_day, days, status, decided_at FROM hr_leaves WHERE staff_id = ? AND status IN ('approved', 'rejected') AND decided_at >= ? ORDER BY decided_at DESC LIMIT 10`).bind(s.id, new Date(Date.now() - 7 * 864e5).toISOString()),
+            ]);
+            const tasks = ta.results.filter(t => JSON.parse(t.staff_ids || '[]').includes(s.id)).map(t => ({ ...t, staff_ids: undefined, checklist: JSON.parse(t.checklist || '[]') }));
+            return json({ me: { id: s.id, name: s.name, name_local: s.name_local }, tasks, leaves: le.results, at: t0 });
+        }
+        if (p === '/api/public/hr/app/task') {   // from the task shown over the screen: Start / Done (photo optional)
+            const t = await env.DB.prepare('SELECT * FROM hr_tasks WHERE id = ? AND site = ?').bind(Number(b.task_id), site).first();
+            if (!t || !JSON.parse(t.staff_ids || '[]').includes(s.id)) throw new HttpError(404, 'Not your task.');
+            const at = riyadhNow().slice(0, 16);
+            if (b.action === 'start') await env.DB.prepare(`UPDATE hr_tasks SET status = 'started', started_at = COALESCE(started_at, ?) WHERE id = ? AND status IN ('open', 'started')`).bind(at, t.id).run();
+            else {
+                const photo = hrPic(b.photo, 200e3);
+                await env.DB.prepare(`UPDATE hr_tasks SET status = 'done', started_at = COALESCE(started_at, ?), done_at = ?, done_by = ?, photo = CASE WHEN ? != '' THEN ? ELSE photo END WHERE id = ? AND status IN ('open', 'started')`).bind(at, at, s.id, photo, photo, t.id).run();
+            }
+            return json({ ok: true });
+        }
+        if (p === '/api/public/hr/app/unlink') { await env.DB.prepare('DELETE FROM hr_app_devices WHERE key_hash = ?').bind(kh).run(); return json({ ok: true }); }
+        throw new HttpError(404, 'Not found.');
     }
     if (p === '/api/public/hr/who' && m === 'POST') {
         const key = `hrpin|${ip}`;

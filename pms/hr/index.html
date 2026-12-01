@@ -19,6 +19,7 @@
         main { max-width: 520px; margin: 0 auto; padding: 16px 16px 40px; }
         h1 { font-size: 24px; margin: 6px 0 2px; text-align: center; } .sub { text-align: center; color: #f5d78e; font-size: 15px; margin: 0 0 14px; }
         .bn { display: block; font-size: 1.05em; } .en { display: block; font-size: .78em; color: #c7cbe0; }
+        .big .en, .types .en, .result .en, .task .en, .days .en { color: #1f2937; opacity: .8; }   /* on the light buttons: dark, readable */
         .pin { display: flex; justify-content: center; gap: 12px; margin: 10px 0 16px; }
         .pin span { width: 52px; height: 62px; border-radius: 14px; background: #1c2440; border: 2px solid #33406b; display: grid; place-items: center; font-size: 34px; font-weight: 800; }
         .keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -41,6 +42,8 @@
         .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 14px; font-weight: 700; }
         .types { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .types button { min-height: 96px; border: 3px solid transparent; border-radius: 18px; font-size: 18px; font-weight: 800; background: #f5f0e6; }
         .types button.on { border-color: #34d399; background: #d1fae5; } .types .ic { font-size: 36px; display: block; }
+        .days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; } .days button { height: 64px; font-size: 30px; font-weight: 800; border-radius: 14px; border: 3px solid transparent; background: #f5f0e6; color: #0b1020; }
+        .days button.on { border-color: #34d399; background: #d1fae5; }
         input[type=date] { width: 100%; height: 58px; font-size: 22px; border-radius: 14px; border: 0; padding: 0 12px; }
         .back { background: none; border: 0; color: #c7cbe0; font-size: 18px; padding: 10px 0; }
         .err { color: #fecaca; text-align: center; min-height: 1.4em; font-weight: 700; }
@@ -83,12 +86,25 @@ async function post(path, b) {
     if (!r.ok) throw new Error(j.error || 'Error ' + r.status);
     return j;
 }
-const resetSoon = (ms = 90000) => { clearTimeout(idle); idle = setTimeout(() => { token = ''; me = null; startScreen(); }, ms); };   // the phone may be shared at the gate
+// the HRM Android app (window.HRMApp): the phone is linked to one person — it opens on their menu without a scan, and its background
+// watcher shows new tasks over the screen. In a browser the page works as before (scan → who is it → menu).
+const AppB = window.HRMApp || null;
+const appKey = () => { try { return AppB ? AppB.getKey() || '' : ''; } catch { return ''; } };
+let afterScan = '';   // 'punch': the scan was asked for by Check IN / OUT → save it straight after
+const resetSoon = (ms = 90000) => { clearTimeout(idle); idle = setTimeout(() => { token = ''; me = null; appKey() ? appHome() : startScreen(); }, ms); };   // the phone may be shared at the gate
 const beep = (ok) => { try { const a = new AudioContext(), o = a.createOscillator(); o.frequency.value = ok ? 880 : 220; o.connect(a.destination); o.start(); setTimeout(() => { o.stop(); a.close(); }, ok ? 180 : 500); } catch { } if (navigator.vibrate) navigator.vibrate(ok ? 80 : [200, 80, 200]); };
 
 // ---- 1. start: one big button (the camera and the sound need a tap); the face models load in the background meanwhile ----
 let pos = null, posAt = 0, blinkSeen = false;
-function startScreen(msg = '') {
+async function appHome() {
+    try { const r = await post('/api/public/hr/app/session', { key: appKey(), v: AppB?.version?.() || '' }); token = r.token; me = r; menu(); }
+    catch (e) {
+        if (/not linked|not active|যুক্ত নয়/i.test(e.message)) { try { AppB.clearKey(); } catch { } return startScreen(); }
+        startScreen(`<div class="card" style="text-align:center;color:#fecaca">${T('ইন্টারনেট নেই — আবার চেষ্টা করুন', 'No internet — try again')}</div>`, true);
+    }
+}
+function startScreen(msg = '', noApp = false) {
+    if (appKey() && !noApp && !msg) return appHome();
     token = ''; me = null; clearTimeout(idle);
     app.innerHTML = `<h1>${T('হাজিরা', 'Attendance')}</h1><p class="sub">${esc(cfg?.name || '')}</p>${msg}
         <button class="big g hero" id="go"><span class="ic">📷</span>${T('মুখ স্ক্যান করুন', 'Scan your face')}</button>
@@ -117,7 +133,7 @@ async function whereScreen() {
         app.innerHTML = `<div class="result r" style="color:#0b1020"><div class="ic">${ic}</div><div style="font-size:22px;font-weight:800">${T(bn, en)}</div>${extra}</div>
             <button class="big w" id="rf"><span class="ic">🔄</span>${T('রিফ্রেশ করুন', 'Refresh')}</button><button class="back" id="bk">⟵ ${T('ফিরে যান', 'Back')}</button>`;
         document.getElementById('rf').onclick = () => location.reload();
-        document.getElementById('bk').onclick = () => startScreen();
+        document.getElementById('bk').onclick = () => { afterScan = ''; appKey() ? appHome() : startScreen(); };
     };
     if (r.err === 'denied') return refresh('📍', 'লোকেশনের অনুমতি দিন, তারপর রিফ্রেশ করুন', 'Allow LOCATION for this page, then press Refresh', `<p style="font-size:15px">${T('ফোনের সেটিংস → লোকেশন চালু', 'Phone settings → Location ON → allow for the browser')}</p>`);
     if (r.err) return refresh('📡', 'লোকেশন পাওয়া যায়নি — লোকেশন চালু করে রিফ্রেশ করুন', 'Location not found — turn Location ON, then Refresh');
@@ -142,7 +158,7 @@ async function scan() {
     const chip = (id, on) => document.getElementById(id)?.classList.toggle('on', on);
     let stream = null, loop = null, done = false, light = false;
     const end = () => { done = true; loop?.stop(); stopCamera(stream); };
-    document.getElementById('x').onclick = () => { end(); startScreen(); };
+    document.getElementById('x').onclick = () => { end(); afterScan = ''; appKey() ? appHome() : startScreen(); };
     const video = document.getElementById('v');
     try { stream = await openCamera(video); }
     catch (e) { end(); return result(false, T('ক্যামেরার অনুমতি দিন', 'Allow the CAMERA for this page, then try again')); }
@@ -185,8 +201,25 @@ async function identify(descs) {
     const best = [...descs].sort((a, b) => b.score - a.score);
     try {
         const r = await post('/api/public/hr/identify', { descriptors: best.map(d => d.descriptor), blink: blinkSeen, selfie: descs[0].selfie || '', lat: pos?.latitude, lng: pos?.longitude, acc: pos?.accuracy, device });
-        token = r.token; me = r; beep(true); menu('', true);
-    } catch (e) { result(false, esc(e.message)); }
+        token = r.token; me = r; beep(true);
+        if (AppB && !appKey()) return linkScreen();
+        if (afterScan === 'punch') { afterScan = ''; return punch(me.next); }
+        menu('', true);
+    } catch (e) { afterScan = ''; result(false, esc(e.message)); }
+}
+// the app's first scan: "this phone is for …" (photo + name), then the phone opens on this person every time
+function linkScreen() {
+    app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="">` : '<div class="ph">👤</div>'}<b>${esc(me.me.name)}</b></div>
+        <div class="card" style="text-align:center">${T('এই ফোনটি কি আপনার?', 'Is this phone yours?')}</div>
+        <button class="big g hero" id="yes"><span class="ic">📱✅</span>${T('হ্যাঁ, আমার ফোন', 'Yes, my phone')}</button>
+        <button class="big r" id="no"><span class="ic">✖</span>${T('না', 'No')}</button>`;
+    document.getElementById('yes').onclick = async () => {
+        try { const r = await post('/api/public/hr/app/register', { model: AppB?.model?.() || '' }); AppB.setKey(r.key, site, me.me.name || ''); beep(true); }
+        catch (e) { return result(false, esc(e.message)); }
+        if (afterScan === 'punch') { afterScan = ''; return punch(me.next); }
+        menu();
+    };
+    document.getElementById('no').onclick = () => { afterScan = ''; menu(); };
 }
 // ---- 4. the person: name + photo; Check in / out in one tap (the scan just made is the proof) ----
 function menu(msg = '', fresh = false) {
@@ -198,11 +231,20 @@ function menu(msg = '', fresh = false) {
         <button class="big y" id="tasks"><span class="ic">📋</span>${T(`আমার কাজ (${open})`, `My tasks (${open})`)}</button>
         <button class="big b" id="leave"><span class="ic">🤒</span>${T('ছুটি / অসুস্থ', 'Leave / sick')}</button>
         <div class="card">${T('আজ', 'Today')}${me.today.length ? me.today.map(p => `<div>${p.kind === 'in' ? '🟢 IN' : '🏁 OUT'} &nbsp; <b>${esc(p.at.slice(11, 16))}</b></div>`).join('') : '<div>—</div>'}</div>
-        <button class="back" id="out">⟵ ${T('এটা আমি নই / বের হন', 'Not me / Exit')}</button>`;
+        ${appKey() ? `<button class="back" id="rf">🔄 ${T('রিফ্রেশ', 'Refresh')}</button><button class="back" id="unlink" style="float:right;font-size:13px;opacity:.6">${T('অন্য কেউ', 'Another person')}</button>`
+            : `<button class="back" id="out">⟵ ${T('এটা আমি নই / বের হন', 'Not me / Exit')}</button>`}`;
     document.getElementById('punch').onclick = () => punch(me.next);
     document.getElementById('tasks').onclick = () => tasks();
     document.getElementById('leave').onclick = () => leave();
-    document.getElementById('out').onclick = () => startScreen();
+    if (appKey()) {
+        document.getElementById('rf').onclick = () => appHome();
+        document.getElementById('unlink').onclick = async () => {   // another person takes this phone: unlink, then scan
+            if (!confirm(`${me.me.name}\n\nএই ফোন থেকে সরাবেন? / Remove this person from the phone?`)) return;
+            try { await post('/api/public/hr/app/unlink', { key: appKey() }); } catch { }
+            try { AppB.clearKey(); } catch { }
+            startScreen();
+        };
+    } else document.getElementById('out').onclick = () => startScreen();
 }
 async function punch(kind) {
     const btn = document.getElementById('punch'); if (btn) { btn.disabled = true; btn.style.opacity = .6; }
@@ -211,7 +253,7 @@ async function punch(kind) {
         me = { ...me, ...r };
         result(true, r.kind === 'in' ? T(`হাজিরা হয়েছে ${r.at.slice(11, 16)}`, `Checked IN at ${r.at.slice(11, 16)}`) : T(`বের হওয়া হয়েছে ${r.at.slice(11, 16)}`, `Checked OUT at ${r.at.slice(11, 16)}`));
     } catch (e) {
-        if (/scan your face|আবার মুখ/i.test(e.message)) { token = ''; return scan(); }   // the scan is older than 5 minutes: scan again
+        if (/scan your face|আবার মুখ/i.test(e.message)) { afterScan = 'punch'; return whereScreen(); }   // no fresh face scan (the app, or over 5 minutes): location, scan, then it saves
         result(false, esc(e.message));
     }
 }
@@ -221,7 +263,7 @@ function result(ok, html) {
         ${ok ? `<button class="big w" id="go"><span class="ic">📋</span>${T('আমার কাজ দেখুন', 'See my tasks')}</button>` : `<button class="big w" id="go"><span class="ic">🔁</span>${T('আবার স্ক্যান করুন', 'Scan again')}</button>`}
         <button class="back" id="home">⟵ ${T('শুরুতে', 'Start')}</button>`;
     document.getElementById('go').onclick = () => ok ? tasks() : (token && me ? menu() : scan());
-    document.getElementById('home').onclick = () => startScreen();
+    document.getElementById('home').onclick = () => (appKey() ? appHome() : startScreen());
     resetSoon(ok ? 20000 : 60000);
 }
 // ---- 5. tasks ----
@@ -250,20 +292,33 @@ function tasks(msg = '') {
 function leave() {
     resetSoon(180000);
     const today = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
-    let type = 'sick', photo = '';
-    const types = [['sick', '🤒', 'অসুস্থ', 'Sick'], ['annual', '🏖️', 'বার্ষিক ছুটি', 'Annual leave'], ['emergency', '🚨', 'জরুরি', 'Emergency'], ['unpaid', '💤', 'বিনা বেতনে', 'Unpaid']];
-    app.innerHTML = `<h1>${T('ছুটির আবেদন', 'Ask for leave')}</h1>
+    const plus = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+    const dm = (d) => { const x = new Date(d + 'T12:00:00Z'); return `${x.getUTCDate()}/${x.getUTCMonth() + 1}`; };
+    let type = 'sick', photo = '', start = 0, days = 1;
+    const types = [['sick', '🤒', 'অসুস্থ', 'Sick'], ['annual', '🏖️', 'ছুটি', 'Holiday'], ['emergency', '🚨', 'জরুরি', 'Emergency'], ['unpaid', '💤', 'বিনা বেতনে', 'Unpaid']];
+    const ST = { pending: ['⏳', '#fde68a', 'অপেক্ষা', 'Waiting'], approved: ['✅', '#bbf7d0', 'মঞ্জুর', 'Approved'], rejected: ['❌', '#fecaca', 'না', 'Refused'], cancelled: ['🚫', '#e5e7eb', 'বাতিল', 'Cancelled'] };
+    const mine = (me.leaves || []).map(l => { const st = ST[l.status] || ['•', '#eee', l.status, l.status]; const ty = types.find(x => x[0] === l.type); return `<div class="task" style="display:flex;align-items:center;gap:12px;background:${st[1]}"><span style="font-size:40px">${st[0]}</span><span style="font-size:30px">${ty ? ty[1] : '📝'}</span><b style="font-size:22px">${dm(l.from_day)}${l.to_day !== l.from_day ? ' → ' + dm(l.to_day) : ''}</b><small style="margin-left:auto">${T(st[2], st[3])}</small></div>`; }).join('');
+    const draw = () => {
+        const from = plus(today, start), to = plus(from, days - 1);
+        app.innerHTML = `<h1>${T('ছুটি', 'Leave')}</h1>${mine}
         <div class="types">${types.map(([k, ic, bn, en]) => `<button data-t="${k}" class="${k === type ? 'on' : ''}"><span class="ic">${ic}</span>${bn}<br><small>${en}</small></button>`).join('')}</div>
-        <div class="card">${T('কবে থেকে', 'From')}<input type="date" id="f" value="${today}"></div><div class="card">${T('কবে পর্যন্ত', 'Until')}<input type="date" id="t" value="${today}"></div>
-        <button class="big w" id="ph"><span class="ic">📷</span>${T('ডাক্তারের কাগজের ছবি (যদি থাকে)', "Photo of doctor's note (if any)")}</button>
-        <p class="err" id="err"></p><button class="big g" id="send"><span class="ic">📨</span>${T('পাঠান', 'Send')}</button><button class="back" id="back">⟵ ${T('ফিরে যান', 'Back')}</button>`;
-    app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; app.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); });
-    document.getElementById('ph').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.capture = 'environment'; inp.onchange = async () => { if (inp.files[0]) { photo = await shrink(inp.files[0], 1100); document.getElementById('ph').innerHTML = `<span class="ic">✅</span>${T('ছবি নেওয়া হয়েছে', 'Photo added')}`; } }; inp.click(); };
-    document.getElementById('back').onclick = () => menu();
-    document.getElementById('send').onclick = async () => {
-        try { me = { ...me, ...(await post('/api/public/hr/leave', { type, from_day: document.getElementById('f').value, to_day: document.getElementById('t').value, photo })) }; beep(true); menu(`<div class="result g" style="color:#0b1020;padding:14px">${T('আবেদন পাঠানো হয়েছে — ম্যানেজার দেখবেন', 'Sent — the manager will decide')}</div>`); }
-        catch (e) { document.getElementById('err').textContent = e.message; beep(false); }
+        <div class="card">${T('কবে থেকে', 'From')}<div class="types" style="margin-top:8px">${[[0, '📅', 'আজ', 'Today'], [1, '🌅', 'কাল', 'Tomorrow']].map(([n, ic, bn, en]) => `<button data-s="${n}" class="${n === start ? 'on' : ''}"><span class="ic">${ic}</span>${bn}<br><small>${en} · ${dm(plus(today, n))}</small></button>`).join('')}</div></div>
+        <div class="card">${T('কত দিন', 'How many days')}<div class="days">${[1, 2, 3, 4, 5, 7, 10, 15].map(n => `<button data-n="${n}" class="${n === days ? 'on' : ''}">${n}</button>`).join('')}</div>
+            <div style="text-align:center;font-size:26px;font-weight:800;margin-top:10px">📅 ${dm(from)}${days > 1 ? ' → ' + dm(to) : ''}</div></div>
+        <button class="big w" id="ph"><span class="ic">${photo ? '✅' : '📷'}</span>${photo ? T('ছবি নেওয়া হয়েছে', 'Photo added') : T('ডাক্তারের কাগজের ছবি (যদি থাকে)', "Photo of doctor's note (if any)")}</button>
+        <p class="err" id="err"></p><button class="big g hero" id="send"><span class="ic">📨</span>${T('পাঠান', 'Send')}</button><button class="back" id="back">⟵ ${T('ফিরে যান', 'Back')}</button>`;
+        app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { type = b.dataset.t; draw(); });
+        app.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { start = Number(b.dataset.s); draw(); });
+        app.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { days = Number(b.dataset.n); draw(); });
+        document.getElementById('ph').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.capture = 'environment'; inp.onchange = async () => { if (inp.files[0]) { photo = await shrink(inp.files[0], 1100); draw(); } }; inp.click(); };
+        document.getElementById('back').onclick = () => menu();
+        document.getElementById('send').onclick = async () => {
+            const btn = document.getElementById('send'); btn.disabled = true;
+            try { me = { ...me, ...(await post('/api/public/hr/leave', { type, from_day: from, to_day: to, photo })) }; beep(true); menu(`<div class="result g" style="color:#0b1020;padding:14px"><div class="ic" style="font-size:54px">📨⏳</div>${T('আবেদন পাঠানো হয়েছে — ম্যানেজার দেখবেন', 'Sent — the manager will decide')}</div>`); }
+            catch (e) { btn.disabled = false; document.getElementById('err').textContent = e.message; beep(false); }
+        };
     };
+    draw();
 }
 // the page shows at once; the workplace name and circle arrive when the connection allows
 const cfgP = fetch(`${api}/api/public/hr/config?site=${encodeURIComponent(site)}`).then(r => r.json()).catch(() => null).then(c => { cfg = c; const el = document.querySelector('.sub'); if (el && !me && c?.name) el.textContent = c.name; return c; });

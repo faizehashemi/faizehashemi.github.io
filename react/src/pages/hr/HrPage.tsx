@@ -63,7 +63,7 @@ export default function HrPage() {
         for (const x of items) { const d = deptOf(who(x)); if (!m.has(d)) m.set(d, []); m.get(d)!.push(x); }
         return [...m].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([d, list]) => ({ dept: d, items: list }));
     };
-    const ctx = { api, siteId, site, staff, active, all, ids, depts, groups, rank, deptSel: cur, shifts, roles, D, setD, can, punches, leaves, roster, tasks, today, range, setRange, reload: loadRange, reloadAll: async () => { await load(); await loadRange(); }, confirm };
+    const ctx = { api, siteId, site, staff, active, all, ids, depts, groups, rank, deptSel: cur, goTab: setTab, shifts, roles, D, setD, can, punches, leaves, roster, tasks, today, range, setRange, reload: loadRange, reloadAll: async () => { await load(); await loadRange(); }, confirm };
     const pending = leaves.filter(l => l.status === 'pending').length;
     return (
         <div className="mx-auto grid max-w-[1800px] gap-4 px-3 pb-12 pt-4 sm:px-5">
@@ -119,8 +119,13 @@ function Today(c: Ctx) {
     const todayTasks = c.tasks.filter(t => t.day === c.today);
     const selfie = useSelfie(c.api);
     const order = ['absent', 'late', 'working', 'present', 'upcoming', 'leave', 'off'];
+    const waiting = c.leaves.filter(l => l.status === 'pending' && c.ids.has(l.staff_id));
     return (
         <div className="grid gap-4">
+            {waiting.length > 0 && <button type="button" onClick={() => c.goTab('leave')} className="flex flex-wrap items-center gap-3 rounded-xl border-2 border-amber-400 bg-amber-50 p-3 text-left text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                <span className="text-3xl">🤒⏳</span><span className="grid"><b>{waiting.length} leave request{waiting.length === 1 ? '' : 's'} waiting for your approval</b>
+                <small>{waiting.slice(0, 4).map(l => c.all.find(x => x.id === l.staff_id)?.name || '?').join(', ')}{waiting.length > 4 ? ' …' : ''} — open Leave to approve or refuse</small></span>
+                <span className="ml-auto rounded-full bg-amber-500 px-3 py-1 text-sm font-bold text-white">Open Leave →</span></button>}
             <div className="flex flex-wrap gap-2">
                 <Kpi v={lines.filter(l => l.shift).length} l="On shift today" /><Kpi v={n(['present', 'working', 'late'])} l="Came" tone="border-emerald-300" />
                 <Kpi v={n(['late'])} l="Late" tone="border-amber-300" /><Kpi v={n(['absent'])} l="Absent" tone="border-red-300" /><Kpi v={n(['leave'])} l="On leave" />
@@ -165,7 +170,7 @@ function Staff(c: Ctx) {
                     <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
                         <b className="truncate text-base">{s.name}</b>{s.name_local && <span className="text-muted-foreground">{s.name_local}</span>}
                         <span className="text-muted-foreground">{[s.emp_no && '#' + s.emp_no, role(s.role_id)?.title, c.shifts.find(x => x.id === s.shift_id)?.name, s.phone].filter(Boolean).join(' · ') || '—'}</span>
-                        <span className="flex flex-wrap gap-1"><Badge variant={s.has_face ? 'default' : 'outline'}>{s.has_face ? `🙂 face · ${s.face_n || 1} angle${(s.face_n || 1) === 1 ? '' : 's'}` : '⚠ no face'}</Badge></span>
+                        <span className="flex flex-wrap gap-1"><Badge variant={s.has_face ? 'default' : 'outline'}>{s.has_face ? `🙂 face · ${s.face_n || 1} angle${(s.face_n || 1) === 1 ? '' : 's'}` : '⚠ no face'}</Badge>{s.app_seen && <Badge variant="secondary" title={`HRM app last seen ${new Date(s.app_seen).toLocaleString()}`}>📱 app{Date.now() - Date.parse(s.app_seen) > 864e5 ? ' · asleep' : ''}</Badge>}</span>
                         {c.can && <span className="mt-1 flex flex-wrap gap-1">
                             <Button size="sm" variant="outline" onClick={() => setEdit(s)}>✏️ Edit</Button>
                             <Button size="sm" variant="outline" onClick={() => setEnroll(s)}>📸 {s.has_face ? 'Re-enroll face' : 'Enroll face'}</Button>
@@ -408,7 +413,7 @@ function Leave(c: Ctx) {
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left"><tr><th className="p-2">Person</th><th className="p-2">Type</th><th className="p-2">Dates</th><th className="p-2 text-right">Days</th><th className="p-2">Reason</th><th className="p-2">Annual left</th><th className="p-2">Status</th><th className="p-2" /></tr></thead>
                 <tbody>{c.groups(list, l => person(l.staff_id)).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={9}>{g.items.filter(l => l.status === 'pending').length} waiting</DeptRow>, ...g.items.map(l => <tr key={l.id} className={cn('border-t', l.status === 'pending' && 'bg-amber-50 dark:bg-amber-950/30')}>
-                    <td className="p-2">{name(l.staff_id)}</td><td className="p-2">{l.type}</td><td className="p-2 whitespace-nowrap">{fmtDay(l.from_day)}{l.to_day !== l.from_day ? ` – ${fmtDay(l.to_day)}` : ''}</td><td className="p-2 text-right">{l.days}</td>
+                    <td className="p-2">{name(l.staff_id)}{l.via === 'worker' && <span className="ml-1 text-xs text-muted-foreground" title="Asked by the person from the phone / HRM app">📱</span>}</td><td className="p-2">{l.type}</td><td className="p-2 whitespace-nowrap">{fmtDay(l.from_day)}{l.to_day !== l.from_day ? ` – ${fmtDay(l.to_day)}` : ''}</td><td className="p-2 text-right">{l.days}</td>
                     <td className="p-2">{l.reason}{l.has_photo ? <button type="button" className="ml-1 text-primary underline" onClick={async () => setPhoto((await c.api('GET', `/api/hr/leaves/${l.id}/photo`)).photo)}>📎 note</button> : null}<small className="block text-muted-foreground">{l.via === 'worker' ? 'asked on the check-in page' : 'entered by a manager'}</small></td>
                     <td className="p-2">{annual - annualTaken(c.leaves, l.staff_id, year)}</td>
                     <td className="p-2"><Badge variant={l.status === 'approved' ? 'default' : 'outline'}>{l.status}</Badge>{l.decided_by && <small className="block text-muted-foreground">{l.decided_by}</small>}</td>
@@ -559,6 +564,10 @@ function Settings(c: Ctx) {
                 <Textarea className="min-h-48 font-mono text-sm" value={f.depts} onChange={e => setF({ ...f, depts: e.target.value })} disabled={!c.can} />
                 {missing.length > 0 && <p className="text-xs text-amber-700">Not in the list (shown after it): {missing.join(', ')} {c.can && <button type="button" className="text-primary underline" onClick={() => setF({ ...f, depts: [...deptList, ...missing].join('\n') })}>add them</button>}</p>}
                 {c.can && <Button onClick={() => void save()}>Save settings</Button>}<span className="text-sm text-muted-foreground">{msg}</span></Card>
+            <Card className="content-start gap-3 p-4 lg:col-span-2"><h2 className="font-bold">📲 The HRM app (Android)</h2>
+                <p className="text-sm text-muted-foreground">Staff install it on their own phone: check in / out by face, ask for leave, and new tasks pop up over the screen (📷 photo optional, ✅ done). Icons and Bangla first — for staff who cannot read.
+                    Download page: <a className="font-semibold text-primary underline" href="/hrm/downloads/" target="_blank" rel="noopener">pms.raajsoftware.com/hrm/downloads</a> (it has a QR code to show staff).</p>
+                <p className="text-xs text-muted-foreground">{c.all.filter(x => x.app_seen).length} of {c.all.filter(x => x.active).length} staff use the app. A person's phone is linked the first time they scan their face in the app and press “Yes, my phone”.</p></Card>
             <Card className="content-start gap-3 p-4"><h2 className="font-bold">📱 The check-in page</h2><PublicLink siteId={c.siteId} big />
                 <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground"><li>Add each person on Staff and <b>Enroll face</b> in person — five looks (front, left, right, up, down), captured by themselves.</li><li>Put the QR poster at the staff entrance. They open it on their own phone (or a phone at the gate) and press <b>Scan your face</b>: no PIN — the face says who it is. They must be at the workplace (location), look into the oval and blink.</li><li>Refused attempts (wrong face, no blink, outside the circle) are kept with the selfie on Attendance.</li></ol>
                 <p className="text-xs text-muted-foreground">Faces and selfies are personal data: tell staff what is taken and why (attendance only), keep it to that, and remove people when they leave.</p></Card>

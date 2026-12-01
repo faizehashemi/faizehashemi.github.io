@@ -564,3 +564,7 @@ CREATE TABLE IF NOT EXISTS hr_device_cmds (id INTEGER PRIMARY KEY AUTOINCREMENT,
 -- 2026-11-29: face from several angles (hr_staff.face = [[128], …]; the angle photos for the manager), and the face scan that opened a pass (no PIN)
 -- ALTER TABLE hr_staff ADD COLUMN face_photos TEXT;
 -- ALTER TABLE hr_tokens ADD COLUMN scan TEXT;
+
+-- 2026-12-01: the HRM Android app — a phone linked to one person (key kept as its SHA-256), seen by its background watcher
+CREATE TABLE IF NOT EXISTS hr_app_devices (key_hash TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, site TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', app_v TEXT, created_at TEXT NOT NULL, last_seen TEXT);
+CREATE INDEX IF NOT EXISTS hr_app_devices_staff ON hr_app_devices (staff_id);

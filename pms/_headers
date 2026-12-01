@@ -3,3 +3,10 @@
   Cache-Control: public, max-age=2592000
 /react/chunks/*
   Cache-Control: public, max-age=31536000, immutable
+# the HRM staff app (pms/hrm/downloads): the APK as an Android package, always the newest; version.json is what the app checks for updates
+/hrm/downloads/hrm.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="HRM.apk"
+  Cache-Control: no-cache
+/hrm/downloads/version.json
+  Cache-Control: no-cache

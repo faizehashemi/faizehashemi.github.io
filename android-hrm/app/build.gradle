@@ -1,0 +1,26 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.raajsoftware.hrm'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.raajsoftware.hrm'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0.0'
+    }
+    // signed with the PMS key (D:\raajsoftware\android-keys) — the passwords come from the environment at build time, never from this file
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('HRM_KS') ?: 'missing.jks')
+            storePassword System.getenv('HRM_KS_PASS') ?: ''
+            keyAlias System.getenv('HRM_KEY_ALIAS') ?: ''
+            keyPassword System.getenv('HRM_KEY_PASS') ?: ''
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig signingConfigs.release }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { abortOnError false; checkReleaseBuilds false }
+}

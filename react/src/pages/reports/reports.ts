@@ -9,13 +9,13 @@ export const plus = (d: string, n: number) => { const x = new Date(`${d}T12:00`)
 export function daysOf(from: string, to: string) { const out: string[] = []; for (let d = from; d <= to && out.length < 400; d = plus(d, 1)) out.push(d); return out; }
 export const fmtDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
 export const fmtLong = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
-const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
-const n0 = (v: number) => (Number.isFinite(v) ? Math.round(v).toLocaleString('en-US') : '—');
-const n1 = (v: number) => (Number.isFinite(v) ? (Math.round(v * 10) / 10).toLocaleString('en-US') : '—');
-const sum = (a: number[]) => a.reduce((s, v) => s + (Number(v) || 0), 0);
+export const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+export const n0 = (v: number) => (Number.isFinite(v) ? Math.round(v).toLocaleString('en-US') : '—');
+export const n1 = (v: number) => (Number.isFinite(v) ? (Math.round(v * 10) / 10).toLocaleString('en-US') : '—');
+export const sum = (a: number[]) => a.reduce((s, v) => s + (Number(v) || 0), 0);
 const avg = (a: number[]) => { const x = a.filter(v => Number(v) > 0); return x.length ? sum(x) / x.length : 0; };   // over the days that had any
 
-export type ReportId = 'mawaid' | 'occupancy' | 'transport' | 'website' | 'softdev' | 'kg' | 'laundry' | 'lost';
+export type ReportId = 'mawaid' | 'occupancy' | 'transport' | 'website' | 'softdev' | 'kg' | 'laundry' | 'lost' | 'hrm-staff' | 'hrm-attendance' | 'hrm-roster' | 'hrm-leave' | 'hrm-tasks';
 export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string; hue: string; maxDays?: number; sites?: string[] }[] = [
     { id: 'mawaid', icon: '🍽️', title: 'Mawaid stats', blurb: 'Breakfast, lunch and dinner — thals and pax for every day', hue: '#b45309', maxDays: MAX_DAYS },
     { id: 'occupancy', icon: '🏨', title: 'Occupancy & vacancy', blurb: 'Beds in use and beds free, per night and per building', hue: '#0f766e', maxDays: MAX_DAYS },
@@ -25,6 +25,12 @@ export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string
     { id: 'kg', icon: '🕋', title: 'Fakkul Ehraam KG stats', blurb: 'FE1, FE2 and Atraaf duties per person and per day', hue: '#065f46' },
     { id: 'laundry', icon: '🧺', title: 'Laundry stats', blurb: 'Bills, pieces, cash, staff laundry and building linen', hue: '#0e7490' },
     { id: 'lost', icon: '🧳', title: 'Lost & Found', blurb: 'Items found in rooms, with photos — pending, handed over and returned', hue: '#a16207' },
+    // HRM — department by department
+    { id: 'hrm-staff', icon: '👥', title: 'HRM · Staff & departments', blurb: 'Every person by department — shift, role, face enrolled, punching machine', hue: '#4338ca' },
+    { id: 'hrm-attendance', icon: '🕒', title: 'HRM · Attendance', blurb: 'Days worked, absent, late and overtime — per department and per person', hue: '#15803d', maxDays: MAX_DAYS },
+    { id: 'hrm-roster', icon: '🗓️', title: 'HRM · Roster & shifts', blurb: 'Who is on which shift, per day and per department', hue: '#0369a1', maxDays: MAX_DAYS },
+    { id: 'hrm-leave', icon: '🤒', title: 'HRM · Leave', blurb: 'Leave requests — approved, waiting and refused, with days away', hue: '#0891b2' },
+    { id: 'hrm-tasks', icon: '📋', title: 'HRM · Tasks', blurb: 'Tasks given and done, with photos and time taken, per department', hue: '#c2410c', maxDays: MAX_DAYS },
 ];
 
 /* ------------------------------ the printed document ------------------------------ */
