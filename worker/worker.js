@@ -1613,7 +1613,7 @@ async function hrPublic(p, m, url, req, env) {
         return json({ token, ...(await hrMine(env, site, s, day)) });
     }
     const tk = await env.DB.prepare('SELECT * FROM hr_tokens WHERE token = ? AND site = ? AND exp > ?').bind(String(b.token || ''), site, now()).first();
-    if (!tk) throw new HttpError(401, 'Time is up — type your number again. / সময় শেষ, আবার নম্বর দিন।');
+    if (!tk) throw new HttpError(401, 'Time is up — scan your face again. / সময় শেষ, আবার মুখ স্ক্যান করুন।');
     const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ? AND deleted = 0 AND active = 1').bind(tk.staff_id).first();
     if (!s) throw new HttpError(401, 'Not active.');
     const day = riyadhNow().slice(0, 10);
