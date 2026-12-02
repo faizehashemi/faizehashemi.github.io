@@ -7,7 +7,7 @@
     <title>Attendance · হাজিরা</title>
     <!--
       HR check-in page (public link, no PMS login): https://pms.raajsoftware.com/hr/?site=makkah — no PIN: the face says who it is.
-      1. Scan face → the phone's location must be inside the workplace circle first ("arrive first, then Refresh")
+      1. Scan face (no location check; check in / out is on the punching machine, not here — removed 2026-12-02)
       2. full-screen scan (app/core/facescan.js): only the oval is searched, live hints, the screen lights the face when dark, blink to finish
          (a printed photo or a screen cannot blink); the PMS finds the enrolled face that matches (worker.js /api/public/hr/identify)
       3. their name and photo → Check IN / OUT in one tap (the scan is the proof)  4. today's tasks: Start / Done (with a photo when asked)
@@ -152,7 +152,7 @@ function startScreen(msg = '', noApp = false) {
     app.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setLang(b.dataset.lang, true); startScreen(msg, noApp); });
     const bar = document.getElementById('bar'), lbt = document.getElementById('lbt');
     loadFace(p => { bar.style.width = Math.round(p * 100) + '%'; lbt.textContent = p >= 1 ? '✓ ready' : 'loading…'; if (p >= 1) document.getElementById('lb')?.classList.add('done'); }).catch(() => { lbt.textContent = 'No internet? — check the connection'; });
-    document.getElementById('go').onclick = () => whereScreen();
+    document.getElementById('go').onclick = () => scan();   // no location step (2026-12-02): attendance is on the punching machine
 }
 // ---- 2. location first: at the workplace, or "come to the hotel first, then Refresh" ----
 const where = () => new Promise(res => {
@@ -267,15 +267,13 @@ function menu(msg = '', fresh = false) {
     const open = me.tasks.filter(t => t.status === 'open' || t.status === 'started').length;
     const inNow = me.next === 'out';
     app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="">` : '<div class="ph">👤</div>'}<b>${esc(me.me.name)}</b>${me.me.name_local ? `<span>${esc(me.me.name_local)}</span>` : ''}</div>${msg}
-        <button class="big ${inNow ? 'r' : 'g'} hero" id="punch"><span class="ic">${inNow ? '🏁' : '🟢'}</span>${inNow ? T('কাজ শেষ — বের হচ্ছি', 'Check OUT') : T('কাজে এসেছি — হাজিরা দিন', 'Check IN')}</button>
         ${me.room_log ? `<button class="big p" id="rooms"><span class="ic">🧹</span>${T(`রুম পরিষ্কারের খাতা (আজ ${me.rooms_today})`, `Room cleaning log (today ${me.rooms_today})`)}</button>` : ''}
         <button class="big y" id="tasks"><span class="ic">📋</span>${T(`আমার কাজ (${open})`, `My tasks (${open})`)}</button>
         <button class="big w" id="dash"><span class="ic">📊</span>${T('আমার হিসাব', 'My dashboard')}${me.bio?.missing?.length ? ' <span class="dot">!</span>' : ''}</button>
         <button class="big b" id="leave"><span class="ic">🤒</span>${T('ছুটি / অসুস্থ', 'Leave / sick')}</button>
-        <div class="card">${T('আজ', 'Today')}${me.today.length ? me.today.map(p => `<div>${p.kind === 'in' ? '🟢 IN' : '🏁 OUT'} &nbsp; <b>${esc(p.at.slice(11, 16))}</b></div>`).join('') : '<div>—</div>'}</div>
+        <div class="card">${T('আজ — মেশিনের হাজিরা', 'Today — punching machine')}${me.today.length ? me.today.map(p => `<div>${p.kind === 'in' ? '🟢 IN' : '🏁 OUT'} &nbsp; <b>${esc(p.at.slice(11, 16))}</b></div>`).join('') : '<div>—</div>'}</div>
         ${appKey() ? `<button class="back" id="rf">🔄 ${T('রিফ্রেশ', 'Refresh')}</button><button class="back" id="unlink" style="float:right;font-size:13px;opacity:.6">${T('অন্য কেউ', 'Another person')}</button>`
             : `<button class="back" id="out">⟵ ${T('এটা আমি নই / বের হন', 'Not me / Exit')}</button>`}`;
-    document.getElementById('punch').onclick = () => punch(me.next);
     document.getElementById('tasks').onclick = () => tasks();
     document.getElementById('leave').onclick = () => leave();
     document.getElementById('dash').onclick = () => dashboard();
@@ -297,7 +295,7 @@ async function punch(kind) {
         me = { ...me, ...r };
         result(true, r.kind === 'in' ? T(`হাজিরা হয়েছে ${r.at.slice(11, 16)}`, `Checked IN at ${r.at.slice(11, 16)}`) : T(`বের হওয়া হয়েছে ${r.at.slice(11, 16)}`, `Checked OUT at ${r.at.slice(11, 16)}`));
     } catch (e) {
-        if (/scan your face|আবার মুখ/i.test(e.message)) { afterScan = 'punch'; return whereScreen(); }   // no fresh face scan (the app, or over 5 minutes): location, scan, then it saves
+        if (/scan your face|আবার মুখ/i.test(e.message)) { token = ''; return scan(); }   // no fresh face scan (the app, or over 5 minutes): location, scan, then it saves
         result(false, esc(e.message));
     }
 }
@@ -536,7 +534,7 @@ const DICT = {
         'Move a little to your right': 'تھوڑا دائیں ہٹیں', 'Lower the phone a little': 'فون تھوڑا نیچے کریں', 'Raise the phone a little': 'فون تھوڑا اوپر کریں', 'Too dark — face a light': 'اندھیرا ہے — روشنی کی طرف رخ کریں',
         'Hold still…': 'ساکن رہیں…', 'Now BLINK slowly 👁️': 'اب آہستہ پلک جھپکیں 👁️', 'Look straight at the camera': 'سیدھا کیمرے کی طرف دیکھیں', 'Got it ✓': 'ہو گیا ✓',
         'Days worked': 'کام کے دن', 'Hours worked': 'کام کے گھنٹے', 'Overtime': 'اوور ٹائم', 'On time in a row': 'لگاتار وقت پر', 'Tasks done': 'کام مکمل', 'With photo': 'تصویر کے ساتھ',
-        'Rooms cleaned': 'صاف کمرے', 'Guest rating': 'مہمان کی ریٹنگ', 'Leave days left': 'باقی چھٹیاں', 'Leave waiting': 'چھٹی انتظار میں',
+        'Rooms cleaned': 'صاف کمرے', 'Today — punching machine': 'آج — مشین کی حاضری', 'Guest rating': 'مہمان کی ریٹنگ', 'Leave days left': 'باقی چھٹیاں', 'Leave waiting': 'چھٹی انتظار میں',
     },
     ar: {
         'No internet — try again': 'لا يوجد إنترنت — حاول مرة أخرى', 'Attendance': 'الحضور', 'Scan your face': 'امسح وجهك',
@@ -566,7 +564,7 @@ const DICT = {
         'Move a little to your right': 'تحرك قليلاً إلى اليمين', 'Lower the phone a little': 'أنزل الهاتف قليلاً', 'Raise the phone a little': 'ارفع الهاتف قليلاً', 'Too dark — face a light': 'مظلم جداً — اتجه نحو الضوء',
         'Hold still…': 'اثبت…', 'Now BLINK slowly 👁️': 'الآن ارمش ببطء 👁️', 'Look straight at the camera': 'انظر مباشرة إلى الكاميرا', 'Got it ✓': 'تم ✓',
         'Days worked': 'أيام العمل', 'Hours worked': 'ساعات العمل', 'Overtime': 'إضافي', 'On time in a row': 'في الموعد متتالياً', 'Tasks done': 'مهام منجزة', 'With photo': 'مع صورة',
-        'Rooms cleaned': 'غرف نُظفت', 'Guest rating': 'تقييم الضيف', 'Leave days left': 'أيام إجازة متبقية', 'Leave waiting': 'إجازة بالانتظار',
+        'Rooms cleaned': 'غرف نُظفت', 'Today — punching machine': 'اليوم — جهاز البصمة', 'Guest rating': 'تقييم الضيف', 'Leave days left': 'أيام إجازة متبقية', 'Leave waiting': 'إجازة بالانتظار',
     },
 };
 // the page shows at once; the workplace name and circle arrive when the connection allows

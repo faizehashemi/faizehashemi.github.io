@@ -525,7 +525,7 @@ CREATE TABLE IF NOT EXISTS arrival_sheets (
 CREATE TABLE IF NOT EXISTS hr_staff (
     id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, name_local TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emp_no TEXT NOT NULL DEFAULT '',
     role_id INTEGER, dept TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', face TEXT, pin_hash TEXT, wage REAL NOT NULL DEFAULT 0, shift_id INTEGER,
-    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT
+    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT, sub_dept TEXT
 );
 CREATE INDEX IF NOT EXISTS hr_staff_site ON hr_staff(site, pin_hash);
 CREATE TABLE IF NOT EXISTS hr_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, "end" TEXT NOT NULL, break_min INTEGER NOT NULL DEFAULT 0, grace_min INTEGER NOT NULL DEFAULT 10, days TEXT NOT NULL DEFAULT '[]', color TEXT NOT NULL DEFAULT '#2563eb');
@@ -580,3 +580,4 @@ CREATE INDEX IF NOT EXISTS hr_room_logs_day ON hr_room_logs (site, day);
 -- 2026-12-02: working hours instead of shift presets — usual From–To and weekly days off per person; a roster day has its own From–To (NULL = off)
 -- ALTER TABLE hr_staff ADD COLUMN work_start TEXT; ALTER TABLE hr_staff ADD COLUMN work_end TEXT; ALTER TABLE hr_staff ADD COLUMN off_days TEXT;
 -- ALTER TABLE hr_schedule ADD COLUMN start TEXT; ALTER TABLE hr_schedule ADD COLUMN "end" TEXT;
+-- 2026-12-02: departments merged (Mawaid, Housekeeping, Saudi); the original kept in sub_dept — ALTER TABLE hr_staff ADD COLUMN sub_dept TEXT;

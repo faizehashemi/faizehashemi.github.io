@@ -50,7 +50,7 @@ export default function HrPage() {
     // departments: in the order of Settings → Departments (the HR list's order), then any others A–Z, then "no department"
     const order: string[] = Array.isArray(D.settings?.depts) ? D.settings.depts : [];
     const rank = (d: string) => { const i = order.findIndex(o => o.toLowerCase() === d.toLowerCase()); return i >= 0 ? i : d ? 500 : 999; };
-    const sortS = (a: Row, b: Row) => rank(deptOf(a)) - rank(deptOf(b)) || deptOf(a).localeCompare(deptOf(b)) || String(a.name).localeCompare(String(b.name));
+    const sortS = (a: Row, b: Row) => rank(deptOf(a)) - rank(deptOf(b)) || deptOf(a).localeCompare(deptOf(b)) || String(a.sub_dept || '').localeCompare(String(b.sub_dept || '')) || String(a.name).localeCompare(String(b.name));
     const all: Row[] = [...D.staff].sort(sortS);
     const depts = [...new Set(all.filter(s => s.active).map(deptOf))];
     const cur = dept !== '*' && !depts.includes(dept) ? '*' : dept;
@@ -172,7 +172,7 @@ function Staff(c: Ctx) {
                 <Card key={s.id} className={cn('flex-row gap-3 p-3', !s.active && 'opacity-60')}>
                     <Face s={s} cls="size-16" />
                     <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
-                        <b className="truncate text-base">{s.name}</b>{s.name_local && <span className="text-muted-foreground">{s.name_local}</span>}
+                        <b className="truncate text-base">{s.name}</b>{s.name_local && <span className="text-muted-foreground">{s.name_local}</span>}{s.sub_dept && s.sub_dept !== s.dept && <span className="w-fit rounded bg-muted px-1.5 text-xs">{s.sub_dept}</span>}
                         <span className="text-muted-foreground">{[s.emp_no && '#' + s.emp_no, role(s.role_id)?.title, usualHours(s) && `🕒 ${hoursText(usualHours(s))}`, s.phone].filter(Boolean).join(' · ') || '—'}</span>
                         {s.iqama_expiry && daysBetween(c.today, s.iqama_expiry).length <= 60 && <span className="text-xs font-semibold text-red-700">🪪 Iqama {s.iqama_expiry < c.today ? 'expired' : 'expires'} {fmtDay(s.iqama_expiry)}</span>}
                         <span className="flex flex-wrap gap-1"><Badge variant={s.has_face ? 'default' : 'outline'}>{s.has_face ? `🙂 face · ${s.face_n || 1} angle${(s.face_n || 1) === 1 ? '' : 's'}` : '⚠ no face'}</Badge>{s.app_seen && <Badge variant="secondary" title={`HRM app last seen ${new Date(s.app_seen).toLocaleString()}`}>📱 app{Date.now() - Date.parse(s.app_seen) > 864e5 ? ' · asleep' : ''}</Badge>}</span>
@@ -218,7 +218,7 @@ function StaffForm({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
                 <span className="font-normal text-muted-foreground">Days off:</span>{DOW.map((d, i) => { const on = offDays(f).includes(i); return <button key={d} type="button" onClick={() => set('off_days', on ? offDays(f).filter(x => x !== i) : [...offDays(f), i])} className={cn('rounded border px-2 py-1 text-xs', on && 'border-red-400 bg-red-50 font-bold text-red-800')}>{d}</button>; })}</span>
                 <span className="font-normal text-muted-foreground">Ends after midnight? Just put the earlier time in To (e.g. 22:00 → 06:00). Change single days on the Roster.</span></div>
             <label className="hidden">Usual shift<select className={sel} value={f.shift_id ?? ''} onChange={e => set('shift_id', Number(e.target.value) || null)}><option value="">—</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}–{x.end}</option>)}</select></label>
-            {field('Department', 'dept', { list: 'hrm-depts' })}<datalist id="hrm-depts">{[...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean).map((d: string) => <option key={d} value={d} />)}</datalist>{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}
+            {field('Department', 'dept', { list: 'hrm-depts' })}{field('Sub-department (the original one, kept)', 'sub_dept')}<datalist id="hrm-depts">{[...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean).map((d: string) => <option key={d} value={d} />)}</datalist>{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}
             <label className="grid gap-1 text-xs font-semibold sm:col-span-2">Notes<Textarea value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active !== false} onChange={e => set('active', e.target.checked)} />Active (can check in)</label>
             <label className="text-xs font-semibold">Photo <input type="file" accept="image/*" onChange={async e => { if (e.target.files?.[0]) set('photo', await shrink(e.target.files[0], 360)); }} /></label>
@@ -652,17 +652,11 @@ function Settings(c: Ctx) {
     const s = c.D.settings;
     const [f, setF] = useState<Row>({ lat: s.geo.lat ?? '', lng: s.geo.lng ?? '', radius: s.geo.radius ?? 200, code: s.geo.code ?? '', faceMax: s.faceMax, annualDays: s.annualDays, otRate: s.otRate, depts: (s.depts || []).join('\n'), lang: s.lang || 'bn', roomDepts: s.roomDepts || ['Housekeeping'], bioNudge: s.bioNudge !== false, graceMin: s.graceMin ?? 10 }), [msg, setMsg] = useState('');
     const deptList = String(f.depts || '').split('\n').map((x: string) => x.trim()).filter(Boolean);
-    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, geo: { lat: f.lat, lng: f.lng, radius: f.radius, code: f.code }, faceMax: f.faceMax, annualDays: f.annualDays, otRate: f.otRate, depts: deptList, lang: f.lang, roomDepts: f.roomDepts, bioNudge: f.bioNudge, graceMin: f.graceMin })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
+    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, faceMax: f.faceMax, annualDays: f.annualDays, otRate: f.otRate, depts: deptList, lang: f.lang, roomDepts: f.roomDepts, bioNudge: f.bioNudge, graceMin: f.graceMin })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
     const missing = [...new Set(c.all.filter(x => x.active).map(deptOf).filter(d => d && !deptList.some(o => o.toLowerCase() === d.toLowerCase())))];
     return (
         <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="content-start gap-3 p-4"><h2 className="font-bold">📍 Workplace circle (geofence)</h2>
-                <p className="text-sm text-muted-foreground">Check-in works only within this distance of the point. Phones' GPS is usually right to 5–20 m outdoors, worse indoors — 200 m is a safe circle for a building.</p>
-                <div className="grid grid-cols-2 gap-2"><label className="grid gap-1 text-xs font-semibold">Latitude<Input value={f.lat} onChange={e => setF({ ...f, lat: e.target.value })} /></label><label className="grid gap-1 text-xs font-semibold">Longitude<Input value={f.lng} onChange={e => setF({ ...f, lng: e.target.value })} /></label>
-                    <label className="grid gap-1 text-xs font-semibold">Radius (m)<Input type="number" value={f.radius} onChange={e => setF({ ...f, radius: Number(e.target.value) })} /></label><label className="grid gap-1 text-xs font-semibold">Plus code / note<Input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} /></label></div>
-                <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => navigator.geolocation.getCurrentPosition(p => setF(x => ({ ...x, lat: Number(p.coords.latitude.toFixed(6)), lng: Number(p.coords.longitude.toFixed(6)) })), e => setMsg(e.message), { enableHighAccuracy: true })}>📍 Use where I am now</Button>
-                    {f.lat && f.lng && <a className="text-sm text-primary underline" href={`https://www.google.com/maps?q=${f.lat},${f.lng}`} target="_blank" rel="noopener">Check on the map ↗</a>}</div>
-                <h2 className="mt-2 font-bold">Rules</h2>
+            <Card className="content-start gap-3 p-4"><h2 className="font-bold">Rules</h2>
                 <label className="grid gap-1 text-xs font-semibold">Face match strictness (lower = stricter; 0.5 is standard)<Input type="number" step={0.01} min={0.35} max={0.65} value={f.faceMax} onChange={e => setF({ ...f, faceMax: Number(e.target.value) })} /></label>
                 <label className="grid gap-1 text-xs font-semibold">Late after (minutes past the From time)<Input type="number" min={0} max={120} value={f.graceMin} onChange={e => setF({ ...f, graceMin: Number(e.target.value) })} /></label>
                 <div className="grid grid-cols-2 gap-2"><label className="grid gap-1 text-xs font-semibold">Annual leave days a year<Input type="number" value={f.annualDays} onChange={e => setF({ ...f, annualDays: Number(e.target.value) })} /></label>
@@ -684,7 +678,7 @@ function Settings(c: Ctx) {
                     Download page: <a className="font-semibold text-primary underline" href="/hrm/downloads/" target="_blank" rel="noopener">pms.raajsoftware.com/hrm/downloads</a> (it has a QR code to show staff).</p>
                 <p className="text-xs text-muted-foreground">{c.all.filter(x => x.app_seen).length} of {c.all.filter(x => x.active).length} staff use the app. A person's phone is linked the first time they scan their face in the app and press “Yes, my phone”.</p></Card>
             <Card className="content-start gap-3 p-4"><h2 className="font-bold">📱 The check-in page</h2><PublicLink siteId={c.siteId} big />
-                <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground"><li>Add each person on Staff and <b>Enroll face</b> in person — five looks (front, left, right, up, down), captured by themselves.</li><li>Put the QR poster at the staff entrance. They open it on their own phone (or a phone at the gate) and press <b>Scan your face</b>: no PIN — the face says who it is. They must be at the workplace (location), look into the oval and blink.</li><li>Refused attempts (wrong face, no blink, outside the circle) are kept with the selfie on Attendance.</li></ol>
+                <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground"><li>Add each person on Staff and <b>Enroll face</b> in person — five looks (front, left, right, up, down), captured by themselves.</li><li>Put the QR poster at the staff entrance. They open it on their own phone (or a phone at the gate) and press <b>Scan your face</b>: no PIN — the face says who it is. Attendance itself (in / out) comes from the punching machine — the page and app are for tasks, leave, the room log and their own dashboard.</li><li>Refused attempts (wrong face, no blink, outside the circle) are kept with the selfie on Attendance.</li></ol>
                 <p className="text-xs text-muted-foreground">Faces and selfies are personal data: tell staff what is taken and why (attendance only), keep it to that, and remove people when they leave.</p></Card>
         </div>
     );

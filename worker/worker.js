@@ -1040,7 +1040,7 @@ const okDesc = (d) => Array.isArray(d) && d.length === 128 && d.every(x => typeo
 /** the descriptors a phone sent: descriptors: [[128], …] (up to max) or descriptor: [128] */
 const descsOf = (b, max = 3) => (Array.isArray(b.descriptors) ? b.descriptors : b.descriptor ? [b.descriptor] : []).filter(okDesc).slice(0, max).map(d => d.map(x => Math.round(x * 1e5) / 1e5));
 const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length, app_seen: r.app_seen || null,
-    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', work_start: r.work_start || '', work_end: r.work_end || '', off_days: (() => { try { return JSON.parse(r.off_days || '[]'); } catch { return []; } })(), email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
+    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', sub_dept: r.sub_dept || '', work_start: r.work_start || '', work_end: r.work_end || '', off_days: (() => { try { return JSON.parse(r.off_days || '[]'); } catch { return []; } })(), email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
     has_iqama_photo: !!(r.has_iqama_photo || r.iqama_photo), lang: r.lang || '', bio_at: r.bio_at || null, wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
 async function hrAll(env, site, me = null) {
     const all = await hrAllRaw(env, site);
@@ -1053,7 +1053,7 @@ async function hrAll(env, site, me = null) {
 async function hrAllRaw(env, site) {
     const [st, sh, ro] = await env.DB.batch([
         env.DB.prepare(`SELECT id, site, name, name_local, phone, emp_no, role_id, dept, photo, pin_hash, device_pin, wage, shift_id, active, joined_on, nationality, notes, updated_at,
-            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, work_start, work_end, off_days, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
+            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, work_start, work_end, off_days, sub_dept, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
             CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n,
             (SELECT MAX(last_seen) FROM hr_app_devices a WHERE a.staff_id = hr_staff.id) AS app_seen FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
         env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ? ORDER BY start').bind(site),
@@ -1116,7 +1116,7 @@ async function hrRoute(p, m, url, req, env, me) {
         const r = await env.DB.prepare(`INSERT INTO hr_staff (site, name, name_local, phone, emp_no, role_id, dept, photo, wage, shift_id, active, joined_on, nationality, notes, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`).bind(site, name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), hrPic(b.photo, 120e3),
             Number(b.wage) || 0, Number(b.shift_id) || null, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), now()).run();
-        await env.DB.prepare('UPDATE hr_staff SET work_start = ?, work_end = ?, off_days = ? WHERE id = ?').bind(hrHm(b.work_start) || null, hrHm(b.work_end) || null, hrOff(b.off_days), r.meta.last_row_id).run();
+        await env.DB.prepare('UPDATE hr_staff SET work_start = ?, work_end = ?, off_days = ?, sub_dept = ? WHERE id = ?').bind(hrHm(b.work_start) || null, hrHm(b.work_end) || null, hrOff(b.off_days), text(b.sub_dept, 60) || null, r.meta.last_row_id).run();
         await auditStmt(env, me, 'hr-staff', null, `${site}: added ${name}`).run();
         return json({ id: r.meta.last_row_id, ...(await hrAll(env, site, me)) }, 201);
     }
@@ -1155,9 +1155,9 @@ async function hrRoute(p, m, url, req, env, me) {
             if (!P.inDept(b.dept)) throw new HttpError(403, `You manage only: ${P.depts.join(', ')}.`);
             // biodata: changed here only by a login that may see it (others leave it as it is)
             const bio = P.has('bio.view') ? hrBio(b, s) : hrBio({}, s);
-            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, work_start = ?, work_end = ?, off_days = ? WHERE id = ?')
+            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, work_start = ?, work_end = ?, off_days = ?, sub_dept = ? WHERE id = ?')
                 .bind(bio.email, bio.iqama_no, bio.iqama_expiry, bio.iqama_photo, bio.entry_date, bio.exit_date, HR_LANGS.includes(b.lang) ? b.lang : (b.lang === '' ? null : s.lang),
-                    b.work_start === undefined ? s.work_start : hrHm(b.work_start) || null, b.work_end === undefined ? s.work_end : hrHm(b.work_end) || null, b.off_days === undefined ? s.off_days : hrOff(b.off_days), s.id).run();
+                    b.work_start === undefined ? s.work_start : hrHm(b.work_start) || null, b.work_end === undefined ? s.work_end : hrHm(b.work_end) || null, b.off_days === undefined ? s.off_days : hrOff(b.off_days), b.sub_dept === undefined ? s.sub_dept : text(b.sub_dept, 60) || null, s.id).run();
             await env.DB.batch([env.DB.prepare(`UPDATE hr_staff SET name = ?, name_local = ?, phone = ?, emp_no = ?, role_id = ?, dept = ?, photo = ?, wage = ?, shift_id = ?, active = ?, joined_on = ?, nationality = ?, notes = ?, updated_at = ? WHERE id = ?`)
                 .bind(text(b.name, 80) || s.name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), b.photo === undefined ? s.photo : hrPic(b.photo, 120e3), Number(b.wage) || 0,
                     Number(b.shift_id) || null, b.active === false ? 0 : 1, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), s.id),
@@ -1674,11 +1674,7 @@ async function hrPublic(p, m, url, req, env) {
         };
         // (blink not required for now — see identify)
         if (fd > st.faceMax) await reject('Face did not match. / চেহারা মেলেনি।', 'face');
-        if (st.geo.lat != null) {
-            if (dist == null) await reject('Location is off — turn on location. / লোকেশন চালু করুন।', 'no-location');
-            if (dist > st.geo.radius) await reject(`You are ${dist} m away from work. / আপনি কর্মস্থল থেকে ${dist} মিটার দূরে।`, 'outside');
-            if (acc > 150) flags.push('low-accuracy');
-        }
+        // (no geofence since 2026-12-02: attendance is on the punching machine; the distance is only recorded)
         // a double tap: with a scan pass, the scan is used up atomically below (one save per scan, so IN then OUT a few seconds apart is fine);
         // the old page sends its face each time, so a repeat within 20 s is refused instead
         if (last && sent.length && Date.parse(at + 'Z') - Date.parse(last.at + 'Z') < 20e3) throw new HttpError(409, `Already done at ${last.at.slice(11, 16)}. / এইমাত্র হয়ে গেছে।`);

@@ -34,8 +34,8 @@ export function hrmStaffDoc(b: Base, D: HrmData): Doc {
             { title: 'Departments', html: table(['Department', 'People', 'Face', 'Machine', 'Hours set', 'Role'], G.map(g => [esc(g.dept), g.items.length, g.items.filter(s => s.has_face).length, g.items.filter(s => s.device_pin).length, g.items.filter(s => usualHours(s)).length, g.items.filter(s => s.role_id).length]),
                 ['All', list.length, list.filter(s => s.has_face).length, list.filter(s => s.device_pin).length, list.filter(s => usualHours(s)).length, list.filter(s => s.role_id).length]) },
             { title: 'Nationalities', html: bars([...nat].sort((a, z) => z[1] - a[1]).map(([k, v]) => ({ label: k, value: v })), b.hue) },
-            { title: 'Every person, department by department', html: table(['Name', 'Emp no.', 'Nationality', 'Hours', 'Role', 'Face', 'Machine no.'],
-                G.flatMap(g => [deptRow(g.dept, 7, `${g.items.length} people`), ...g.items.map(s => [esc(s.name), esc(s.emp_no || ''), esc(s.nationality || ''), esc(hoursText(usualHours(s)) || '—'), esc(role(s)?.title || '—'), s.has_face ? `✓ ${s.face_n || 1}` : '—', esc(s.device_pin || '')])]), undefined, 99) },
+            { title: 'Every person, department by department', html: table(['Name', 'Sub-department', 'Emp no.', 'Nationality', 'Hours', 'Role', 'Face', 'Machine no.'],
+                G.flatMap(g => [deptRow(g.dept, 8, `${g.items.length} people`), ...g.items.map(s => [esc(s.name), esc(s.sub_dept && s.sub_dept !== s.dept ? s.sub_dept : ''), esc(s.emp_no || ''), esc(s.nationality || ''), esc(hoursText(usualHours(s)) || '—'), esc(role(s)?.title || '—'), s.has_face ? `✓ ${s.face_n || 1}` : '—', esc(s.device_pin || '')])]), undefined, 99) },
         ],
     };
 }
