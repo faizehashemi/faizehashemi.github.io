@@ -11,10 +11,10 @@ import { cn } from '@/lib/utils';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { useCore, useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
 import { DEPTS, ROLES, TASKS, type LibRole, type LibTask } from './library';
-import { FLAG, STATUS, addDays, annualTaken, dayLine, daysBetween, dow, hm, saudiNow, shiftOf, type DayLine, type Row, type Shift } from './hr';
+import { FLAG, STATUS, addDays, annualTaken, dayLine, daysBetween, dow, hm, hoursText, offDays, rosterOf, saudiNow, setGrace, shiftOf, usualHours, type DayLine, type Hours, type Roster, type Row, type Shift } from './hr';
 
 // Main menu → HR: staff, faces and PINs, the check-in link, today at a glance, attendance and timesheets, the weekly roster, leave, the day's tasks,
-// job roles with their duties, shifts and the workplace circle. Server: worker.js hrRoute; the public check-in page: pms/hr/index.html.
+// job roles with their duties, working hours and the workplace circle. Server: worker.js hrRoute; the public check-in page: pms/hr/index.html.
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fmtDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
@@ -31,7 +31,7 @@ export default function HrPage() {
     const [D, setD] = useState<Row | null>(null), [err, setErr] = useState('');
     const today = saudiNow().slice(0, 10);
     const [range, setRange] = useState({ from: today, to: today });   // Attendance opens on today
-    const [punches, setPunches] = useState<Row[]>([]), [leaves, setLeaves] = useState<Row[]>([]), [roster, setRoster] = useState<Map<string, number | null>>(new Map()), [tasks, setTasks] = useState<Row[]>([]);
+    const [punches, setPunches] = useState<Row[]>([]), [leaves, setLeaves] = useState<Row[]>([]), [roster, setRoster] = useState<Roster>(new Map()), [tasks, setTasks] = useState<Row[]>([]);
     const [tab, setTab] = useState('today');
     const [dept, setDept] = useState(() => { try { return localStorage.getItem(`pms_hrm_dept:${siteId}`) || '*'; } catch { return '*'; } });
     const pickDept = (d: string) => { setDept(d); try { localStorage.setItem(`pms_hrm_dept:${siteId}`, d); } catch { /* not kept */ } };
@@ -41,7 +41,7 @@ export default function HrPage() {
         try {
             const [a, l, s, t] = await Promise.all([api('GET', `/api/hr/attendance?site=${siteId}&from=${from}&to=${range.to > today ? range.to : today}`), api('GET', `/api/hr/leaves?site=${siteId}`),
                 api('GET', `/api/hr/schedule?site=${siteId}&from=${from}&to=${to}`), api('GET', `/api/hr/tasks?site=${siteId}&from=${from}&to=${to}`)]);
-            setPunches(a.punches); setLeaves(l.leaves); setRoster(new Map((s.entries as Row[]).map(e => [`${e.day}|${e.staff_id}`, e.shift_id]))); setTasks(t.tasks);
+            setPunches(a.punches); setLeaves(l.leaves); setRoster(rosterOf(s.entries as Row[])); setTasks(t.tasks);
         } catch (e: any) { setErr(e.message); }
     };
     useEffect(() => { void load(); }, [siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -55,7 +55,8 @@ export default function HrPage() {
     const depts = [...new Set(all.filter(s => s.active).map(deptOf))];
     const cur = dept !== '*' && !depts.includes(dept) ? '*' : dept;
     const staff = cur === '*' ? all : all.filter(s => deptOf(s) === cur);
-    const shifts: Shift[] = D.shifts, roles: Row[] = D.roles, can = !!D.can_edit;
+    const shifts: Shift[] = [], roles: Row[] = D.roles, can = !!D.can_edit;
+    setGrace(D.settings?.graceMin);
     const active = staff.filter(s => s.active);
     const ids = new Set(staff.map(s => s.id));
     const groups = <T,>(items: T[], who: (x: T) => Row | undefined) => {
@@ -80,7 +81,7 @@ export default function HrPage() {
             <Tabs value={tab} onValueChange={setTab}>
                 <TabsList variant="underline" className="flex-wrap">
                     {([['today', '📊 Today'], ['staff', `👥 Staff (${active.length})`], ['attendance', '🕒 Attendance', 'attendance.view'], ['roster', '🗓️ Roster'], ['leave', `🤒 Leave${pending ? ` (${pending})` : ''}`], ['tasks', '📋 Tasks'],
-                        ['rooms', '🧹 Room cleaning', 'rooms.view'], ['setup', '🧩 Roles & shifts'], ['settings', '⚙️ Settings', 'settings'], ['access', '🔐 Access', 'access']] as string[][]).filter(([, , need]) => !need || ctx.p(need)).map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}
+                        ['rooms', '🧹 Room cleaning', 'rooms.view'], ['setup', '🧩 Roles'], ['settings', '⚙️ Settings', 'settings'], ['access', '🔐 Access', 'access']] as string[][]).filter(([, , need]) => !need || ctx.p(need)).map(([k, l]) => <TabsTrigger key={k} value={k}>{l}</TabsTrigger>)}
                 </TabsList>
                 <TabsContent value="today"><Today {...ctx} /></TabsContent>
                 <TabsContent value="staff"><Staff {...ctx} /></TabsContent>
@@ -100,7 +101,7 @@ export default function HrPage() {
 type Group<T> = { dept: string; items: T[] };
 type Ctx = Row & { api: (m: string, p: string, b?: unknown) => Promise<any>; staff: Row[]; active: Row[]; all: Row[]; ids: Set<number>; depts: string[]; deptSel: string;
     groups: <T>(items: T[], who: (x: T) => Row | undefined) => Group<T>[]; rank: (d: string) => number;
-    shifts: Shift[]; roles: Row[]; punches: Row[]; leaves: Row[]; roster: Map<string, number | null>; tasks: Row[]; can: boolean };
+    shifts: Shift[]; roles: Row[]; punches: Row[]; leaves: Row[]; roster: Roster; tasks: Row[]; can: boolean };
 const deptOf = (s?: Row) => String(s?.dept || '').trim();
 const DeptHead = ({ d, children }: { d: string; children?: React.ReactNode }) => <div className="mt-2 flex flex-wrap items-baseline gap-x-3 border-b-2 border-primary/30 pb-1">
     <h3 className="font-serif text-lg font-black text-primary">{d || 'No department'}</h3><span className="text-xs text-muted-foreground">{children}</span></div>;
@@ -130,7 +131,7 @@ function Today(c: Ctx) {
                 <small>{waiting.slice(0, 4).map(l => c.all.find(x => x.id === l.staff_id)?.name || '?').join(', ')}{waiting.length > 4 ? ' …' : ''} — open Leave to approve or refuse</small></span>
                 <span className="ml-auto rounded-full bg-amber-500 px-3 py-1 text-sm font-bold text-white">Open Leave →</span></button>}
             <div className="flex flex-wrap gap-2">
-                <Kpi v={lines.filter(l => l.shift).length} l="On shift today" /><Kpi v={n(['present', 'working', 'late'])} l="Came" tone="border-emerald-300" />
+                <Kpi v={lines.filter(l => l.shift).length} l="Working today" /><Kpi v={n(['present', 'working', 'late'])} l="Came" tone="border-emerald-300" />
                 <Kpi v={n(['late'])} l="Late" tone="border-amber-300" /><Kpi v={n(['absent'])} l="Absent" tone="border-red-300" /><Kpi v={n(['leave'])} l="On leave" />
                 <Kpi v={`${todayTasks.filter(t => t.status === 'done' || t.status === 'verified').length}/${todayTasks.length}`} l="Tasks done" />
                 <Kpi v={lines.reduce((s, l) => s + l.refused, 0)} l="Refused check-ins" tone="border-red-200" />
@@ -143,7 +144,7 @@ function Today(c: Ctx) {
                         <Face s={l.staff} cls="size-12" />
                         <div className="grid min-w-0 flex-1 gap-0.5">
                             <b className="truncate">{l.staff.name}</b>
-                            <small className="text-muted-foreground">{l.shift ? `${l.shift.name} ${l.shift.start}–${l.shift.end}` : 'no shift'}{l.first ? ` · in ${l.first}` : ''}{l.last ? ` · out ${l.last}` : ''}{l.late ? ` · ${l.late} min late` : ''}</small>
+                            <small className="text-muted-foreground">{l.shift ? `🕒 ${l.shift.start}–${l.shift.end}` : 'off today'}{l.first ? ` · in ${l.first}` : ''}{l.last ? ` · out ${l.last}` : ''}{l.late ? ` · ${l.late} min late` : ''}</small>
                             {(l.flags.length > 0 || l.refused > 0) && <small className="text-red-700 dark:text-red-400">{[...l.flags.map(f => FLAG[f] || f), l.refused ? `❌ ${l.refused} refused` : ''].filter(Boolean).join(' · ')}</small>}
                         </div>
                         <div className="grid justify-items-end gap-1"><span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', STATUS[l.status][1])}>{STATUS[l.status][0]}</span>
@@ -172,7 +173,7 @@ function Staff(c: Ctx) {
                     <Face s={s} cls="size-16" />
                     <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
                         <b className="truncate text-base">{s.name}</b>{s.name_local && <span className="text-muted-foreground">{s.name_local}</span>}
-                        <span className="text-muted-foreground">{[s.emp_no && '#' + s.emp_no, role(s.role_id)?.title, c.shifts.find(x => x.id === s.shift_id)?.name, s.phone].filter(Boolean).join(' · ') || '—'}</span>
+                        <span className="text-muted-foreground">{[s.emp_no && '#' + s.emp_no, role(s.role_id)?.title, usualHours(s) && `🕒 ${hoursText(usualHours(s))}`, s.phone].filter(Boolean).join(' · ') || '—'}</span>
                         {s.iqama_expiry && daysBetween(c.today, s.iqama_expiry).length <= 60 && <span className="text-xs font-semibold text-red-700">🪪 Iqama {s.iqama_expiry < c.today ? 'expired' : 'expires'} {fmtDay(s.iqama_expiry)}</span>}
                         <span className="flex flex-wrap gap-1"><Badge variant={s.has_face ? 'default' : 'outline'}>{s.has_face ? `🙂 face · ${s.face_n || 1} angle${(s.face_n || 1) === 1 ? '' : 's'}` : '⚠ no face'}</Badge>{s.app_seen && <Badge variant="secondary" title={`HRM app last seen ${new Date(s.app_seen).toLocaleString()}`}>📱 app{Date.now() - Date.parse(s.app_seen) > 864e5 ? ' · asleep' : ''}</Badge>}</span>
                         {(c.p('staff.edit') || c.p('staff.delete')) && <span className="mt-1 flex flex-wrap gap-1">
@@ -213,7 +214,10 @@ function StaffForm({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
         <div className="grid gap-3 sm:grid-cols-2">
             {field('Name (English)', 'name')}{field('Name (Bangla / own language)', 'name_local')}{field('Staff number', 'emp_no')}{field('Mobile', 'phone')}
             <label className="grid gap-1 text-xs font-semibold">Job role<select className={sel} value={f.role_id ?? ''} onChange={e => set('role_id', Number(e.target.value) || null)}><option value="">—</option>{c.roles.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
-            <label className="grid gap-1 text-xs font-semibold">Usual shift<select className={sel} value={f.shift_id ?? ''} onChange={e => set('shift_id', Number(e.target.value) || null)}><option value="">—</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}–{x.end}</option>)}</select></label>
+            <div className="grid gap-1 text-xs font-semibold sm:col-span-2">Usual working hours<span className="flex flex-wrap items-center gap-2">From <Input type="time" className="w-32" value={f.work_start ?? ''} onChange={e => set('work_start', e.target.value)} /> To <Input type="time" className="w-32" value={f.work_end ?? ''} onChange={e => set('work_end', e.target.value)} />
+                <span className="font-normal text-muted-foreground">Days off:</span>{DOW.map((d, i) => { const on = offDays(f).includes(i); return <button key={d} type="button" onClick={() => set('off_days', on ? offDays(f).filter(x => x !== i) : [...offDays(f), i])} className={cn('rounded border px-2 py-1 text-xs', on && 'border-red-400 bg-red-50 font-bold text-red-800')}>{d}</button>; })}</span>
+                <span className="font-normal text-muted-foreground">Ends after midnight? Just put the earlier time in To (e.g. 22:00 → 06:00). Change single days on the Roster.</span></div>
+            <label className="hidden">Usual shift<select className={sel} value={f.shift_id ?? ''} onChange={e => set('shift_id', Number(e.target.value) || null)}><option value="">—</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}–{x.end}</option>)}</select></label>
             {field('Department', 'dept', { list: 'hrm-depts' })}<datalist id="hrm-depts">{[...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean).map((d: string) => <option key={d} value={d} />)}</datalist>{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}
             <label className="grid gap-1 text-xs font-semibold sm:col-span-2">Notes<Textarea value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active !== false} onChange={e => set('active', e.target.checked)} />Active (can check in)</label>
@@ -353,7 +357,7 @@ function Attendance(c: Ctx) {
                 <label className="grid gap-1 text-xs font-semibold">To<Input type="date" value={c.range.to} onChange={e => c.setRange({ ...c.range, to: e.target.value })} /></label>
                 <label className="grid gap-1 text-xs font-semibold">Person<select className={sel} value={who} onChange={e => setWho(Number(e.target.value))}><option value={0}>Everyone{c.deptSel !== '*' ? ` in ${c.deptSel || 'no department'}` : ''}</option><PersonOpts c={c} list={c.staff} /></select></label>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={lo} onChange={e => { setLo(e.target.checked); try { localStorage.setItem('pms_hrm_lateot', e.target.checked ? '1' : '0'); } catch { /* not kept */ } }} />Show late &amp; overtime</label>
-                <Button variant="outline" onClick={() => csv(`timesheet_${c.range.from}_${c.range.to}.csv`, [['Date', 'Department', 'Name', 'Shift', 'In', 'Out', 'Worked', 'Late min', 'Early min', 'Overtime', 'Status', 'Flags'], ...lines.map(l => [l.day, deptOf(l.staff), l.staff.name, l.shift?.name || '', l.first, l.last, hm(l.worked), l.late, l.early, hm(l.ot), STATUS[l.status][0], l.flags.join(' ')])])}>⬇️ CSV</Button>
+                <Button variant="outline" onClick={() => csv(`timesheet_${c.range.from}_${c.range.to}.csv`, [['Date', 'Department', 'Name', 'Hours', 'In', 'Out', 'Worked', 'Late min', 'Early min', 'Overtime', 'Status', 'Flags'], ...lines.map(l => [l.day, deptOf(l.staff), l.staff.name, l.shift ? `${l.shift.start}-${l.shift.end}` : 'off', l.first, l.last, hm(l.worked), l.late, l.early, hm(l.ot), STATUS[l.status][0], l.flags.join(' ')])])}>⬇️ CSV</Button>
                 {c.p('attendance.edit') && <Button variant="outline" onClick={() => setAdd({ kind: 'in', at: saudiNow() })}>✍️ Add a missed punch</Button>}
             </div>
             <Card className={cn("overflow-x-auto p-0", !lo && "[&_.lo]:hidden")}><table className="w-full text-sm">
@@ -387,32 +391,40 @@ function Attendance(c: Ctx) {
 
 /* ------------------------------ roster ------------------------------ */
 function Roster(c: Ctx) {
+    // every cell: From – To for that person and day (the usual hours unless changed here), or off. No presets.
     const [start, setStart] = useState(() => { const t = c.today; return addDays(t, -dow(t)); });
     const days = daysBetween(start, addDays(start, 6));
-    const [edits, setEdits] = useState<Map<string, number | null | undefined>>(new Map()), [msg, setMsg] = useState('');
-    const cur = (d: string, s: Row) => { const k = `${d}|${s.id}`; if (edits.has(k)) { const v = edits.get(k); return v === undefined ? shiftOf(s, d, new Map(), c.shifts)?.id ?? 'off' : v ?? 'off'; } return c.roster.has(k) ? (c.roster.get(k) ?? 'off') : (shiftOf(s, d, new Map(), c.shifts)?.id ?? 'off'); };
+    const [edits, setEdits] = useState<Map<string, Hours | undefined>>(new Map()), [msg, setMsg] = useState('');
+    const usual = (d: string, s: Row): Hours => { const u = usualHours(s); return u && !offDays(s).includes(dow(d)) ? u : null; };
+    const cur = (d: string, s: Row): Hours => { const k = `${d}|${s.id}`; if (edits.has(k)) { const v = edits.get(k); return v === undefined ? usual(d, s) : v; } return c.roster.has(k) ? c.roster.get(k) ?? null : usual(d, s); };
+    const changed = (d: string, s: Row) => edits.has(`${d}|${s.id}`) ? edits.get(`${d}|${s.id}`) !== undefined : c.roster.has(`${d}|${s.id}`);
+    const put = (d: string, s: Row, v: Hours | undefined) => setEdits(m => new Map(m).set(`${d}|${s.id}`, v));
+    const can = c.p('roster.edit');
     async function save(list = edits) {
-        const entries = [...list].map(([k, v]) => { const [day, id] = k.split('|'); return { day, staff_id: Number(id), shift_id: v }; });
+        const entries = [...list].map(([k, v]) => { const [day, id] = k.split('|'); return v === undefined ? { day, staff_id: Number(id), clear: true } : v ? { day, staff_id: Number(id), start: v.start, end: v.end } : { day, staff_id: Number(id), off: true }; });
         await c.api('PUT', '/api/hr/schedule', { site: c.siteId, entries }); setEdits(new Map()); setMsg(`Saved ${entries.length} change(s).`); await c.reload();
     }
     async function copyLast() {
-        const m = new Map<string, number | null | undefined>();
+        const m = new Map<string, Hours | undefined>();
         for (const s of c.active) for (const d of days) { const k = `${addDays(d, -7)}|${s.id}`; if (c.roster.has(k)) m.set(`${d}|${s.id}`, c.roster.get(k) ?? null); }
-        if (!m.size) { setMsg('Last week has no roster changes to copy.'); return; }
+        if (!m.size) { setMsg('Last week has no changed days to copy.'); return; }
         await save(m);
     }
+    const ti = 'h-7 w-[5.6rem] rounded border bg-background px-1 text-xs';
     return (
         <div className="grid gap-3">
             <div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => setStart(addDays(start, -7))}>◀</Button><b>{fmtDay(days[0])} – {fmtDay(days[6])}</b><Button variant="outline" onClick={() => setStart(addDays(start, 7))}>▶</Button>
-                {c.p('roster.edit') && <><Button disabled={!edits.size} onClick={() => void save()}>Save roster ({edits.size})</Button><Button variant="outline" onClick={() => void copyLast()}>Copy last week</Button></>}<span className="text-sm text-muted-foreground">{msg}</span></div>
-            <p className="text-xs text-muted-foreground">Each person works their usual shift on its weekdays unless changed here. Choose “off” for a day off.</p>
+                {can && <><Button disabled={!edits.size} onClick={() => void save()}>Save roster ({edits.size})</Button><Button variant="outline" onClick={() => void copyLast()}>Copy last week</Button></>}<span className="text-sm text-muted-foreground">{msg}</span></div>
+            <p className="text-xs text-muted-foreground">Each day shows From – To. It starts as the person's usual hours (Staff ✏️); change the times for a day, or press ✕ for a day off. ↺ puts the usual hours back. A To earlier than From ends after midnight.</p>
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
                 <thead className="bg-muted/60"><tr><th className="p-2 text-left">Person</th>{days.map(d => <th key={d} className={cn('p-2', d === c.today && 'bg-primary/10')}>{fmtDay(d)}</th>)}</tr></thead>
-                <tbody>{c.groups(c.active, s => s).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={8}>{g.items.length} people</DeptRow>, ...g.items.map(s => <tr key={s.id} className="border-t"><td className="p-2"><span className="flex items-center gap-2"><Face s={s} cls="size-7" />{s.name}</span></td>
-                    {days.map(d => { const v = cur(d, s), sh = c.shifts.find(x => x.id === v), lv = c.leaves.find(l => l.staff_id === s.id && l.status === 'approved' && l.from_day <= d && l.to_day >= d);
-                        return <td key={d} className="p-1 text-center" style={{ background: sh ? sh.color + '22' : undefined }}>{lv ? <span className="text-xs font-semibold text-sky-700">🤒 {lv.type}</span>
-                            : <select disabled={!c.p('roster.edit')} className="h-8 w-full rounded border bg-background px-1 text-xs" value={String(v)} onChange={e => setEdits(m => new Map(m).set(`${d}|${s.id}`, e.target.value === 'off' ? null : Number(e.target.value)))}>
-                                <option value="off">off</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}</option>)}</select>}</td>; })}</tr>)])}</tbody>
+                <tbody>{c.groups(c.active, s => s).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={8}>{g.items.length} people</DeptRow>, ...g.items.map(s => <tr key={s.id} className="border-t"><td className="p-2"><span className="flex items-center gap-2"><Face s={s} cls="size-7" /><span>{s.name}{usualHours(s) && <small className="block text-muted-foreground">usual {hoursText(usualHours(s))}</small>}</span></span></td>
+                    {days.map(d => { const v = cur(d, s), ch = changed(d, s), lv = c.leaves.find(l => l.staff_id === s.id && l.status === 'approved' && l.from_day <= d && l.to_day >= d);
+                        return <td key={d} className={cn('p-1 text-center align-middle', ch && 'bg-amber-50 dark:bg-amber-950/30', !v && 'bg-muted/40')}>{lv ? <span className="text-xs font-semibold text-sky-700">🤒 {lv.type}</span>
+                            : v ? <div className="grid justify-items-center gap-0.5"><input type="time" aria-label="From" disabled={!can} className={ti} value={v.start} onChange={e => put(d, s, { start: e.target.value, end: v.end })} />
+                                <input type="time" aria-label="To" disabled={!can} className={ti} value={v.end} onChange={e => put(d, s, { start: v.start, end: e.target.value })} />
+                                {can && <span className="flex gap-2 text-xs"><button type="button" title="Day off" className="text-destructive" onClick={() => put(d, s, null)}>✕ off</button>{ch && <button type="button" title="Back to the usual hours" onClick={() => put(d, s, undefined)}>↺</button>}</span>}</div>
+                            : <div className="grid justify-items-center gap-1"><span className="text-xs font-semibold text-muted-foreground">off</span>{can && <span className="flex gap-2 text-xs"><button type="button" className="text-primary underline" onClick={() => put(d, s, usual(d, s) || usualHours(s) || { start: '08:00', end: '17:00' })}>＋ hours</button>{ch && <button type="button" title="Back to the usual hours" onClick={() => put(d, s, undefined)}>↺</button>}</span>}</div>}</td>; })}</tr>)])}</tbody>
             </table></Card>
         </div>
     );
@@ -515,7 +527,7 @@ function TaskForm({ c, t, onClose }: { c: Ctx; t: Row; onClose: () => void }) {
     </DialogContent></Dialog>;
 }
 
-/* ------------------------------ roles & shifts ------------------------------ */
+/* ------------------------------ roles ------------------------------ */
 function Setup(c: Ctx) {
     const [sh, setSh] = useState<Row | null>(null), [ro, setRo] = useState<Row | null>(null), [lib, setLib] = useState(false);
     const saveShift = async () => { const r = sh!.id ? await c.api('PUT', `/api/hr/shifts/${sh!.id}`, sh) : await c.api('POST', '/api/hr/shifts', { site: c.siteId, ...sh }); c.setD({ ...c.D, ...r }); setSh(null); };
@@ -527,14 +539,10 @@ function Setup(c: Ctx) {
                 <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{c.groups(c.active, s => s).map(g => {
                     const count = (key: string) => { const m = new Map<number, number>(); for (const s of g.items) if (s[key]) m.set(s[key], (m.get(s[key]) || 0) + 1); return [...m]; };
                     return <div key={g.dept} className="grid content-start gap-1 rounded-lg border p-3 text-sm"><b className="font-serif text-base text-primary">{g.dept || 'No department'} <span className="font-sans text-xs font-normal text-muted-foreground">· {g.items.length} people</span></b>
-                        <span><b className="text-xs uppercase text-muted-foreground">Shifts </b>{count('shift_id').map(([id, n]) => { const x = c.shifts.find(y => y.id === id); return x ? <span key={id} className="mr-1 inline-flex items-center gap-1 rounded border px-1.5 text-xs"><span className="size-2 rounded-full" style={{ background: x.color }} />{x.name} {x.start}–{x.end} · {n}</span> : null; })}{g.items.some(s => !s.shift_id) && <span className="text-xs text-amber-700">{g.items.filter(s => !s.shift_id).length} without a shift</span>}</span>
+                        <span><b className="text-xs uppercase text-muted-foreground">Hours </b>{[...g.items.reduce<Map<string, number>>((m, s) => { const h = hoursText(usualHours(s)); if (h) m.set(h, (m.get(h) || 0) + 1); return m; }, new Map<string, number>())].map(([h, n]) => <span key={h} className="mr-1 inline-block rounded border px-1.5 text-xs">🕒 {h} · {n}</span>)}{g.items.some(s => !usualHours(s)) && <span className="text-xs text-amber-700">{g.items.filter(s => !usualHours(s)).length} without hours</span>}</span>
                         <span><b className="text-xs uppercase text-muted-foreground">Roles </b>{count('role_id').map(([id, n]) => <span key={id} className="mr-1 inline-block rounded border px-1.5 text-xs">{c.roles.find(r => r.id === id)?.title || '?'} · {n}</span>)}{g.items.some(s => !s.role_id) && <span className="text-xs text-muted-foreground">{g.items.filter(s => !s.role_id).length} without a role</span>}</span>
                     </div>; })}</div>
-                <p className="text-xs text-muted-foreground">Give people their shift and role on Staff (✏️). The department order is in Settings.</p></Card>
-            <Card className="content-start gap-2 p-4"><div className="flex items-center justify-between"><h2 className="font-bold">Shifts</h2>{c.p('settings') && <Button size="sm" onClick={() => setSh({ name: 'Morning', start: '07:00', end: '15:00', break_min: 60, grace_min: 10, days: [0, 1, 2, 3, 4, 6], color: '#2563eb' })}>➕ Shift</Button>}</div>
-                {c.shifts.map(s => <div key={s.id} className="flex items-center gap-2 rounded-lg border p-2 text-sm"><span className="size-4 rounded" style={{ background: s.color }} /><b>{s.name}</b><span>{s.start}–{s.end}</span><span className="text-muted-foreground">break {s.break_min} · grace {s.grace_min} min · {s.days.map(d => DOW[d]).join(' ')}{usedBy(p => p.shift_id === s.id) ? <span className="block text-xs">👥 {usedBy(p => p.shift_id === s.id)}</span> : null}</span>
-                    {c.p('settings') && <span className="ml-auto flex gap-1"><Button size="sm" variant="ghost" onClick={() => setSh(s)}>✏️</Button><Button size="sm" variant="ghost" onClick={async () => c.setD({ ...c.D, ...(await c.api('DELETE', `/api/hr/shifts/${s.id}`)) })}>🗑</Button></span>}</div>)}
-                {!c.shifts.length && <p className="text-sm text-muted-foreground">No shifts yet.</p>}</Card>
+                <p className="text-xs text-muted-foreground">Give people their working hours and role on Staff (✏️). The department order is in Settings.</p></Card>
             <Card className="content-start gap-2 p-4"><div className="flex items-center justify-between"><h2 className="font-bold">Job roles and their duties</h2>{c.p('settings') && <span className="flex gap-1"><Button size="sm" variant="outline" onClick={() => setLib(true)}>📚 Add from the library</Button><Button size="sm" onClick={() => setRo({ title: '', duties: [], dutiesText: '' })}>➕ Role</Button></span>}</div>
                 {c.roles.map(r => <div key={r.id} className="grid gap-1 rounded-lg border p-2 text-sm"><span className="flex items-center gap-2"><b>{r.title}</b>{r.title_local && <span className="text-muted-foreground">{r.title_local}</span>}
                     {c.p('settings') && <span className="ml-auto flex gap-1"><Button size="sm" variant="ghost" onClick={() => setRo({ ...r, dutiesText: (r.duties || []).join('\n') })}>✏️</Button><Button size="sm" variant="ghost" onClick={async () => c.setD({ ...c.D, ...(await c.api('DELETE', `/api/hr/roles/${r.id}`)) })}>🗑</Button></span>}</span>
@@ -600,7 +608,7 @@ function RoomLogs(c: Ctx) {
 /* ------------------------------ HRM access: roles and permissions per login ------------------------------ */
 const PERM_LABEL: Record<string, string> = { 'staff.view': '👥 See staff', 'staff.edit': '✏️ Add / edit staff, enroll faces', 'staff.delete': '🗑 Delete staff', 'bio.view': '🪪 See biodata (Iqama, e-mail, dates)',
     'attendance.view': '🕒 See attendance', 'attendance.edit': '✍️ Add / remove punches', 'roster.edit': '🗓️ Change the roster', 'leave.approve': '🤒 Approve leave', 'tasks.assign': '📋 Give tasks',
-    'tasks.verify': '✔ Check tasks', 'rooms.view': '🧹 See room cleaning', settings: '⚙️ HRM settings, shifts, roles, machines', access: '🔐 Manage HRM access' };
+    'tasks.verify': '✔ Check tasks', 'rooms.view': '🧹 See room cleaning', settings: '⚙️ HRM settings, roles, machines', access: '🔐 Manage HRM access' };
 const ROLE_LABEL: Record<string, string> = { default: 'Default (as before)', admin: 'HRM admin — everything', manager: 'Manager', supervisor: 'Supervisor', viewer: 'Viewer', none: 'No HRM access', custom: 'Custom…' };
 function Access(c: Ctx) {
     const [A, setA] = useState<Row | null>(null), [err, setErr] = useState(''), [edit, setEdit] = useState<Row | null>(null);
@@ -642,9 +650,9 @@ function Access(c: Ctx) {
 /* ------------------------------ settings and the public link ------------------------------ */
 function Settings(c: Ctx) {
     const s = c.D.settings;
-    const [f, setF] = useState<Row>({ lat: s.geo.lat ?? '', lng: s.geo.lng ?? '', radius: s.geo.radius ?? 200, code: s.geo.code ?? '', faceMax: s.faceMax, annualDays: s.annualDays, otRate: s.otRate, depts: (s.depts || []).join('\n'), lang: s.lang || 'bn', roomDepts: s.roomDepts || ['Housekeeping'], bioNudge: s.bioNudge !== false }), [msg, setMsg] = useState('');
+    const [f, setF] = useState<Row>({ lat: s.geo.lat ?? '', lng: s.geo.lng ?? '', radius: s.geo.radius ?? 200, code: s.geo.code ?? '', faceMax: s.faceMax, annualDays: s.annualDays, otRate: s.otRate, depts: (s.depts || []).join('\n'), lang: s.lang || 'bn', roomDepts: s.roomDepts || ['Housekeeping'], bioNudge: s.bioNudge !== false, graceMin: s.graceMin ?? 10 }), [msg, setMsg] = useState('');
     const deptList = String(f.depts || '').split('\n').map((x: string) => x.trim()).filter(Boolean);
-    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, geo: { lat: f.lat, lng: f.lng, radius: f.radius, code: f.code }, faceMax: f.faceMax, annualDays: f.annualDays, otRate: f.otRate, depts: deptList, lang: f.lang, roomDepts: f.roomDepts, bioNudge: f.bioNudge })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
+    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, geo: { lat: f.lat, lng: f.lng, radius: f.radius, code: f.code }, faceMax: f.faceMax, annualDays: f.annualDays, otRate: f.otRate, depts: deptList, lang: f.lang, roomDepts: f.roomDepts, bioNudge: f.bioNudge, graceMin: f.graceMin })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
     const missing = [...new Set(c.all.filter(x => x.active).map(deptOf).filter(d => d && !deptList.some(o => o.toLowerCase() === d.toLowerCase())))];
     return (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -656,6 +664,7 @@ function Settings(c: Ctx) {
                     {f.lat && f.lng && <a className="text-sm text-primary underline" href={`https://www.google.com/maps?q=${f.lat},${f.lng}`} target="_blank" rel="noopener">Check on the map ↗</a>}</div>
                 <h2 className="mt-2 font-bold">Rules</h2>
                 <label className="grid gap-1 text-xs font-semibold">Face match strictness (lower = stricter; 0.5 is standard)<Input type="number" step={0.01} min={0.35} max={0.65} value={f.faceMax} onChange={e => setF({ ...f, faceMax: Number(e.target.value) })} /></label>
+                <label className="grid gap-1 text-xs font-semibold">Late after (minutes past the From time)<Input type="number" min={0} max={120} value={f.graceMin} onChange={e => setF({ ...f, graceMin: Number(e.target.value) })} /></label>
                 <div className="grid grid-cols-2 gap-2"><label className="grid gap-1 text-xs font-semibold">Annual leave days a year<Input type="number" value={f.annualDays} onChange={e => setF({ ...f, annualDays: Number(e.target.value) })} /></label>
                     <label className="grid gap-1 text-xs font-semibold">Overtime pay rate (× hourly)<Input type="number" step={0.25} value={f.otRate} onChange={e => setF({ ...f, otRate: Number(e.target.value) })} /></label></div>
                 <p className="text-xs text-muted-foreground">Saudi Labour Law: at least 21 days' annual leave (30 after 5 years), overtime paid at the hourly wage plus 50% (×1.5), normally up to 8 hours a day / 48 a week.</p>

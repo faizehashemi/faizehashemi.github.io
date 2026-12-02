@@ -1,6 +1,6 @@
 // HRM reports (main menu → Reports): staff & departments, attendance, roster & shifts, leave, tasks — department by department, in the
 // department order of HRM → Settings. The day maths are HRM's own (pages/hr/hr.ts dayLine), so the report and the HRM page agree.
-import { dayLine, hm, saudiNow, type Row, type Shift } from '../hr/hr';
+import { dayLine, hm, hoursText, offDays, rosterOf, saudiNow, setGrace, usualHours, type Row, type Shift } from '../hr/hr';
 import { bars, columns, daysOf, esc, fmtDay, n0, n1, sum, table, type Doc } from './reports';
 
 export type HrmData = { staff: Row[]; shifts: Shift[]; roles: Row[]; settings: Row; punches: Row[]; leaves: Row[]; entries: Row[]; tasks: Row[]; rooms?: Row[] };
@@ -23,27 +23,28 @@ export function hrmStaffDoc(b: Base, D: HrmData): Doc {
     const list = active(D);
     if (!list.length) return { ...b, kpis: [], sections: [], empty: 'No staff in HRM yet.' };
     const G = deptGroups(D, list, s => s);
-    const shift = (s: Row) => D.shifts.find(x => x.id === s.shift_id), role = (s: Row) => D.roles.find(r => r.id === s.role_id);
+    const role = (s: Row) => D.roles.find(r => r.id === s.role_id);
     const nat = new Map<string, number>(); for (const s of list) { const k = s.nationality || '—'; nat.set(k, (nat.get(k) || 0) + 1); }
     return {
         ...b,
         kpis: [{ label: 'Staff', value: n0(list.length), sub: `${G.length} departments` }, { label: 'Face enrolled', value: n0(list.filter(s => s.has_face).length), sub: `${n1((100 * list.filter(s => s.has_face).length) / list.length)}%` },
-            { label: 'On the punching machine', value: n0(list.filter(s => s.device_pin).length) }, { label: 'With a shift', value: n0(list.filter(s => s.shift_id).length) }],
+            { label: 'On the punching machine', value: n0(list.filter(s => s.device_pin).length) }, { label: 'With working hours', value: n0(list.filter(s => usualHours(s)).length) }],
         sections: [
             { title: 'People per department', html: bars(G.map(g => ({ label: g.dept, value: g.items.length })), b.hue) },
-            { title: 'Departments', html: table(['Department', 'People', 'Face', 'Machine', 'Shift', 'Role'], G.map(g => [esc(g.dept), g.items.length, g.items.filter(s => s.has_face).length, g.items.filter(s => s.device_pin).length, g.items.filter(s => s.shift_id).length, g.items.filter(s => s.role_id).length]),
-                ['All', list.length, list.filter(s => s.has_face).length, list.filter(s => s.device_pin).length, list.filter(s => s.shift_id).length, list.filter(s => s.role_id).length]) },
+            { title: 'Departments', html: table(['Department', 'People', 'Face', 'Machine', 'Hours set', 'Role'], G.map(g => [esc(g.dept), g.items.length, g.items.filter(s => s.has_face).length, g.items.filter(s => s.device_pin).length, g.items.filter(s => usualHours(s)).length, g.items.filter(s => s.role_id).length]),
+                ['All', list.length, list.filter(s => s.has_face).length, list.filter(s => s.device_pin).length, list.filter(s => usualHours(s)).length, list.filter(s => s.role_id).length]) },
             { title: 'Nationalities', html: bars([...nat].sort((a, z) => z[1] - a[1]).map(([k, v]) => ({ label: k, value: v })), b.hue) },
-            { title: 'Every person, department by department', html: table(['Name', 'Emp no.', 'Nationality', 'Shift', 'Role', 'Face', 'Machine no.'],
-                G.flatMap(g => [deptRow(g.dept, 7, `${g.items.length} people`), ...g.items.map(s => [esc(s.name), esc(s.emp_no || ''), esc(s.nationality || ''), esc(shift(s) ? `${shift(s)!.name} ${shift(s)!.start}–${shift(s)!.end}` : '—'), esc(role(s)?.title || '—'), s.has_face ? `✓ ${s.face_n || 1}` : '—', esc(s.device_pin || '')])]), undefined, 99) },
+            { title: 'Every person, department by department', html: table(['Name', 'Emp no.', 'Nationality', 'Hours', 'Role', 'Face', 'Machine no.'],
+                G.flatMap(g => [deptRow(g.dept, 7, `${g.items.length} people`), ...g.items.map(s => [esc(s.name), esc(s.emp_no || ''), esc(s.nationality || ''), esc(hoursText(usualHours(s)) || '—'), esc(role(s)?.title || '—'), s.has_face ? `✓ ${s.face_n || 1}` : '—', esc(s.device_pin || '')])]), undefined, 99) },
         ],
     };
 }
 
 /* ---------------- attendance ---------------- */
 export function hrmAttendanceDoc(b: Base, D: HrmData): Doc {
+    setGrace(D.settings?.graceMin);
     const list = active(D), now = saudiNow(), days = daysOf(b.from, b.to).filter(d => d <= now.slice(0, 10));
-    const roster = new Map<string, number | null>(D.entries.map(e => [`${e.day}|${e.staff_id}`, e.shift_id]));
+    const roster = rosterOf(D.entries);
     const lines = days.flatMap(d => list.map(s => dayLine(s, d, D.punches, roster, D.shifts, D.leaves, now)));
     if (!lines.some(l => l.ins.length || l.status === 'absent')) return { ...b, kpis: [], sections: [], empty: 'No attendance in these dates.' };
     const came = (ls: typeof lines) => ls.filter(l => l.ins.length).length;
@@ -71,25 +72,26 @@ export function hrmAttendanceDoc(b: Base, D: HrmData): Doc {
     };
 }
 
-/* ---------------- roster & shifts ---------------- */
+/* ---------------- roster: working hours ---------------- */
 export function hrmRosterDoc(b: Base, D: HrmData): Doc {
     const list = active(D), days = daysOf(b.from, b.to);
-    if (!list.length || !D.shifts.length) return { ...b, kpis: [], sections: [], empty: 'No staff or shifts in HRM yet.' };
-    const roster = new Map<string, number | null>(D.entries.map(e => [`${e.day}|${e.staff_id}`, e.shift_id]));
-    const lines = days.flatMap(d => list.map(s => dayLine(s, d, [], roster, D.shifts, D.leaves, `${b.from}T00:00`)));
-    const on = (ls: typeof lines, sh?: Shift) => ls.filter(l => l.shift && (!sh || l.shift.id === sh.id) && l.status !== 'leave').length;
+    if (!list.length) return { ...b, kpis: [], sections: [], empty: 'No staff in HRM yet.' };
+    const roster = rosterOf(D.entries);
+    const lines = days.flatMap(d => list.map(s => dayLine(s, d, [], roster, null, D.leaves, `${b.from}T00:00`)));
+    const work = (ls: typeof lines) => ls.filter(l => l.shift && l.status !== 'leave').length;
     const G = deptGroups(D, list, s => s);
+    const changed = D.entries.filter(e => e.day >= b.from && e.day <= b.to).length;
+    const hours = new Map<string, number>(); for (const l of lines) if (l.shift && l.status !== 'leave') { const h = `${l.shift.start}–${l.shift.end}`; hours.set(h, (hours.get(h) || 0) + 1); }
     return {
         ...b,
-        kpis: [{ label: 'Shifts', value: n0(D.shifts.length) }, { label: 'Shift days planned', value: n0(on(lines)) }, { label: 'Days off', value: n0(lines.filter(l => !l.shift).length) }, { label: 'Leave days', value: n0(lines.filter(l => l.status === 'leave').length) }],
+        kpis: [{ label: 'Working days planned', value: n0(work(lines)) }, { label: 'Days off', value: n0(lines.filter(l => !l.shift).length) }, { label: 'Leave days', value: n0(lines.filter(l => l.status === 'leave').length) }, { label: 'Days changed on the roster', value: n0(changed) }],
         sections: [
-            { title: 'The shifts', html: table(['Shift', 'Hours', 'Break', 'Grace', 'Weekdays', 'People'], D.shifts.map(s => [`<span style="display:inline-block;width:3mm;height:3mm;border-radius:1mm;background:${esc(s.color)}"></span> ${esc(s.name)}`, `${s.start}–${s.end}`, `${s.break_min} min`, `${s.grace_min} min`, s.days.map(d => 'SMTWTFS'[d]).join(' '), list.filter(x => x.shift_id === s.id).length]), undefined, 5) },
-            { title: 'People on shift, per day', html: columns(days, days.map(d => on(lines.filter(l => l.day === d))), b.hue, undefined, ['On shift']) },
-            { title: 'Departments × shifts', note: 'Shift days planned in these dates (the usual shift, or the roster where changed; leave not counted).', html: table(['Department', ...D.shifts.map(s => s.name), 'Days off'],
-                G.map(g => { const ls = lines.filter(l => g.items.some(s => s.id === l.staff.id)); return [esc(g.dept), ...D.shifts.map(s => on(ls, s)), ls.filter(l => !l.shift).length]; }),
-                ['All', ...D.shifts.map(s => on(lines, s)), lines.filter(l => !l.shift).length]) },
+            { title: 'People working, per day', html: columns(days, days.map(d => work(lines.filter(l => l.day === d))), b.hue, undefined, ['Working']) },
+            { title: 'Working hours used', note: 'From – To, counted in days.', html: bars([...hours].sort((a, z) => z[1] - a[1]).map(([h, n]) => ({ label: h, value: n })), b.hue) },
+            { title: 'Departments', html: table(['Department', 'People', 'Working days', 'Days off', 'Leave days'], G.map(g => { const ls = lines.filter(l => g.items.some(s => s.id === l.staff.id)); return [esc(g.dept), g.items.length, work(ls), ls.filter(l => !l.shift).length, ls.filter(l => l.status === 'leave').length]; }),
+                ['All', list.length, work(lines), lines.filter(l => !l.shift).length, lines.filter(l => l.status === 'leave').length]) },
             ...(days.length <= 14 ? [{ title: 'Day by day, department by department', html: table(['Name', ...days.map(d => fmtDay(d).replace(',', ''))],
-                G.flatMap(g => [deptRow(g.dept, days.length + 1), ...g.items.map(s => [esc(s.name), ...days.map(d => { const l = lines.find(x => x.staff.id === s.id && x.day === d)!; return l.status === 'leave' ? '🤒' : l.shift ? esc(l.shift.start) : '<span style="color:#a8a29e">off</span>'; })])]), undefined, 99) }] : []),
+                G.flatMap(g => [deptRow(g.dept, days.length + 1), ...g.items.map(s => [esc(s.name), ...days.map(d => { const l = lines.find(x => x.staff.id === s.id && x.day === d)!; return l.status === 'leave' ? '🤒' : l.shift ? `${esc(l.shift.start)}<br><small>${esc(l.shift.end)}</small>` : '<span style="color:#a8a29e">off</span>'; })])]), undefined, 99) }] : []),
         ],
     };
 }

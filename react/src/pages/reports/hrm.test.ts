@@ -4,7 +4,7 @@ import { docHtml } from './reports';
 
 const shift = { id: 1, name: 'Day shift', start: '08:00', end: '20:00', break_min: 0, grace_min: 10, days: [0, 1, 2, 3, 4, 5, 6], color: '#f59e0b' };
 const D: HrmData = {
-    staff: [{ id: 1, name: 'Amin Cook', dept: 'Kitchen Staff', active: true, shift_id: 1, has_face: true, face_n: 5 }, { id: 2, name: 'Zed Cleaner', dept: 'Housekeeping', active: true, shift_id: 1 }, { id: 3, name: 'Taher', dept: 'Staff A', active: true }],
+    staff: [{ id: 1, name: 'Amin Cook', dept: 'Kitchen Staff', active: true, work_start: '08:00', work_end: '20:00', has_face: true, face_n: 5 }, { id: 2, name: 'Zed Cleaner', dept: 'Housekeeping', active: true, work_start: '08:00', work_end: '20:00' }, { id: 3, name: 'Taher', dept: 'Staff A', active: true }],
     shifts: [shift], roles: [], settings: { depts: ['Staff A', 'Kitchen Staff', 'Housekeeping'] },
     punches: [{ id: 1, staff_id: 1, kind: 'in', at: '2026-11-20T08:25', day: '2026-11-20', source: 'selfie' }, { id: 2, staff_id: 1, kind: 'out', at: '2026-11-20T20:30', day: '2026-11-20', source: 'machine' }],
     leaves: [{ id: 1, staff_id: 2, type: 'sick', from_day: '2026-11-21', to_day: '2026-11-22', days: 2, status: 'approved', via: 'worker' }],

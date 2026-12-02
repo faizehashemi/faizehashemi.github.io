@@ -14,14 +14,25 @@ const at = (s: string) => Date.parse(s + ':00Z') / 60000;   // minutes (times ar
 export const hm = (m: number) => `${Math.floor(m / 60)}:${pad(Math.round(m % 60))}`;
 export const dow = (d: string) => new Date(`${d}T12:00`).getDay();
 
-/** The shift of a person on a day: the roster's (null there = day off), else their usual shift on its weekdays */
-export function shiftOf(staff: Row, day: string, roster: Map<string, number | null>, shifts: Shift[]): Shift | null {
+/** Working hours: from – to (no shift presets). A day's hours are the roster's for that day (null = day off), else the person's usual
+ *  hours (Staff ✏️) unless the weekday is one of their days off. */
+export type Hours = { start: string; end: string } | null;
+export type Roster = Map<string, Hours>;
+let GRACE = 10;   // minutes before a check-in counts as late (HRM → Settings)
+export const setGrace = (m: unknown) => { GRACE = Math.max(0, Math.min(120, Number(m ?? 10) || 0)); };
+export const offDays = (s: Row): number[] => { const v = s?.off_days; if (Array.isArray(v)) return v; try { return JSON.parse(v || '[]'); } catch { return []; } };
+/** the roster entries from the server → day|staff → hours (null = off) */
+export const rosterOf = (entries: Row[]): Roster => new Map(entries.map(e => [`${e.day}|${e.staff_id}`, e.start && e.end ? { start: e.start, end: e.end } : null]));
+export const usualHours = (s: Row): Hours => (s.work_start && s.work_end ? { start: s.work_start, end: s.work_end } : null);
+const asShift = (h: { start: string; end: string }): Shift => ({ id: 0, name: '', start: h.start, end: h.end, break_min: 0, grace_min: GRACE, days: [0, 1, 2, 3, 4, 5, 6], color: '#2563eb' });
+export function shiftOf(staff: Row, day: string, roster: Roster, _shifts?: unknown): Shift | null {
     const k = `${day}|${staff.id}`;
-    if (roster.has(k)) { const id = roster.get(k); return id == null ? null : shifts.find(s => s.id === id) || null; }
-    const s = shifts.find(x => x.id === staff.shift_id);
-    return s && s.days.includes(dow(day)) ? s : null;
+    if (roster.has(k)) { const h = roster.get(k); return h ? asShift(h) : null; }
+    const u = usualHours(staff);
+    return u && !offDays(staff).includes(dow(day)) ? asShift(u) : null;
 }
-export function dayLine(staff: Row, day: string, punches: Row[], roster: Map<string, number | null>, shifts: Shift[], leaves: Row[], now = saudiNow()): DayLine {
+export const hoursText = (h?: { start: string; end: string } | null) => (h ? `${h.start}–${h.end}` : '');
+export function dayLine(staff: Row, day: string, punches: Row[], roster: Roster, shifts: unknown, leaves: Row[], now = saudiNow()): DayLine {
     const mine = punches.filter(p => p.staff_id === staff.id && p.day === day).sort((a, b) => a.at.localeCompare(b.at));
     const ins = mine.filter(p => p.kind === 'in'), outs = mine.filter(p => p.kind === 'out');
     const shift = shiftOf(staff, day, roster, shifts);

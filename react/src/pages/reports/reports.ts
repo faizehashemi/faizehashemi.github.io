@@ -28,7 +28,7 @@ export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string
     // HRM — department by department
     { id: 'hrm-staff', icon: '👥', title: 'HRM · Staff & departments', blurb: 'Every person by department — shift, role, face enrolled, punching machine', hue: '#4338ca' },
     { id: 'hrm-attendance', icon: '🕒', title: 'HRM · Attendance', blurb: 'Days worked, absent, late and overtime — per department and per person', hue: '#15803d', maxDays: MAX_DAYS },
-    { id: 'hrm-roster', icon: '🗓️', title: 'HRM · Roster & shifts', blurb: 'Who is on which shift, per day and per department', hue: '#0369a1', maxDays: MAX_DAYS },
+    { id: 'hrm-roster', icon: '🗓️', title: 'HRM · Roster', blurb: 'Working hours (from – to), days off and leave, per day and per department', hue: '#0369a1', maxDays: MAX_DAYS },
     { id: 'hrm-leave', icon: '🤒', title: 'HRM · Leave', blurb: 'Leave requests — approved, waiting and refused, with days away', hue: '#0891b2' },
     { id: 'hrm-rooms', icon: '🧹', title: 'HRM · Room cleaning', blurb: 'Rooms cleaned by housekeeping, guest signatures and how happy the guests were', hue: '#7c3aed', maxDays: MAX_DAYS },
     { id: 'hrm-tasks', icon: '📋', title: 'HRM · Tasks', blurb: 'Tasks given and done, with photos and time taken, per department', hue: '#c2410c', maxDays: MAX_DAYS },

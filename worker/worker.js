@@ -1017,6 +1017,7 @@ async function hrIds(env, P, site) {
     return new Set(results.filter(x => P.inDept(x.dept)).map(x => x.id));
 }
 const HR_LANGS = ['bn', 'en', 'ur', 'ar'];
+const hrOff = (v) => JSON.stringify([...new Set((Array.isArray(v) ? v : []).map(Number).filter(x => x >= 0 && x <= 6))]);
 const HR_DEFAULT = { makkah: { geo: { lat: 21.3984375, lng: 39.8654375, radius: 200, code: '9VX8+95 Makkah' } } };
 const HR_LEAVE_TYPES = ['annual', 'sick', 'emergency', 'unpaid', 'other'];
 const hrHm = (v) => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '';
@@ -1039,7 +1040,7 @@ const okDesc = (d) => Array.isArray(d) && d.length === 128 && d.every(x => typeo
 /** the descriptors a phone sent: descriptors: [[128], …] (up to max) or descriptor: [128] */
 const descsOf = (b, max = 3) => (Array.isArray(b.descriptors) ? b.descriptors : b.descriptor ? [b.descriptor] : []).filter(okDesc).slice(0, max).map(d => d.map(x => Math.round(x * 1e5) / 1e5));
 const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length, app_seen: r.app_seen || null,
-    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
+    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', work_start: r.work_start || '', work_end: r.work_end || '', off_days: (() => { try { return JSON.parse(r.off_days || '[]'); } catch { return []; } })(), email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
     has_iqama_photo: !!(r.has_iqama_photo || r.iqama_photo), lang: r.lang || '', bio_at: r.bio_at || null, wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
 async function hrAll(env, site, me = null) {
     const all = await hrAllRaw(env, site);
@@ -1052,7 +1053,7 @@ async function hrAll(env, site, me = null) {
 async function hrAllRaw(env, site) {
     const [st, sh, ro] = await env.DB.batch([
         env.DB.prepare(`SELECT id, site, name, name_local, phone, emp_no, role_id, dept, photo, pin_hash, device_pin, wage, shift_id, active, joined_on, nationality, notes, updated_at,
-            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
+            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, work_start, work_end, off_days, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
             CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n,
             (SELECT MAX(last_seen) FROM hr_app_devices a WHERE a.staff_id = hr_staff.id) AS app_seen FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
         env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ? ORDER BY start').bind(site),
@@ -1115,6 +1116,7 @@ async function hrRoute(p, m, url, req, env, me) {
         const r = await env.DB.prepare(`INSERT INTO hr_staff (site, name, name_local, phone, emp_no, role_id, dept, photo, wage, shift_id, active, joined_on, nationality, notes, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`).bind(site, name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), hrPic(b.photo, 120e3),
             Number(b.wage) || 0, Number(b.shift_id) || null, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), now()).run();
+        await env.DB.prepare('UPDATE hr_staff SET work_start = ?, work_end = ?, off_days = ? WHERE id = ?').bind(hrHm(b.work_start) || null, hrHm(b.work_end) || null, hrOff(b.off_days), r.meta.last_row_id).run();
         await auditStmt(env, me, 'hr-staff', null, `${site}: added ${name}`).run();
         return json({ id: r.meta.last_row_id, ...(await hrAll(env, site, me)) }, 201);
     }
@@ -1153,8 +1155,9 @@ async function hrRoute(p, m, url, req, env, me) {
             if (!P.inDept(b.dept)) throw new HttpError(403, `You manage only: ${P.depts.join(', ')}.`);
             // biodata: changed here only by a login that may see it (others leave it as it is)
             const bio = P.has('bio.view') ? hrBio(b, s) : hrBio({}, s);
-            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ? WHERE id = ?')
-                .bind(bio.email, bio.iqama_no, bio.iqama_expiry, bio.iqama_photo, bio.entry_date, bio.exit_date, HR_LANGS.includes(b.lang) ? b.lang : (b.lang === '' ? null : s.lang), s.id).run();
+            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, work_start = ?, work_end = ?, off_days = ? WHERE id = ?')
+                .bind(bio.email, bio.iqama_no, bio.iqama_expiry, bio.iqama_photo, bio.entry_date, bio.exit_date, HR_LANGS.includes(b.lang) ? b.lang : (b.lang === '' ? null : s.lang),
+                    b.work_start === undefined ? s.work_start : hrHm(b.work_start) || null, b.work_end === undefined ? s.work_end : hrHm(b.work_end) || null, b.off_days === undefined ? s.off_days : hrOff(b.off_days), s.id).run();
             await env.DB.batch([env.DB.prepare(`UPDATE hr_staff SET name = ?, name_local = ?, phone = ?, emp_no = ?, role_id = ?, dept = ?, photo = ?, wage = ?, shift_id = ?, active = ?, joined_on = ?, nationality = ?, notes = ?, updated_at = ? WHERE id = ?`)
                 .bind(text(b.name, 80) || s.name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), b.photo === undefined ? s.photo : hrPic(b.photo, 120e3), Number(b.wage) || 0,
                     Number(b.shift_id) || null, b.active === false ? 0 : 1, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), s.id),
@@ -1201,7 +1204,8 @@ async function hrRoute(p, m, url, req, env, me) {
             // the staff page / app: its language unless a person chose their own; which departments log room cleaning; daily biodata reminders
             lang: HR_LANGS.includes(b.lang) ? b.lang : (cur.lang || 'bn'),
             roomDepts: Array.isArray(b.roomDepts) ? b.roomDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.roomDepts || ['Housekeeping']),
-            bioNudge: b.bioNudge === undefined ? cur.bioNudge !== false : !!b.bioNudge };
+            bioNudge: b.bioNudge === undefined ? cur.bioNudge !== false : !!b.bioNudge,
+            graceMin: b.graceMin === undefined ? (cur.graceMin ?? 10) : Math.max(0, Math.min(120, Math.round(Number(b.graceMin) || 0))) };
         await env.DB.batch([env.DB.prepare(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(`hr:${site}`, JSON.stringify(next), now(), me.id),
             auditStmt(env, me, 'hr-settings', null, `${site}: workplace ${next.geo.lat},${next.geo.lng} ±${next.geo.radius} m`)]);
         return json(await hrAll(env, site, me));
@@ -1210,14 +1214,16 @@ async function hrRoute(p, m, url, req, env, me) {
     if (p === '/api/hr/schedule' && m === 'GET') {
         const site = hrSite(me, url.searchParams.get('site')), from = hrDay(url.searchParams.get('from')), to = hrDay(url.searchParams.get('to'));
         const P = await need(site); const ids = await hrIds(env, P, site);
-        const { results } = await env.DB.prepare('SELECT day, staff_id, shift_id FROM hr_schedule WHERE site = ? AND day BETWEEN ? AND ?').bind(site, from, to).all();
+        const { results } = await env.DB.prepare('SELECT day, staff_id, start, "end" FROM hr_schedule WHERE site = ? AND day BETWEEN ? AND ?').bind(site, from, to).all();
         return json({ entries: results.filter(x => !ids || ids.has(x.staff_id)) });
     }
     if (p === '/api/hr/schedule' && m === 'PUT') {
         const b = await body(req); const site = hrSite(me, b.site); const P = await need(site, 'roster.edit'); const ids = await hrIds(env, P, site);
         const list = (Array.isArray(b.entries) ? b.entries : []).slice(0, 2000).filter(e => hrDay(e.day) && Number(e.staff_id) && (!ids || ids.has(Number(e.staff_id))));
-        const stmts = list.map(e => e.shift_id === undefined ? env.DB.prepare('DELETE FROM hr_schedule WHERE site = ? AND day = ? AND staff_id = ?').bind(site, e.day, Number(e.staff_id))
-            : env.DB.prepare('INSERT INTO hr_schedule (site, day, staff_id, shift_id) VALUES (?, ?, ?, ?) ON CONFLICT(site, day, staff_id) DO UPDATE SET shift_id = excluded.shift_id').bind(site, e.day, Number(e.staff_id), e.shift_id === null ? null : Number(e.shift_id)));
+        // each entry: { clear } = back to the usual hours · { off } = day off · { start, end } = that day's hours
+        const stmts = list.map(e => e.clear ? env.DB.prepare('DELETE FROM hr_schedule WHERE site = ? AND day = ? AND staff_id = ?').bind(site, e.day, Number(e.staff_id))
+            : env.DB.prepare('INSERT INTO hr_schedule (site, day, staff_id, shift_id, start, "end") VALUES (?, ?, ?, NULL, ?, ?) ON CONFLICT(site, day, staff_id) DO UPDATE SET shift_id = NULL, start = excluded.start, "end" = excluded."end"')
+                .bind(site, e.day, Number(e.staff_id), e.off ? null : hrHm(e.start) || null, e.off ? null : hrHm(e.end) || null));
         for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
         return json({ ok: true, n: list.length });
     }
@@ -1711,16 +1717,19 @@ async function hrStats(env, site, s) {
     const back = new Date(Date.parse(today + 'T12:00:00Z') - 40 * 864e5).toISOString().slice(0, 10);
     const [pu, sh, sc, lv, ta, rm] = await env.DB.batch([
         env.DB.prepare(`SELECT kind, at, day FROM hr_attendance WHERE staff_id = ? AND day >= ? AND kind IN ('in', 'out') ORDER BY at`).bind(s.id, back),
-        env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ?').bind(site),
-        env.DB.prepare('SELECT day, shift_id FROM hr_schedule WHERE staff_id = ? AND day >= ?').bind(s.id, back),
+        env.DB.prepare('SELECT 1').bind(),
+        env.DB.prepare('SELECT day, start, "end" FROM hr_schedule WHERE staff_id = ? AND day >= ?').bind(s.id, back),
         env.DB.prepare(`SELECT type, from_day, to_day, days, status FROM hr_leaves WHERE staff_id = ? AND to_day >= ?`).bind(s.id, year + '-01-01'),
         env.DB.prepare(`SELECT status, day, need_photo, (photo != '') AS has_photo, started_at, done_at, minutes, staff_ids FROM hr_tasks WHERE site = ? AND day >= ? AND staff_ids LIKE ?`).bind(site, month, `%${s.id}%`),
         env.DB.prepare('SELECT rating FROM hr_room_logs WHERE staff_id = ? AND day >= ?').bind(s.id, month),
     ]);
-    const shifts = sh.results.map(x => ({ ...x, days: JSON.parse(x.days || '[]') })), roster = new Map(sc.results.map(x => [x.day, x.shift_id]));
+    const st0 = await hrSettings(env, site), grace = st0.graceMin ?? 10;
+    let off = []; try { off = JSON.parse(s.off_days || '[]'); } catch { }
+    const roster = new Map(sc.results.map(x => [x.day, x.start && x.end ? { start: x.start, end: x.end } : null]));
     const mins = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
     const dow = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
-    const shiftOf = (d) => { if (roster.has(d)) { const id = roster.get(d); return id == null ? null : shifts.find(x => x.id === id) || null; } const x = shifts.find(y => y.id === s.shift_id); return x && x.days.includes(dow(d)) ? x : null; };
+    // the day's hours: the roster's (null = off), else the usual hours unless a day off
+    const shiftOf = (d) => { const h = roster.has(d) ? roster.get(d) : (s.work_start && s.work_end && !off.includes(dow(d)) ? { start: s.work_start, end: s.work_end } : null); return h ? { ...h, break_min: 0, grace_min: grace } : null; };
     const onLeave = (d) => lv.results.some(l => l.status === 'approved' && l.from_day <= d && l.to_day >= d);
     const days = []; for (let d = month; d <= today; d = new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)) days.push(d);
     let worked = 0, present = 0, late = 0, lateMin = 0, absent = 0, ot = 0, leaveDays = 0;
