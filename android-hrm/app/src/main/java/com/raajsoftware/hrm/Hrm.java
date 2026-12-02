@@ -36,6 +36,33 @@ final class Hrm {
     static String key(Context c) { return prefs(c).getString("key", ""); }
     static String site(Context c) { return prefs(c).getString("site", ""); }
     static String name(Context c) { return prefs(c).getString("name", ""); }
+    static String lang(Context c) { return prefs(c).getString("lang", "bn"); }
+
+    /** The few words the app shows itself (the pop-up, notifications), in the person's language: Bangla / Urdu / Arabic with English after it */
+    private static final java.util.Map<String, String[]> W = new java.util.HashMap<>();
+    private static void w(String k, String bn, String en, String ur, String ar) { W.put(k, new String[]{bn, en, ur, ar}); }
+    static {
+        w("new", "নতুন কাজ", "New task", "نیا کام", "مهمة جديدة");
+        w("listen", "শুনুন", "Listen", "سنیں", "استمع");
+        w("photo", "ছবি", "Photo", "تصویر", "صورة");
+        w("done", "শেষ", "Done", "مکمل", "تم");
+        w("later", "পরে", "Later", "بعد میں", "لاحقاً");
+        w("takephoto", "কাজ শেষে ছবি তুলুন", "take a photo when done", "کام کے بعد تصویر لیں", "التقط صورة بعد الانتهاء");
+        w("sending", "পাঠানো হচ্ছে…", "Sending…", "بھیجا جا رہا ہے…", "جارٍ الإرسال…");
+        w("donephoto", "ছবি সহ শেষ", "Done with photo", "تصویر کے ساتھ مکمل", "تم مع صورة");
+        w("nocamera", "ক্যামেরা নেই", "No camera", "کیمرہ نہیں", "لا توجد كاميرا");
+        w("running", "কাজ এলে জানানো হবে", "You will be told of new tasks", "نیا کام آنے پر بتایا جائے گا", "سيتم إعلامك بالمهام الجديدة");
+        w("leaveok", "ছুটি মঞ্জুর", "Leave approved", "چھٹی منظور", "تمت الموافقة على الإجازة");
+        w("leaveno", "ছুটি মঞ্জুর হয়নি", "Leave refused", "چھٹی نامنظور", "رُفضت الإجازة");
+        w("bio", "আপনার তথ্য দিন", "Add your details", "اپنی معلومات دیں", "أضف بياناتك");
+        w("biotext", "ফোন, ইকামা, তারিখ — অ্যাপ খুলুন", "Phone, Iqama, dates — open the app", "فون، اقامہ، تاریخیں — ایپ کھولیں", "الهاتف، الإقامة، التواريخ — افتح التطبيق");
+    }
+    static String t(Context c, String k) {
+        String[] v = W.get(k); if (v == null) return k;
+        String l = lang(c);
+        int i = "en".equals(l) ? 1 : "ur".equals(l) ? 2 : "ar".equals(l) ? 3 : 0;
+        return i == 1 ? v[1] : v[i] + " · " + v[1];
+    }
 
     static String version(Context c) {
         try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
@@ -123,7 +150,8 @@ final class Hrm {
 
     /** Speak a task aloud — in Bangla where the phone has the voice, else in English */
     private static TextToSpeech tts; private static boolean ttsReady;
-    static void say(Context c, String bangla, String english) {
+    static void say(Context c, String banglaText, String english) {
+        final String bangla = "bn".equals(lang(c)) ? banglaText : "";
         if (tts == null) {
             tts = new TextToSpeech(c.getApplicationContext(), s -> { ttsReady = s == TextToSpeech.SUCCESS; speakNow(bangla, english); });
             return;

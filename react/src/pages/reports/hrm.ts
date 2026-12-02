@@ -3,7 +3,7 @@
 import { dayLine, hm, saudiNow, type Row, type Shift } from '../hr/hr';
 import { bars, columns, daysOf, esc, fmtDay, n0, n1, sum, table, type Doc } from './reports';
 
-export type HrmData = { staff: Row[]; shifts: Shift[]; roles: Row[]; settings: Row; punches: Row[]; leaves: Row[]; entries: Row[]; tasks: Row[] };
+export type HrmData = { staff: Row[]; shifts: Shift[]; roles: Row[]; settings: Row; punches: Row[]; leaves: Row[]; entries: Row[]; tasks: Row[]; rooms?: Row[] };
 type Base = { id: Doc['id']; title: string; icon: string; hue: string; site: string; from: string; to: string };
 
 const deptOf = (s?: Row) => String(s?.dept || '').trim() || 'No department';
@@ -137,6 +137,30 @@ export function hrmTasksDoc(b: Base, D: HrmData): Doc {
             { title: 'Every person, department by department', html: table(['Name', 'Tasks', 'Done', 'With photo'],
                 deptGroups(D, [...per.values()], p => p.s).flatMap(g => [deptRow(g.dept, 4), ...g.items.map(p => [esc(p.s.name), p.n, p.done, p.photo])])) },
             { title: 'Not done', html: (() => { const x = list.filter(t => !done(t)); return x.length ? table(['Day', 'Task', 'Who', 'Status'], x.map(t => [fmtDay(t.day), esc(t.title), esc((t.staff_ids || []).map((id: number) => person(id)?.name || '?').join(', ')), esc(t.status)]), undefined, 99) : '<p>Everything was done.</p>'; })() },
+        ],
+    };
+}
+
+/* ---------------- housekeeping: room cleaning ---------------- */
+const FACE = ['', '😡', '🙁', '😐', '🙂', '😍'];
+export function hrmRoomsDoc(b: Base, D: HrmData): Doc {
+    const list = (D.rooms || []).filter(l => l.day >= b.from && l.day <= b.to);
+    if (!list.length) return { ...b, kpis: [], sections: [], empty: 'No rooms logged in these dates.' };
+    const person = (id: number) => D.staff.find(s => s.id === id);
+    const rated = list.filter(l => l.rating), avgR = rated.length ? sum(rated.map(l => l.rating)) / rated.length : 0;
+    const days = daysOf(b.from, b.to);
+    const per = new Map<number, Row[]>(); for (const l of list) { if (!per.has(l.staff_id)) per.set(l.staff_id, []); per.get(l.staff_id)!.push(l); }
+    const bld = new Map<string, number>(); for (const l of list) bld.set(l.building || '—', (bld.get(l.building || '—') || 0) + 1);
+    return {
+        ...b,
+        kpis: [{ label: 'Rooms cleaned', value: n0(list.length) }, { label: 'Guest rating', value: rated.length ? `${n1(avgR)} / 5` : '—', sub: `${rated.length} rated` },
+            { label: 'Signed by the guest', value: n0(list.filter(l => l.has_sign).length), sub: `${n1((100 * list.filter(l => l.has_sign).length) / list.length)}%` }, { label: 'Unhappy guests', value: n0(list.filter(l => l.rating && l.rating <= 2).length) }],
+        sections: [
+            { title: 'Rooms per day', html: columns(days, days.map(d => list.filter(l => l.day === d).length), b.hue, undefined, ['Rooms']) },
+            { title: 'Per building', html: bars([...bld].map(([k, v]) => ({ label: k, value: v })), b.hue) },
+            { title: 'Every person, department by department', html: table(['Name', 'Rooms', 'Rated', 'Average', 'Signed'], deptGroups(D, [...per.values()], ls => person(ls[0].staff_id)).flatMap(g => [deptRow(g.dept, 5),
+                ...g.items.map(ls => { const r = ls.filter(l => l.rating); return [esc(person(ls[0].staff_id)?.name || '?'), ls.length, r.length, r.length ? `${n1(sum(r.map(l => l.rating)) / r.length)} ${FACE[Math.round(sum(r.map(l => l.rating)) / r.length)]}` : '', ls.filter(l => l.has_sign).length]; })]), undefined, 1) },
+            { title: 'Guest feedback', html: (() => { const x = list.filter(l => l.rating || l.feedback); return x.length ? table(['When', 'Room', 'By', 'Guest', 'Rating', 'Comment'], x.map(l => [esc(l.at.replace('T', ' ')), esc(`${l.room} ${l.building || ''}`), esc(person(l.staff_id)?.name || '?'), esc(l.guest_name || ''), l.rating ? FACE[l.rating] : '', esc(l.feedback || '')]), undefined, 99) : '<p>No feedback given.</p>'; })() },
         ],
     };
 }

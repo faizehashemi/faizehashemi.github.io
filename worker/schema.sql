@@ -525,7 +525,7 @@ CREATE TABLE IF NOT EXISTS arrival_sheets (
 CREATE TABLE IF NOT EXISTS hr_staff (
     id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, name_local TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emp_no TEXT NOT NULL DEFAULT '',
     role_id INTEGER, dept TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', face TEXT, pin_hash TEXT, wage REAL NOT NULL DEFAULT 0, shift_id INTEGER,
-    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT
+    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT
 );
 CREATE INDEX IF NOT EXISTS hr_staff_site ON hr_staff(site, pin_hash);
 CREATE TABLE IF NOT EXISTS hr_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, "end" TEXT NOT NULL, break_min INTEGER NOT NULL DEFAULT 0, grace_min INTEGER NOT NULL DEFAULT 10, days TEXT NOT NULL DEFAULT '[]', color TEXT NOT NULL DEFAULT '#2563eb');
@@ -568,3 +568,11 @@ CREATE TABLE IF NOT EXISTS hr_device_cmds (id INTEGER PRIMARY KEY AUTOINCREMENT,
 -- 2026-12-01: the HRM Android app — a phone linked to one person (key kept as its SHA-256), seen by its background watcher
 CREATE TABLE IF NOT EXISTS hr_app_devices (key_hash TEXT PRIMARY KEY, staff_id INTEGER NOT NULL, site TEXT NOT NULL, model TEXT NOT NULL DEFAULT '', app_v TEXT, created_at TEXT NOT NULL, last_seen TEXT);
 CREATE INDEX IF NOT EXISTS hr_app_devices_staff ON hr_app_devices (staff_id);
+
+-- 2026-12-02: HRM access (per PMS login: role, departments, own permissions), staff biodata and language, housekeeping room cleaning logs
+CREATE TABLE IF NOT EXISTS hr_access (site TEXT NOT NULL, desk_id INTEGER NOT NULL, role TEXT NOT NULL, depts TEXT, perms TEXT NOT NULL DEFAULT '[]', updated_at TEXT, updated_by INTEGER, PRIMARY KEY (site, desk_id));
+-- ALTER TABLE hr_staff ADD COLUMN email TEXT; ALTER TABLE hr_staff ADD COLUMN iqama_no TEXT; ALTER TABLE hr_staff ADD COLUMN iqama_expiry TEXT; ALTER TABLE hr_staff ADD COLUMN iqama_photo TEXT;
+-- ALTER TABLE hr_staff ADD COLUMN entry_date TEXT; ALTER TABLE hr_staff ADD COLUMN exit_date TEXT; ALTER TABLE hr_staff ADD COLUMN lang TEXT; ALTER TABLE hr_staff ADD COLUMN bio_at TEXT;
+CREATE TABLE IF NOT EXISTS hr_room_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, staff_id INTEGER NOT NULL, building TEXT NOT NULL DEFAULT '', room TEXT NOT NULL, at TEXT NOT NULL, day TEXT NOT NULL,
+    items TEXT NOT NULL DEFAULT '[]', guest_name TEXT NOT NULL DEFAULT '', guest_phone TEXT NOT NULL DEFAULT '', signature TEXT NOT NULL DEFAULT '', rating INTEGER, feedback TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS hr_room_logs_day ON hr_room_logs (site, day);

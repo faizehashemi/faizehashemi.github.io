@@ -41,20 +41,21 @@ final class Overlay {
         LinearLayout card = new LinearLayout(c); card.setOrientation(LinearLayout.VERTICAL); card.setPadding(dp(c, 20), dp(c, 18), dp(c, 20), dp(c, 18));
         GradientDrawable bg = new GradientDrawable(); bg.setColor(Color.parseColor("#FFFDF7")); bg.setCornerRadius(dp(c, 26));
         bg.setStroke(dp(c, 5), Color.parseColor(urgent ? "#DC2626" : "#F5D78E")); card.setBackground(bg);
-        card.addView(text(c, (urgent ? "⚠️ " : "") + "📋  নতুন কাজ · New task", 20, "#7A5A10", true));
-        card.addView(text(c, bn.isEmpty() ? en : bn, 30, "#0B1020", true));
-        if (!bn.isEmpty()) card.addView(text(c, en, 17, "#44403C", false));
+        boolean bnL = "bn".equals(Hrm.lang(c));
+        card.addView(text(c, (urgent ? "⚠️ " : "") + "📋  " + Hrm.t(c, "new"), 20, "#7A5A10", true));
+        card.addView(text(c, bnL && !bn.isEmpty() ? bn : en, 30, "#0B1020", true));
+        if (bnL && !bn.isEmpty()) card.addView(text(c, en, 17, "#44403C", false));
         if (!place.isEmpty()) card.addView(text(c, "📍 " + place, 22, "#0B1020", true));
         if (!due.isEmpty()) card.addView(text(c, "⏰ " + due, 22, "#0B1020", true));
         JSONArray steps = t.optJSONArray("checklist");
         if (steps != null) for (int k = 0; k < steps.length() && k < 6; k++) card.addView(text(c, "☐ " + steps.optString(k), 17, "#44403C", false));
-        if (wantPhoto) card.addView(text(c, "📷 ছবি তুলুন · take a photo when done", 17, "#B45309", true));
+        if (wantPhoto) card.addView(text(c, "📷 " + Hrm.t(c, "takephoto"), 17, "#B45309", true));
 
         LinearLayout row1 = row(c), row2 = row(c);
-        row1.addView(button(c, "🔊", "শুনুন\nListen", "#93C5FD", v -> Hrm.say(c, bn.isEmpty() ? en : bn, en)), weight());
-        row1.addView(button(c, "📷", "ছবি\nPhoto", "#FDE68A", v -> { hide(c); c.startActivity(new Intent(c, PhotoActivity.class).putExtra("task", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }), weight());
-        row2.addView(button(c, "✅", "শেষ\nDone", "#34D399", v -> done(c, id, v)), weight(1.4f));
-        row2.addView(button(c, "✖", "পরে\nLater", "#E7E5E4", v -> hide(c)), weight(0.8f));
+        row1.addView(button(c, "🔊", Hrm.t(c, "listen").replace(" · ", "\n"), "#93C5FD", v -> Hrm.say(c, bn.isEmpty() ? en : bn, en)), weight());
+        row1.addView(button(c, "📷", Hrm.t(c, "photo").replace(" · ", "\n"), "#FDE68A", v -> { hide(c); c.startActivity(new Intent(c, PhotoActivity.class).putExtra("task", id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }), weight());
+        row2.addView(button(c, "✅", Hrm.t(c, "done").replace(" · ", "\n"), "#34D399", v -> done(c, id, v)), weight(1.4f));
+        row2.addView(button(c, "✖", Hrm.t(c, "later").replace(" · ", "\n"), "#E7E5E4", v -> hide(c)), weight(0.8f));
         card.addView(row1); card.addView(row2);
 
         ScrollView sv = new ScrollView(c); sv.addView(card);
@@ -80,7 +81,7 @@ final class Overlay {
         new Thread(() -> {
             try {
                 Hrm.post(c, "/api/public/hr/app/task", new JSONObject().put("task_id", id).put("action", "done"));
-                ui.post(() -> { hide(c); toast(c, "✅✅  শেষ · Done"); TaskService.now(c); });
+                ui.post(() -> { hide(c); toast(c, "✅✅  " + Hrm.t(c, "done")); TaskService.now(c); });
             } catch (Exception e) {
                 ui.post(() -> { btn.setEnabled(true); btn.setAlpha(1f); toast(c, "❌ " + e.getMessage()); });
             }

@@ -186,6 +186,7 @@ public class MainActivity extends Activity {
             Hrm.prefs(MainActivity.this).edit().remove("key").remove("name").remove("seen").remove("shown").remove("leaves").apply();
             runOnUiThread(() -> TaskService.stop(MainActivity.this));
         }
+        @JavascriptInterface public void setLang(String l) { Hrm.prefs(MainActivity.this).edit().putString("lang", l).apply(); }
         @JavascriptInterface public String model() { return (Build.MANUFACTURER + " " + Build.MODEL).trim(); }
         @JavascriptInterface public String version() { return Hrm.version(MainActivity.this); }
     }

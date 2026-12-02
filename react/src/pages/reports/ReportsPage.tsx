@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { useSlips } from '@/hooks/useSlips';
 import { useCore, useGuard, useLoadApp, useLoadCore, useSite } from '@/pms/PmsContext';
 import { computeOccupancy, type BuildingIn } from '@/pages/occupancy/occupancy';
-import { hrmAttendanceDoc, hrmLeaveDoc, hrmRosterDoc, hrmStaffDoc, hrmTasksDoc, type HrmData } from './hrm';
+import { hrmAttendanceDoc, hrmLeaveDoc, hrmRoomsDoc, hrmRosterDoc, hrmStaffDoc, hrmTasksDoc, type HrmData } from './hrm';
 import { REPORTS, daysOf, docHtml, kgDoc, laundryDoc, lostDoc, mawaidDoc, occupancyDoc, plus, softdevDoc, transportDoc, websiteDoc, ymd, type Doc, type ReportId } from './reports';
 
 // Reports (main menu): a card per report; a card opens a window for the From → To dates and "Download PDF", which works the report out from the
@@ -67,9 +67,10 @@ export default function ReportsPage() {
                 id === 'hrm-attendance' || id === 'hrm-roster' ? q(`/api/hr/schedule?site=${siteId}&from=${f}&to=${t}`) : { entries: [] },
                 id === 'hrm-tasks' ? q(`/api/hr/tasks?site=${siteId}&from=${f}&to=${t}`) : { tasks: [] },
             ]);
-            const D: HrmData = { staff: all.staff || [], shifts: all.shifts || [], roles: all.roles || [], settings: all.settings || {}, punches: a.punches || [], leaves: l.leaves || [], entries: s.entries || [], tasks: tk.tasks || [] };
+            const rooms = id === 'hrm-rooms' ? ((await q(`/api/hr/room-logs?site=${siteId}&from=${f}&to=${t}`)).logs || []) : [];
+            const D: HrmData = { staff: all.staff || [], shifts: all.shifts || [], roles: all.roles || [], settings: all.settings || {}, punches: a.punches || [], leaves: l.leaves || [], entries: s.entries || [], tasks: tk.tasks || [], rooms };
             const r = REPORTS.find(x => x.id === id)!, hb = { id, title: r.title, icon: r.icon, hue: r.hue, site: site.label, from: f, to: t };
-            return id === 'hrm-staff' ? hrmStaffDoc(hb, D) : id === 'hrm-attendance' ? hrmAttendanceDoc(hb, D) : id === 'hrm-roster' ? hrmRosterDoc(hb, D) : id === 'hrm-leave' ? hrmLeaveDoc(hb, D) : hrmTasksDoc(hb, D);
+            return id === 'hrm-staff' ? hrmStaffDoc(hb, D) : id === 'hrm-attendance' ? hrmAttendanceDoc(hb, D) : id === 'hrm-roster' ? hrmRosterDoc(hb, D) : id === 'hrm-leave' ? hrmLeaveDoc(hb, D) : id === 'hrm-rooms' ? hrmRoomsDoc(hb, D) : hrmTasksDoc(hb, D);
         }
         if (id === 'lost') return lostDoc(b, ((await guard(cloud.request('GET', `/api/lost?site=${siteId}`))) as Row).items || []);
         if (id === 'kg') return kgDoc(b, await guard(cloud.request('GET', `/api/kg?site=${siteId}`)) as Row as any);

@@ -15,7 +15,7 @@ export const n1 = (v: number) => (Number.isFinite(v) ? (Math.round(v * 10) / 10)
 export const sum = (a: number[]) => a.reduce((s, v) => s + (Number(v) || 0), 0);
 const avg = (a: number[]) => { const x = a.filter(v => Number(v) > 0); return x.length ? sum(x) / x.length : 0; };   // over the days that had any
 
-export type ReportId = 'mawaid' | 'occupancy' | 'transport' | 'website' | 'softdev' | 'kg' | 'laundry' | 'lost' | 'hrm-staff' | 'hrm-attendance' | 'hrm-roster' | 'hrm-leave' | 'hrm-tasks';
+export type ReportId = 'mawaid' | 'occupancy' | 'transport' | 'website' | 'softdev' | 'kg' | 'laundry' | 'lost' | 'hrm-staff' | 'hrm-attendance' | 'hrm-roster' | 'hrm-leave' | 'hrm-tasks' | 'hrm-rooms';
 export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string; hue: string; maxDays?: number; sites?: string[] }[] = [
     { id: 'mawaid', icon: '🍽️', title: 'Mawaid stats', blurb: 'Breakfast, lunch and dinner — thals and pax for every day', hue: '#b45309', maxDays: MAX_DAYS },
     { id: 'occupancy', icon: '🏨', title: 'Occupancy & vacancy', blurb: 'Beds in use and beds free, per night and per building', hue: '#0f766e', maxDays: MAX_DAYS },
@@ -30,6 +30,7 @@ export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string
     { id: 'hrm-attendance', icon: '🕒', title: 'HRM · Attendance', blurb: 'Days worked, absent, late and overtime — per department and per person', hue: '#15803d', maxDays: MAX_DAYS },
     { id: 'hrm-roster', icon: '🗓️', title: 'HRM · Roster & shifts', blurb: 'Who is on which shift, per day and per department', hue: '#0369a1', maxDays: MAX_DAYS },
     { id: 'hrm-leave', icon: '🤒', title: 'HRM · Leave', blurb: 'Leave requests — approved, waiting and refused, with days away', hue: '#0891b2' },
+    { id: 'hrm-rooms', icon: '🧹', title: 'HRM · Room cleaning', blurb: 'Rooms cleaned by housekeeping, guest signatures and how happy the guests were', hue: '#7c3aed', maxDays: MAX_DAYS },
     { id: 'hrm-tasks', icon: '📋', title: 'HRM · Tasks', blurb: 'Tasks given and done, with photos and time taken, per department', hue: '#c2410c', maxDays: MAX_DAYS },
 ];
 

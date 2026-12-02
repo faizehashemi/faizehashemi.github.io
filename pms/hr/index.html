@@ -42,6 +42,30 @@
         .pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 14px; font-weight: 700; }
         .types { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .types button { min-height: 96px; border: 3px solid transparent; border-radius: 18px; font-size: 18px; font-weight: 800; background: #f5f0e6; }
         .types button.on { border-color: #34d399; background: #d1fae5; } .types .ic { font-size: 36px; display: block; }
+        .langs { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 14px 0 4px; } .langs button { padding: 10px 14px; border-radius: 99px; border: 2px solid #33406b; background: #151c33; color: #fff; font-size: 17px; }
+        .langs button.on { border-color: #34d399; background: #064e3b; }
+        .p { background: #c4b5fd; } .dot { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #dc2626; color: #fff; font-size: 16px; margin-inline-start: 8px; }
+        .chip { display: inline-block; margin: 3px; padding: 4px 10px; border-radius: 99px; background: #3f1d2b; font-size: 22px; } .chip.ok { background: #064e3b; }
+        .field { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 4px 10px; background: #151c33; border-radius: 16px; padding: 10px 12px; margin: 10px 0; }
+        .field .fi { font-size: 34px; grid-row: span 2; text-align: center; } .field input { grid-column: 2; height: 54px; font-size: 22px; border-radius: 12px; border: 0; padding: 0 12px; width: 100%; }
+        .tick { margin-inline-start: auto; font-size: 30px; }
+        .mh { text-align: center; font-size: 20px; color: #f5d78e; margin: 6px 0 10px; }
+        .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .tile { background: #151c33; border-radius: 16px; padding: 10px 6px; text-align: center; display: grid; gap: 2px; border-top: 4px solid #33406b; }
+        .tile .ti { font-size: 28px; } .tile b { font-size: 26px; } .tile b small { font-size: 14px; color: #9ca3c7; } .tile > small { font-size: 12px; color: #c7cbe0; line-height: 1.15; }
+        .tile.g { border-top-color: #34d399; } .tile.y { border-top-color: #fbbf24; } .tile.r { border-top-color: #f87171; }
+        .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin: 14px 0 6px; direction: ltr; } .cal span { aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; font-weight: 800; color: #0b1020; font-size: 15px; }
+        .legend { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; font-size: 14px; color: #c7cbe0; } .legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-inline-end: 4px; vertical-align: -2px; }
+        .row2 { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid #26304f; font-size: 16px; } .row2 b { text-align: end; word-break: break-all; }
+        .search { width: 100%; height: 58px; font-size: 22px; border-radius: 14px; border: 0; padding: 0 14px; margin: 8px 0; }
+        .floors { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; } .floors button { min-width: 64px; height: 64px; border-radius: 14px; border: 3px solid transparent; background: #f5f0e6; font-size: 26px; font-weight: 900; display: grid; line-height: 1; place-items: center; }
+        .floors button small { font-size: 11px; font-weight: 600; } .floors button.on { border-color: #34d399; background: #d1fae5; }
+        .rooms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; direction: ltr; } .rooms button { height: 70px; border-radius: 14px; border: 0; background: #f5f0e6; font-size: 24px; font-weight: 900; color: #0b1020; display: grid; place-items: center; line-height: 1; }
+        .rooms button.done { background: #86efac; } .rooms button small { font-size: 14px; }
+        .clean { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; } .clean button { min-height: 86px; border-radius: 14px; border: 3px solid transparent; background: #f5f0e6; font-size: 13px; font-weight: 700; color: #0b1020; display: grid; place-items: center; padding: 4px; }
+        .clean button span { font-size: 32px; } .clean button.on { border-color: #34d399; background: #d1fae5; }
+        .sig { width: 100%; aspect-ratio: 2 / 1; background: #fff; border-radius: 14px; margin-top: 8px; touch-action: none; display: block; }
+        .faces { display: flex; justify-content: space-between; gap: 6px; margin: 8px 0; } .faces button { flex: 1; height: 70px; font-size: 40px; border-radius: 14px; border: 3px solid transparent; background: #f5f0e6; }
+        .faces button.on { border-color: #34d399; background: #d1fae5; transform: scale(1.08); }
         .days { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; } .days button { height: 64px; font-size: 30px; font-weight: 800; border-radius: 14px; border: 3px solid transparent; background: #f5f0e6; color: #0b1020; }
         .days button.on { border-color: #34d399; background: #d1fae5; }
         input[type=date] { width: 100%; height: 58px; font-size: 22px; border-radius: 14px; border: 0; padding: 0 12px; }
@@ -77,7 +101,22 @@ const api = (() => { try { return localStorage.getItem('pms_api_url') || API_URL
 const site = new URLSearchParams(location.search).get('site') || 'makkah';
 const app = document.getElementById('app');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const T = (bn, en) => `<span class="bn">${bn}</span><span class="en">${en}</span>`;
+// language: Bangla (with English under it), English, Urdu or Arabic (right to left, English under it) — the person's own choice, else this
+// phone's, else HRM → Settings. Words are looked up by their English; numbers in them are kept ("My tasks (3)" → "My tasks ({n})").
+let LANG = 'bn';
+const LANGS = [['bn', 'বাংলা'], ['en', 'English'], ['ur', 'اردو'], ['ar', 'العربية']];
+const tr = (en) => { const d = DICT[LANG]; if (!d) return null; if (d[en]) return d[en]; const nums = []; const k = en.replace(/\d+(?::\d+)?/g, m => (nums.push(m), '{n}')); return d[k] ? d[k].replace(/\{n\}/g, () => nums.shift() ?? '') : null; };
+const T = (bn, en) => LANG === 'bn' ? `<span class="bn">${bn}</span><span class="en">${en}</span>` : LANG === 'en' ? `<span class="bn">${en}</span>` : `<span class="bn">${tr(en) ?? en}</span><span class="en" dir="ltr">${en}</span>`;
+const L1 = (bn, en) => LANG === 'bn' ? bn : LANG === 'en' ? en : (tr(en) ?? en);   // one line, for buttons and prompts
+function setLang(l, save = false) {
+    LANG = LANGS.some(x => x[0] === l) ? l : 'bn';
+    document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'ur' || LANG === 'ar' ? 'rtl' : 'ltr';
+    if (save) try { localStorage.setItem('hr_lang', LANG); } catch { }
+    try { window.HRMApp?.setLang?.(LANG); } catch { }
+}
+const langRow = (cur) => `<div class="langs">${LANGS.map(([k, n]) => `<button data-lang="${k}" class="${k === cur ? 'on' : ''}">${n}</button>`).join('')}</div>`;
+const devLang = (() => { try { return localStorage.getItem('hr_lang') || ''; } catch { return ''; } })();
+setLang(devLang || 'bn');
 const device = (() => { try { let d = localStorage.getItem('hr_device'); if (!d) { d = Math.random().toString(36).slice(2, 12); localStorage.setItem('hr_device', d); } return d; } catch { return 'x'; } })();
 let cfg = null, me = null, token = '', faceapi = null, idle = null;
 async function post(path, b) {
@@ -97,7 +136,7 @@ const beep = (ok) => { try { const a = new AudioContext(), o = a.createOscillato
 // ---- 1. start: one big button (the camera and the sound need a tap); the face models load in the background meanwhile ----
 let pos = null, posAt = 0, blinkSeen = false;
 async function appHome() {
-    try { const r = await post('/api/public/hr/app/session', { key: appKey(), v: AppB?.version?.() || '' }); token = r.token; me = r; menu(); }
+    try { const r = await post('/api/public/hr/app/session', { key: appKey(), v: AppB?.version?.() || '' }); token = r.token; me = r; if (me.lang) setLang(me.lang); if (!bioAsk()) menu(); }
     catch (e) {
         if (/not linked|not active|যুক্ত নয়/i.test(e.message)) { try { AppB.clearKey(); } catch { } return startScreen(); }
         startScreen(`<div class="card" style="text-align:center;color:#fecaca">${T('ইন্টারনেট নেই — আবার চেষ্টা করুন', 'No internet — try again')}</div>`, true);
@@ -109,7 +148,8 @@ function startScreen(msg = '', noApp = false) {
     app.innerHTML = `<h1>${T('হাজিরা', 'Attendance')}</h1><p class="sub">${esc(cfg?.name || '')}</p>${msg}
         <button class="big g hero" id="go"><span class="ic">📷</span>${T('মুখ স্ক্যান করুন', 'Scan your face')}</button>
         <div class="card tips">${T('ফোন মুখের সামনে ধরুন · আলোর দিকে মুখ করুন · স্থির থাকুন', 'Hold the phone in front of your face · face the light · hold still')}</div>
-        <div class="bar" id="lb"><i id="bar"></i></div><p class="sub" id="lbt" style="font-size:13px"></p>`;
+        <div class="bar" id="lb"><i id="bar"></i></div><p class="sub" id="lbt" style="font-size:13px"></p>${langRow(LANG)}`;
+    app.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { setLang(b.dataset.lang, true); startScreen(msg, noApp); });
     const bar = document.getElementById('bar'), lbt = document.getElementById('lbt');
     loadFace(p => { bar.style.width = Math.round(p * 100) + '%'; lbt.textContent = p >= 1 ? '✓ ready' : 'loading…'; if (p >= 1) document.getElementById('lb')?.classList.add('done'); }).catch(() => { lbt.textContent = 'No internet? — check the connection'; });
     document.getElementById('go').onclick = () => whereScreen();
@@ -201,10 +241,10 @@ async function identify(descs) {
     const best = [...descs].sort((a, b) => b.score - a.score);
     try {
         const r = await post('/api/public/hr/identify', { descriptors: best.map(d => d.descriptor), blink: blinkSeen, selfie: descs[0].selfie || '', lat: pos?.latitude, lng: pos?.longitude, acc: pos?.accuracy, device });
-        token = r.token; me = r; beep(true);
+        token = r.token; me = r; beep(true); if (me.lang) setLang(me.lang);
         if (AppB && !appKey()) return linkScreen();
         if (afterScan === 'punch') { afterScan = ''; return punch(me.next); }
-        menu('', true);
+        if (!bioAsk()) menu('', true);
     } catch (e) { afterScan = ''; result(false, esc(e.message)); }
 }
 // the app's first scan: "this phone is for …" (photo + name), then the phone opens on this person every time
@@ -228,7 +268,9 @@ function menu(msg = '', fresh = false) {
     const inNow = me.next === 'out';
     app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="">` : '<div class="ph">👤</div>'}<b>${esc(me.me.name)}</b>${me.me.name_local ? `<span>${esc(me.me.name_local)}</span>` : ''}</div>${msg}
         <button class="big ${inNow ? 'r' : 'g'} hero" id="punch"><span class="ic">${inNow ? '🏁' : '🟢'}</span>${inNow ? T('কাজ শেষ — বের হচ্ছি', 'Check OUT') : T('কাজে এসেছি — হাজিরা দিন', 'Check IN')}</button>
+        ${me.room_log ? `<button class="big p" id="rooms"><span class="ic">🧹</span>${T(`রুম পরিষ্কারের খাতা (আজ ${me.rooms_today})`, `Room cleaning log (today ${me.rooms_today})`)}</button>` : ''}
         <button class="big y" id="tasks"><span class="ic">📋</span>${T(`আমার কাজ (${open})`, `My tasks (${open})`)}</button>
+        <button class="big w" id="dash"><span class="ic">📊</span>${T('আমার হিসাব', 'My dashboard')}${me.bio?.missing?.length ? ' <span class="dot">!</span>' : ''}</button>
         <button class="big b" id="leave"><span class="ic">🤒</span>${T('ছুটি / অসুস্থ', 'Leave / sick')}</button>
         <div class="card">${T('আজ', 'Today')}${me.today.length ? me.today.map(p => `<div>${p.kind === 'in' ? '🟢 IN' : '🏁 OUT'} &nbsp; <b>${esc(p.at.slice(11, 16))}</b></div>`).join('') : '<div>—</div>'}</div>
         ${appKey() ? `<button class="back" id="rf">🔄 ${T('রিফ্রেশ', 'Refresh')}</button><button class="back" id="unlink" style="float:right;font-size:13px;opacity:.6">${T('অন্য কেউ', 'Another person')}</button>`
@@ -236,6 +278,8 @@ function menu(msg = '', fresh = false) {
     document.getElementById('punch').onclick = () => punch(me.next);
     document.getElementById('tasks').onclick = () => tasks();
     document.getElementById('leave').onclick = () => leave();
+    document.getElementById('dash').onclick = () => dashboard();
+    if (me.room_log) document.getElementById('rooms').onclick = () => rooms();
     if (appKey()) {
         document.getElementById('rf').onclick = () => appHome();
         document.getElementById('unlink').onclick = async () => {   // another person takes this phone: unlink, then scan
@@ -265,6 +309,148 @@ function result(ok, html) {
     document.getElementById('go').onclick = () => ok ? tasks() : (token && me ? menu() : scan());
     document.getElementById('home').onclick = () => (appKey() ? appHome() : startScreen());
     resetSoon(ok ? 20000 : 60000);
+}
+// ---- my details (all optional): asked once a day after the face login while something is missing ----
+const BIO = [
+    ['phone', '📞', 'ফোন নম্বর', 'Phone number', 'tel'], ['email', '✉️', 'ই-মেইল', 'E-mail', 'email'], ['iqama_no', '🪪', 'ইকামা নম্বর', 'Iqama number', 'tel'],
+    ['iqama_photo', '📷', 'ইকামার ছবি', 'Iqama photo', 'photo'], ['iqama_expiry', '📅', 'ইকামার মেয়াদ শেষ', 'Iqama expiry date', 'date'],
+    ['entry_date', '🛬', 'সৌদিতে আসার তারিখ', 'Entry date (arrived)', 'date'], ['exit_date', '🛫', 'যাওয়ার তারিখ', 'Exit date (leaving)', 'date'],
+];
+function bioAsk() {
+    const b = me?.bio; if (!b || !b.nudge || !b.missing?.length) return false;
+    const k = `hr_bio_ask:${me.me.id}:${new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10)}`;
+    try { if (localStorage.getItem(k)) return false; localStorage.setItem(k, '1'); } catch { }
+    app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="">` : '<div class="ph">👤</div>'}<b>${esc(me.me.name)}</b></div>
+        <div class="card" style="text-align:center"><div style="font-size:54px">🪪📞</div>${T('আপনার তথ্য দিন (ইচ্ছা হলে)', 'Add your details (optional)')}
+        <div style="margin-top:8px">${BIO.map(f => `<span class="chip ${b.missing.includes(f[0]) ? '' : 'ok'}">${f[1]} ${b.missing.includes(f[0]) ? '' : '✓'}</span>`).join('')}</div></div>
+        <button class="big g hero" id="yes"><span class="ic">✏️</span>${T('এখন দিই', 'Yes, now')}</button>
+        <button class="big w" id="later"><span class="ic">⏭️</span>${T('পরে', 'Later')}</button>`;
+    document.getElementById('yes').onclick = () => bioForm();
+    document.getElementById('later').onclick = () => menu();
+    return true;
+}
+function bioForm() {
+    resetSoon(300000);
+    const b = me.bio || {}, v = { ...b }; let photo = '';
+    app.innerHTML = `<h1>${T('আমার তথ্য', 'My details')}</h1><p class="sub">${L1('সব ঐচ্ছিক', 'All optional')}</p>
+        ${BIO.map(([k, ic, bn, en, type]) => type === 'photo'
+            ? `<button class="big w" id="f_${k}"><span class="ic">${ic}</span>${T(bn, en)}<span class="tick">${b.has_iqama_photo ? '✅' : ''}</span></button>`
+            : `<label class="field"><span class="fi">${ic}</span><span class="fl">${T(bn, en)}</span><input id="f_${k}" type="${type === 'tel' ? 'tel' : type}" ${type === 'tel' ? 'inputmode="numeric"' : ''} value="${esc(v[k] || '')}" dir="ltr"></label>`).join('')}
+        <div class="card">${T('ভাষা', 'Language')}${langRow(LANG)}</div>
+        <p class="err" id="err"></p><button class="big g hero" id="save"><span class="ic">💾</span>${T('সংরক্ষণ', 'Save')}</button><button class="back" id="back">⟵ ${T('ফিরে যান', 'Back')}</button>`;
+    let lang = LANG;
+    app.querySelectorAll('[data-lang]').forEach(x => x.onclick = () => { lang = x.dataset.lang; app.querySelectorAll('[data-lang]').forEach(y => y.classList.toggle('on', y === x)); });
+    document.getElementById('f_iqama_photo').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.capture = 'environment';
+        inp.onchange = async () => { if (inp.files[0]) { photo = await shrink(inp.files[0], 1300); document.querySelector('#f_iqama_photo .tick').textContent = '✅'; } }; inp.click(); };
+    document.getElementById('back').onclick = () => menu();
+    document.getElementById('save').onclick = async () => {
+        const out = { lang };
+        for (const [k, , , , type] of BIO) { if (type === 'photo') continue; const x = document.getElementById('f_' + k).value.trim(); if (x !== (b[k] || '')) out[k] = x; }
+        if (photo) out.iqama_photo = photo;
+        const btn = document.getElementById('save'); btn.disabled = true;
+        try { me = { ...me, ...(await post('/api/public/hr/bio', out)) }; setLang(lang, true); beep(true); menu(`<div class="result g" style="color:#0b1020;padding:14px"><div class="ic" style="font-size:54px">✅</div>${T('সংরক্ষণ হয়েছে', 'Saved')}</div>`); }
+        catch (e) { btn.disabled = false; document.getElementById('err').textContent = e.message; beep(false); }
+    };
+}
+// ---- my dashboard: this month in big tiles, the month as coloured days, my details ----
+async function dashboard() {
+    resetSoon(180000);
+    app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">📊</div>${T('একটু অপেক্ষা…', 'Please wait…')}</div>`;
+    let d; try { d = await post('/api/public/hr/me/stats', {}); } catch (e) { return result(false, esc(e.message)); }
+    const A = d.attendance, H = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+    const tile = (ic, v, bn, en, cls = '') => `<div class="tile ${cls}"><span class="ti">${ic}</span><b>${v}</b><small>${L1(bn, en)}</small></div>`;
+    const COL = { present: '#34d399', late: '#fbbf24', absent: '#f87171', leave: '#93c5fd', off: '#334155', upcoming: '#1e293b' };
+    const b = me.bio || {};
+    const mon = new Date(d.month + 'T12:00:00Z').toLocaleDateString(LANG === 'bn' ? 'bn-BD' : LANG === 'ur' ? 'ur-PK' : LANG === 'ar' ? 'ar-SA' : 'en-GB', { month: 'long', year: 'numeric' });
+    app.innerHTML = `<div class="me">${me.me.photo ? `<img src="${esc(me.me.photo)}" alt="" style="width:96px;height:96px">` : '<div class="ph">👤</div>'}<b>${esc(me.me.name)}</b><span class="sub" style="margin:0">${esc(me.me.dept || '')}${me.me.emp_no ? ' · #' + esc(me.me.emp_no) : ''}</span></div>
+        <h2 class="mh">📅 ${esc(mon)}</h2>
+        <div class="tiles">
+            ${tile('🟢', `${A.present}<small>/${A.shiftDays}</small>`, 'কাজের দিন', 'Days worked', 'g')}${tile('⏰', A.late, 'দেরি', 'Late', A.late ? 'y' : '')}${tile('❌', A.absent, 'অনুপস্থিত', 'Absent', A.absent ? 'r' : '')}
+            ${tile('⌛', H(A.worked), 'কাজের ঘণ্টা', 'Hours worked')}${tile('➕', H(A.overtime), 'ওভারটাইম', 'Overtime')}${tile('🔥', A.streak, 'সময়মতো (দিন)', 'On time in a row')}
+            ${tile('📋', `${d.tasks.done}<small>/${d.tasks.given}</small>`, 'কাজ শেষ', 'Tasks done', 'g')}${tile('📷', d.tasks.photos, 'ছবি সহ', 'With photo')}
+            ${me.room_log ? tile('🧹', d.rooms.cleaned, 'রুম পরিষ্কার', 'Rooms cleaned', 'g') + tile('⭐', d.rooms.rating ?? '—', 'অতিথির রেটিং', 'Guest rating') : ''}
+            ${tile('🏖️', d.leave.annualLeft, 'ছুটি বাকি (দিন)', 'Leave days left')}${tile('⏳', d.leave.pending, 'ছুটির অপেক্ষা', 'Leave waiting', d.leave.pending ? 'y' : '')}
+        </div>
+        <div class="cal">${d.days.map(x => `<span style="background:${COL[x.status]}" title="${x.day}">${Number(x.day.slice(8))}</span>`).join('')}</div>
+        <div class="legend">${[['present', '🟢', 'উপস্থিত', 'Present'], ['late', '⏰', 'দেরি', 'Late'], ['absent', '❌', 'অনুপস্থিত', 'Absent'], ['leave', '🏖️', 'ছুটি', 'Leave']].map(([k, ic, bn, en]) => `<span><i style="background:${COL[k]}"></i>${L1(bn, en)}</span>`).join('')}</div>
+        <div class="card"><b>${T('আমার তথ্য', 'My details')}</b>
+            ${BIO.map(([k, ic, bn, en, type]) => { const has = type === 'photo' ? b.has_iqama_photo : !!b[k]; return `<div class="row2"><span>${ic} ${L1(bn, en)}</span><b dir="ltr">${has ? (type === 'photo' ? '✅' : esc(b[k])) : '<span style="color:#fca5a5">—</span>'}</b></div>`; }).join('')}
+            <button class="big w" id="edit" style="min-height:70px"><span class="ic">✏️</span>${T('তথ্য দিন / বদলান', 'Add / change my details')}</button></div>
+        <button class="back" id="back">⟵ ${T('ফিরে যান', 'Back')}</button>`;
+    document.getElementById('edit').onclick = () => bioForm();
+    document.getElementById('back').onclick = () => menu();
+}
+// ---- housekeeping: room cleaning log — room → what was done → the guest's sign, name, phone, feedback ----
+const CLEAN = [['bed', '🛏️', 'বিছানা', 'Bed'], ['bath', '🚿', 'বাথরুম', 'Bathroom'], ['towels', '🧺', 'তোয়ালে', 'Towels / linen'], ['trash', '🗑️', 'ময়লা', 'Rubbish'],
+    ['floor', '🧹', 'মেঝে', 'Floor'], ['dust', '🪟', 'ধুলো', 'Dusting'], ['amenities', '🧴', 'সাবান / শ্যাম্পু', 'Soap / amenities'], ['water', '💧', 'পানি', 'Water']];
+async function rooms() {
+    resetSoon(600000);
+    app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">🧹</div>${T('একটু অপেক্ষা…', 'Please wait…')}</div>`;
+    let R; try { R = await post('/api/public/hr/rooms', {}); } catch (e) { return result(false, esc(e.message)); }
+    if (!R.buildings.length) return result(false, T('কোনো রুম নেই', 'No rooms set up yet (Rooms & Buildings)'));
+    const done = new Set(R.done.map(x => `${x.building}|${x.room}`));
+    let bld = R.buildings.length === 1 ? R.buildings[0].name : '', floor = '', q = '';
+    const floorOf = (r) => { const d = r.replace(/\D/g, ''); return d.length >= 3 ? d.slice(0, d.length - 2) : '0'; };
+    const draw = () => {
+        const B = R.buildings.find(x => x.name === bld);
+        const floors = B ? [...new Set(B.rooms.map(floorOf))].sort((a, b) => Number(a) - Number(b)) : [];
+        const list = B ? B.rooms.filter(r => (q ? r.includes(q) : !floor || floorOf(r) === floor)) : [];
+        app.innerHTML = `<h1>🧹 ${T('কোন রুম?', 'Which room?')}</h1>
+            ${R.buildings.length > 1 ? `<div class="types">${R.buildings.map(x => `<button data-b="${esc(x.name)}" class="${x.name === bld ? 'on' : ''}"><span class="ic">🏨</span>${esc(x.name)}</button>`).join('')}</div>` : `<p class="sub">🏨 ${esc(bld)}</p>`}
+            ${B ? `<input id="q" class="search" type="tel" inputmode="numeric" placeholder="🔎 ${L1('রুম নম্বর', 'Room number')}" value="${esc(q)}" dir="ltr">
+            <div class="floors">${floors.map(f => `<button data-f="${f}" class="${f === floor && !q ? 'on' : ''}">${f === '0' ? '•' : f}<small>${L1('তলা', 'floor')}</small></button>`).join('')}</div>
+            <div class="rooms">${(floor || q ? list : []).map(r => `<button data-r="${esc(r)}" class="${done.has(`${bld}|${r}`) ? 'done' : ''}">${esc(r)}${done.has(`${bld}|${r}`) ? '<small>✓</small>' : ''}</button>`).join('')}</div>
+            ${!floor && !q ? `<p class="sub">⬆️ ${L1('তলা বাছুন', 'Choose the floor')}</p>` : ''}` : ''}
+            <button class="back" id="back">⟵ ${T('ফিরে যান', 'Back')}</button>`;
+        app.querySelectorAll('[data-b]').forEach(x => x.onclick = () => { bld = x.dataset.b; floor = ''; q = ''; draw(); });
+        app.querySelectorAll('[data-f]').forEach(x => x.onclick = () => { floor = x.dataset.f; q = ''; draw(); });
+        app.querySelectorAll('[data-r]').forEach(x => x.onclick = () => roomLog(bld, x.dataset.r));
+        const qi = document.getElementById('q'); if (qi) qi.oninput = () => { q = qi.value.replace(/\D/g, ''); const pos = qi.selectionStart; draw(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(pos, pos); };
+        document.getElementById('back').onclick = () => menu();
+    };
+    draw();
+}
+function roomLog(building, room) {
+    const on = new Set(), st = { photo: '', rating: 0 };
+    app.innerHTML = `<h1>🧹 ${esc(room)}</h1><p class="sub">🏨 ${esc(building)}</p>
+        <div class="card">${T('কী করেছেন?', 'What did you do?')}<div class="clean">${CLEAN.map(([k, ic, bn, en]) => `<button data-c="${k}"><span>${ic}</span>${L1(bn, en)}</button>`).join('')}</div>
+            <button class="big w" id="all" style="min-height:60px"><span class="ic">✅</span>${T('সব', 'Everything')}</button></div>
+        <button class="big w" id="ph"><span class="ic">📷</span>${T('ছবি (ইচ্ছা হলে)', 'Photo (optional)')}<span class="tick"></span></button>
+        <div class="card">✍️ ${T('অতিথির সই (ইচ্ছা হলে)', "Guest's signature (optional)")}
+            <canvas id="sig" class="sig"></canvas><button class="back" id="clr" style="padding:4px 0">↺ ${L1('মুছুন', 'Clear')}</button>
+            <input id="gn" class="search" placeholder="👤 ${L1('অতিথির নাম (ইচ্ছা হলে)', 'Guest name (optional)')}">
+            <input id="gp" class="search" type="tel" inputmode="tel" placeholder="📞 ${L1('অতিথির ফোন (ইচ্ছা হলে)', 'Guest phone (optional)')}" dir="ltr"></div>
+        <div class="card">${T('অতিথি কতটা খুশি?', 'How happy is the guest?')}<div class="faces">${['😡', '🙁', '😐', '🙂', '😍'].map((f, i) => `<button data-s="${i + 1}">${f}</button>`).join('')}</div>
+            <input id="fb" class="search" placeholder="💬 ${L1('মন্তব্য (ইচ্ছা হলে)', 'Comment (optional)')}"></div>
+        <p class="err" id="err"></p><button class="big g hero" id="save"><span class="ic">💾</span>${T('জমা দিন', 'Save')}</button><button class="back" id="back">⟵ ${T('ফিরে যান', 'Back')}</button>`;
+    const tog = (k, v) => { v ? on.add(k) : on.delete(k); app.querySelector(`[data-c="${k}"]`).classList.toggle('on', v); };
+    app.querySelectorAll('[data-c]').forEach(x => x.onclick = () => tog(x.dataset.c, !on.has(x.dataset.c)));
+    document.getElementById('all').onclick = () => CLEAN.forEach(([k]) => tog(k, true));
+    app.querySelectorAll('[data-s]').forEach(x => x.onclick = () => { st.rating = Number(x.dataset.s); app.querySelectorAll('[data-s]').forEach(y => y.classList.toggle('on', y === x)); });
+    document.getElementById('ph').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.capture = 'environment';
+        inp.onchange = async () => { if (inp.files[0]) { st.photo = await shrink(inp.files[0], 1000); document.querySelector('#ph .tick').textContent = '✅'; } }; inp.click(); };
+    // the signature pad: finger or pen, drawn in black on white
+    const cv = document.getElementById('sig'), cx = cv.getContext('2d'); let signed = false, last = null;
+    const fit = () => { const w = cv.clientWidth; cv.width = w * 2; cv.height = Math.round(w * 0.5) * 2; cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.lineWidth = 5; cx.lineCap = 'round'; cx.lineJoin = 'round'; cx.strokeStyle = '#0b1020'; signed = false; };
+    fit();
+    const pt = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; };
+    cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); last = pt(e); e.preventDefault(); };
+    cv.onpointermove = (e) => { if (!last) return; const p = pt(e); cx.beginPath(); cx.moveTo(last.x, last.y); cx.lineTo(p.x, p.y); cx.stroke(); last = p; signed = true; e.preventDefault(); };
+    cv.onpointerup = cv.onpointercancel = () => { last = null; };
+    document.getElementById('clr').onclick = fit;
+    document.getElementById('back').onclick = () => rooms();
+    document.getElementById('save').onclick = async () => {
+        const btn = document.getElementById('save'); btn.disabled = true;
+        const small = document.createElement('canvas'); small.width = 480; small.height = Math.round(480 * cv.height / cv.width); small.getContext('2d').drawImage(cv, 0, 0, small.width, small.height);
+        try {
+            const r = await post('/api/public/hr/room-log', { building, room, items: [...on], photo: st.photo, signature: signed ? small.toDataURL('image/jpeg', 0.6) : '',
+                guest_name: document.getElementById('gn').value, guest_phone: document.getElementById('gp').value, rating: st.rating, feedback: document.getElementById('fb').value });
+            me = { ...me, ...r }; beep(true);
+            app.innerHTML = `<div class="result g" style="color:#0b1020"><div class="ic">✅🧹</div><div style="font-size:26px;font-weight:800">${esc(room)}</div>${T('জমা হয়েছে', 'Saved')}</div>
+                <button class="big w hero" id="next"><span class="ic">➡️</span>${T('পরের রুম', 'Next room')}</button><button class="back" id="home">⟵ ${T('শুরুতে', 'Start')}</button>`;
+            document.getElementById('next').onclick = () => rooms(); document.getElementById('home').onclick = () => menu();
+        } catch (e) { btn.disabled = false; document.getElementById('err').textContent = e.message; beep(false); }
+    };
 }
 // ---- 5. tasks ----
 const shrink = (file, max = 900) => new Promise((res, rej) => { const i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = i.width * k; c.height = i.height * k; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', 0.7)); }; i.onerror = rej; i.src = URL.createObjectURL(file); });
@@ -301,8 +487,8 @@ function leave() {
     const draw = () => {
         const from = plus(today, start), to = plus(from, days - 1);
         app.innerHTML = `<h1>${T('ছুটি', 'Leave')}</h1>${mine}
-        <div class="types">${types.map(([k, ic, bn, en]) => `<button data-t="${k}" class="${k === type ? 'on' : ''}"><span class="ic">${ic}</span>${bn}<br><small>${en}</small></button>`).join('')}</div>
-        <div class="card">${T('কবে থেকে', 'From')}<div class="types" style="margin-top:8px">${[[0, '📅', 'আজ', 'Today'], [1, '🌅', 'কাল', 'Tomorrow']].map(([n, ic, bn, en]) => `<button data-s="${n}" class="${n === start ? 'on' : ''}"><span class="ic">${ic}</span>${bn}<br><small>${en} · ${dm(plus(today, n))}</small></button>`).join('')}</div></div>
+        <div class="types">${types.map(([k, ic, bn, en]) => `<button data-t="${k}" class="${k === type ? 'on' : ''}"><span class="ic">${ic}</span>${T(bn, en)}</button>`).join('')}</div>
+        <div class="card">${T('কবে থেকে', 'From')}<div class="types" style="margin-top:8px">${[[0, '📅', 'আজ', 'Today'], [1, '🌅', 'কাল', 'Tomorrow']].map(([n, ic, bn, en]) => `<button data-s="${n}" class="${n === start ? 'on' : ''}"><span class="ic">${ic}</span>${L1(bn, en)}<br><small>${dm(plus(today, n))}</small></button>`).join('')}</div></div>
         <div class="card">${T('কত দিন', 'How many days')}<div class="days">${[1, 2, 3, 4, 5, 7, 10, 15].map(n => `<button data-n="${n}" class="${n === days ? 'on' : ''}">${n}</button>`).join('')}</div>
             <div style="text-align:center;font-size:26px;font-weight:800;margin-top:10px">📅 ${dm(from)}${days > 1 ? ' → ' + dm(to) : ''}</div></div>
         <button class="big w" id="ph"><span class="ic">${photo ? '✅' : '📷'}</span>${photo ? T('ছবি নেওয়া হয়েছে', 'Photo added') : T('ডাক্তারের কাগজের ছবি (যদি থাকে)', "Photo of doctor's note (if any)")}</button>
@@ -320,6 +506,69 @@ function leave() {
     };
     draw();
 }
+// Urdu and Arabic for the staff page, keyed by the English (numbers in a phrase are {n})
+const DICT = {
+    ur: {
+        'No internet — try again': 'انٹرنیٹ نہیں — دوبارہ کوشش کریں', 'Attendance': 'حاضری', 'Scan your face': 'چہرہ اسکین کریں',
+        'Hold the phone in front of your face · face the light · hold still': 'فون چہرے کے سامنے رکھیں · روشنی کی طرف رخ کریں · ساکن رہیں',
+        'Connecting…': 'رابطہ ہو رہا ہے…', 'No internet — check the connection': 'انٹرنیٹ نہیں — کنکشن دیکھیں', 'Checking your location…': 'آپ کی جگہ دیکھی جا رہی ہے…',
+        'Refresh': 'ریفریش', 'Back': 'واپس', 'Phone settings → Location ON → allow for the browser': 'فون کی سیٹنگ ← لوکیشن آن ← اجازت دیں',
+        'Location is rough (±{n} m) — step outside or near a window': 'لوکیشن درست نہیں (±{n} میٹر) — باہر یا کھڑکی کے پاس جائیں',
+        'Allow LOCATION for this page, then press Refresh': 'لوکیشن کی اجازت دیں، پھر ریفریش دبائیں', 'Location not found — turn Location ON, then Refresh': 'لوکیشن نہیں ملی — لوکیشن آن کریں، پھر ریفریش',
+        'You are {n} m away. Arrive at the workplace first, then press Refresh': 'آپ {n} میٹر دور ہیں۔ پہلے کام کی جگہ پہنچیں، پھر ریفریش دبائیں',
+        'Starting the camera…': 'کیمرہ شروع ہو رہا ہے…', 'Allow the CAMERA for this page, then try again': 'کیمرے کی اجازت دیں، پھر دوبارہ کوشش کریں',
+        'Could not load — check the internet': 'لوڈ نہیں ہوا — انٹرنیٹ دیکھیں', 'Time up — stand in good light and try again': 'وقت ختم — اچھی روشنی میں کھڑے ہو کر دوبارہ کوشش کریں',
+        'Is this phone yours?': 'کیا یہ فون آپ کا ہے؟', 'Yes, my phone': 'ہاں، میرا فون', 'No': 'نہیں', 'Check OUT': 'چھٹی — باہر جا رہا ہوں', 'Check IN': 'کام پر آیا — حاضری',
+        'Room cleaning log (today {n})': 'کمرے کی صفائی (آج {n})', 'My tasks ({n})': 'میرے کام ({n})', 'My dashboard': 'میرا حساب', 'Leave / sick': 'چھٹی / بیمار',
+        'Today': 'آج', 'Another person': 'کوئی اور', 'Not me / Exit': 'یہ میں نہیں / باہر', 'Checked IN at {n}': 'حاضری لگ گئی {n}', 'Checked OUT at {n}': 'چھٹی ہو گئی {n}',
+        'See my tasks': 'میرے کام دیکھیں', 'Scan again': 'دوبارہ اسکین کریں', 'Start': 'شروع', 'Add your details (optional)': 'اپنی معلومات دیں (اختیاری)', 'Yes, now': 'ہاں، ابھی',
+        'Later': 'بعد میں', 'My details': 'میری معلومات', 'All optional': 'سب اختیاری', 'Language': 'زبان', 'Save': 'محفوظ کریں', 'Saved': 'محفوظ ہو گیا', 'Please wait…': 'انتظار کریں…',
+        'Add / change my details': 'معلومات دیں / بدلیں', 'No rooms set up yet (Rooms & Buildings)': 'ابھی کوئی کمرہ نہیں', 'Which room?': 'کون سا کمرہ؟', 'Room number': 'کمرہ نمبر',
+        'floor': 'منزل', 'Choose the floor': 'منزل چنیں', 'What did you do?': 'آپ نے کیا کیا؟', 'Everything': 'سب کچھ', 'Photo (optional)': 'تصویر (اختیاری)',
+        "Guest's signature (optional)": 'مہمان کے دستخط (اختیاری)', 'Clear': 'مٹائیں', 'Guest name (optional)': 'مہمان کا نام (اختیاری)', 'Guest phone (optional)': 'مہمان کا فون (اختیاری)',
+        'How happy is the guest?': 'مہمان کتنا خوش ہے؟', 'Comment (optional)': 'رائے (اختیاری)', 'Next room': 'اگلا کمرہ', "Today's tasks": 'آج کے کام', 'No tasks for today': 'آج کوئی کام نہیں',
+        'Leave': 'چھٹی', 'From': 'کب سے', 'How many days': 'کتنے دن', 'Photo added': 'تصویر لگ گئی', "Photo of doctor's note (if any)": 'ڈاکٹر کے پرچے کی تصویر (اگر ہو)', 'Send': 'بھیجیں',
+        'Sent — the manager will decide': 'بھیج دیا — مینیجر فیصلہ کریں گے', 'Phone number': 'فون نمبر', 'E-mail': 'ای میل', 'Iqama number': 'اقامہ نمبر', 'Iqama photo': 'اقامہ کی تصویر',
+        'Iqama expiry date': 'اقامہ ختم ہونے کی تاریخ', 'Entry date (arrived)': 'آمد کی تاریخ', 'Exit date (leaving)': 'روانگی کی تاریخ', 'Present': 'حاضر', 'Late': 'دیر', 'Absent': 'غیر حاضر',
+        'Bed': 'بستر', 'Bathroom': 'باتھ روم', 'Towels / linen': 'تولیے / چادریں', 'Rubbish': 'کچرا', 'Floor': 'فرش', 'Dusting': 'گرد صاف', 'Soap / amenities': 'صابن / شیمپو', 'Water': 'پانی',
+        'Sick': 'بیمار', 'Holiday': 'چھٹی', 'Emergency': 'ایمرجنسی', 'Unpaid': 'بغیر تنخواہ', 'Waiting': 'انتظار', 'Approved': 'منظور', 'Refused': 'نامنظور', 'Cancelled': 'منسوخ', 'Tomorrow': 'کل',
+        'Put your face inside the oval': 'چہرہ دائرے کے اندر لائیں', 'Come closer': 'قریب آئیں', 'Move back a little': 'تھوڑا پیچھے ہٹیں', 'Move a little to your left': 'تھوڑا بائیں ہٹیں',
+        'Move a little to your right': 'تھوڑا دائیں ہٹیں', 'Lower the phone a little': 'فون تھوڑا نیچے کریں', 'Raise the phone a little': 'فون تھوڑا اوپر کریں', 'Too dark — face a light': 'اندھیرا ہے — روشنی کی طرف رخ کریں',
+        'Hold still…': 'ساکن رہیں…', 'Now BLINK slowly 👁️': 'اب آہستہ پلک جھپکیں 👁️', 'Look straight at the camera': 'سیدھا کیمرے کی طرف دیکھیں', 'Got it ✓': 'ہو گیا ✓',
+        'Days worked': 'کام کے دن', 'Hours worked': 'کام کے گھنٹے', 'Overtime': 'اوور ٹائم', 'On time in a row': 'لگاتار وقت پر', 'Tasks done': 'کام مکمل', 'With photo': 'تصویر کے ساتھ',
+        'Rooms cleaned': 'صاف کمرے', 'Guest rating': 'مہمان کی ریٹنگ', 'Leave days left': 'باقی چھٹیاں', 'Leave waiting': 'چھٹی انتظار میں',
+    },
+    ar: {
+        'No internet — try again': 'لا يوجد إنترنت — حاول مرة أخرى', 'Attendance': 'الحضور', 'Scan your face': 'امسح وجهك',
+        'Hold the phone in front of your face · face the light · hold still': 'أمسك الهاتف أمام وجهك · اتجه نحو الضوء · اثبت',
+        'Connecting…': 'جارٍ الاتصال…', 'No internet — check the connection': 'لا يوجد إنترنت — تحقق من الاتصال', 'Checking your location…': 'جارٍ التحقق من موقعك…',
+        'Refresh': 'تحديث', 'Back': 'رجوع', 'Phone settings → Location ON → allow for the browser': 'إعدادات الهاتف ← تشغيل الموقع ← السماح',
+        'Location is rough (±{n} m) — step outside or near a window': 'الموقع غير دقيق (±{n} م) — اخرج أو اقترب من نافذة',
+        'Allow LOCATION for this page, then press Refresh': 'اسمح بالموقع ثم اضغط تحديث', 'Location not found — turn Location ON, then Refresh': 'لم يُعثر على الموقع — شغّل الموقع ثم تحديث',
+        'You are {n} m away. Arrive at the workplace first, then press Refresh': 'أنت على بعد {n} م. احضر إلى مكان العمل أولاً ثم اضغط تحديث',
+        'Starting the camera…': 'جارٍ تشغيل الكاميرا…', 'Allow the CAMERA for this page, then try again': 'اسمح بالكاميرا ثم حاول مرة أخرى',
+        'Could not load — check the internet': 'تعذر التحميل — تحقق من الإنترنت', 'Time up — stand in good light and try again': 'انتهى الوقت — قف في ضوء جيد وحاول مرة أخرى',
+        'Is this phone yours?': 'هل هذا هاتفك؟', 'Yes, my phone': 'نعم، هاتفي', 'No': 'لا', 'Check OUT': 'انصراف', 'Check IN': 'حضور',
+        'Room cleaning log (today {n})': 'سجل تنظيف الغرف (اليوم {n})', 'My tasks ({n})': 'مهامي ({n})', 'My dashboard': 'لوحتي', 'Leave / sick': 'إجازة / مرض',
+        'Today': 'اليوم', 'Another person': 'شخص آخر', 'Not me / Exit': 'ليس أنا / خروج', 'Checked IN at {n}': 'تم الحضور {n}', 'Checked OUT at {n}': 'تم الانصراف {n}',
+        'See my tasks': 'عرض مهامي', 'Scan again': 'امسح مرة أخرى', 'Start': 'البداية', 'Add your details (optional)': 'أضف بياناتك (اختياري)', 'Yes, now': 'نعم، الآن',
+        'Later': 'لاحقاً', 'My details': 'بياناتي', 'All optional': 'كلها اختيارية', 'Language': 'اللغة', 'Save': 'حفظ', 'Saved': 'تم الحفظ', 'Please wait…': 'يرجى الانتظار…',
+        'Add / change my details': 'أضف / غيّر بياناتي', 'No rooms set up yet (Rooms & Buildings)': 'لا توجد غرف بعد', 'Which room?': 'أي غرفة؟', 'Room number': 'رقم الغرفة',
+        'floor': 'طابق', 'Choose the floor': 'اختر الطابق', 'What did you do?': 'ماذا فعلت؟', 'Everything': 'الكل', 'Photo (optional)': 'صورة (اختياري)',
+        "Guest's signature (optional)": 'توقيع الضيف (اختياري)', 'Clear': 'مسح', 'Guest name (optional)': 'اسم الضيف (اختياري)', 'Guest phone (optional)': 'هاتف الضيف (اختياري)',
+        'How happy is the guest?': 'ما مدى رضا الضيف؟', 'Comment (optional)': 'تعليق (اختياري)', 'Next room': 'الغرفة التالية', "Today's tasks": 'مهام اليوم', 'No tasks for today': 'لا توجد مهام اليوم',
+        'Leave': 'إجازة', 'From': 'من', 'How many days': 'كم يوماً', 'Photo added': 'أضيفت الصورة', "Photo of doctor's note (if any)": 'صورة تقرير الطبيب (إن وجد)', 'Send': 'إرسال',
+        'Sent — the manager will decide': 'تم الإرسال — سيقرر المدير', 'Phone number': 'رقم الهاتف', 'E-mail': 'البريد الإلكتروني', 'Iqama number': 'رقم الإقامة', 'Iqama photo': 'صورة الإقامة',
+        'Iqama expiry date': 'تاريخ انتهاء الإقامة', 'Entry date (arrived)': 'تاريخ الدخول', 'Exit date (leaving)': 'تاريخ الخروج', 'Present': 'حاضر', 'Late': 'متأخر', 'Absent': 'غائب',
+        'Bed': 'السرير', 'Bathroom': 'الحمام', 'Towels / linen': 'المناشف / المفارش', 'Rubbish': 'النفايات', 'Floor': 'الأرضية', 'Dusting': 'إزالة الغبار', 'Soap / amenities': 'الصابون / المستلزمات', 'Water': 'الماء',
+        'Sick': 'مرضية', 'Holiday': 'سنوية', 'Emergency': 'طارئة', 'Unpaid': 'بدون راتب', 'Waiting': 'قيد الانتظار', 'Approved': 'موافق عليها', 'Refused': 'مرفوضة', 'Cancelled': 'ملغاة', 'Tomorrow': 'غداً',
+        'Put your face inside the oval': 'ضع وجهك داخل الإطار', 'Come closer': 'اقترب', 'Move back a little': 'ابتعد قليلاً', 'Move a little to your left': 'تحرك قليلاً إلى اليسار',
+        'Move a little to your right': 'تحرك قليلاً إلى اليمين', 'Lower the phone a little': 'أنزل الهاتف قليلاً', 'Raise the phone a little': 'ارفع الهاتف قليلاً', 'Too dark — face a light': 'مظلم جداً — اتجه نحو الضوء',
+        'Hold still…': 'اثبت…', 'Now BLINK slowly 👁️': 'الآن ارمش ببطء 👁️', 'Look straight at the camera': 'انظر مباشرة إلى الكاميرا', 'Got it ✓': 'تم ✓',
+        'Days worked': 'أيام العمل', 'Hours worked': 'ساعات العمل', 'Overtime': 'إضافي', 'On time in a row': 'في الموعد متتالياً', 'Tasks done': 'مهام منجزة', 'With photo': 'مع صورة',
+        'Rooms cleaned': 'غرف نُظفت', 'Guest rating': 'تقييم الضيف', 'Leave days left': 'أيام إجازة متبقية', 'Leave waiting': 'إجازة بالانتظار',
+    },
+};
 // the page shows at once; the workplace name and circle arrive when the connection allows
 const cfgP = fetch(`${api}/api/public/hr/config?site=${encodeURIComponent(site)}`).then(r => r.json()).catch(() => null).then(c => { cfg = c; const el = document.querySelector('.sub'); if (el && !me && c?.name) el.textContent = c.name; return c; });
 startScreen();

@@ -982,6 +982,41 @@ async function lostRoute(p, m, url, req, env, me) {
 // workplace circle), leave and sick leave, and the day's tasks (assigned by the managers, started / done by the person, checked by a manager).
 // Desks and admins of a site manage it; view-only logins look. Everything per site.
 const HR_FACE_MAX = 0.5;          // face distance (128-number face descriptors): below = same person
+// HRM access (HRM → Access): what a PMS login may do in HRM, and for which departments. A login without its own row keeps what it had
+// before HRM access existed: a desk does everything but manage access, a read-only login looks. Site admins and owners are HRM admins.
+const HR_PERMS = ['staff.view', 'staff.edit', 'staff.delete', 'bio.view', 'attendance.view', 'attendance.edit', 'roster.edit', 'leave.approve', 'tasks.assign', 'tasks.verify', 'rooms.view', 'settings', 'access'];
+const HR_ROLES = {
+    admin: HR_PERMS,
+    manager: ['staff.view', 'staff.edit', 'bio.view', 'attendance.view', 'attendance.edit', 'roster.edit', 'leave.approve', 'tasks.assign', 'tasks.verify', 'rooms.view'],
+    supervisor: ['staff.view', 'attendance.view', 'leave.approve', 'tasks.assign', 'tasks.verify', 'rooms.view'],
+    viewer: ['staff.view', 'attendance.view', 'rooms.view'],
+    none: [],
+};
+const HR_VIEW_ONLY = new Set(['staff.view', 'attendance.view', 'rooms.view', 'bio.view']);
+async function hrPerms(env, me, site) {
+    me._hrp = me._hrp || {};
+    if (me._hrp[site]) return me._hrp[site];
+    let r;
+    if (me.role === 'admin' || (me.role === 'siteadmin' && me.site === site)) r = { role: 'admin', depts: null, can: [...HR_PERMS], own: false };
+    else {
+        const row = await env.DB.prepare('SELECT role, depts, perms FROM hr_access WHERE site = ? AND desk_id = ?').bind(site, me.id).first().catch(() => null);
+        if (row) { let d = null; try { d = JSON.parse(row.depts || 'null'); } catch { } r = { role: row.role, depts: Array.isArray(d) && d.length ? d : null, can: row.role === 'custom' ? JSON.parse(row.perms || '[]').filter(x => HR_PERMS.includes(x)) : [...(HR_ROLES[row.role] || [])], own: true }; }
+        else if (me.role === 'viewer' || me.site !== site) r = { role: 'viewer', depts: null, can: [...HR_ROLES.viewer], own: false };
+        else r = { role: 'desk', depts: null, can: HR_PERMS.filter(x => x !== 'access'), own: false };
+        if (me.role === 'viewer' || me.site !== site) r.can = r.can.filter(x => HR_VIEW_ONLY.has(x));   // a read-only login never changes anything
+    }
+    r.has = (x) => r.can.includes(x);
+    r.inDept = (d) => !r.depts || r.depts.some(x => x.toLowerCase() === String(d || '').trim().toLowerCase());
+    return (me._hrp[site] = r);
+}
+const hrNeed = (P, perm) => { if (!P.has(perm)) throw new HttpError(403, `You do not have HRM access for this (${perm}). Ask an HRM admin (HRM → Access).`); };
+/** the staff ids a login sees (its departments), or null = everyone */
+async function hrIds(env, P, site) {
+    if (!P.depts) return null;
+    const { results } = await env.DB.prepare('SELECT id, dept FROM hr_staff WHERE site = ?').bind(site).all();
+    return new Set(results.filter(x => P.inDept(x.dept)).map(x => x.id));
+}
+const HR_LANGS = ['bn', 'en', 'ur', 'ar'];
 const HR_DEFAULT = { makkah: { geo: { lat: 21.3984375, lng: 39.8654375, radius: 200, code: '9VX8+95 Makkah' } } };
 const HR_LEAVE_TYPES = ['annual', 'sick', 'emergency', 'unpaid', 'other'];
 const hrHm = (v) => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '';
@@ -992,7 +1027,7 @@ const hrPinHash = (site, pin) => sha256(`hr|${site}|${String(pin).trim()}|pms`);
 function hrSite(me, site) { const s = String(site || me.site); if (!SITES[s]) throw new HttpError(400, `Unknown site "${s}".`); return s; }
 async function hrSettings(env, site) {
     const r = await env.DB.prepare('SELECT value FROM settings WHERE key = ?').bind(`hr:${site}`).first();
-    const base = { geo: { lat: null, lng: null, radius: 200, code: '' }, faceMax: HR_FACE_MAX, annualDays: 21, otRate: 1.5, ...(HR_DEFAULT[site] || {}) };
+    const base = { geo: { lat: null, lng: null, radius: 200, code: '' }, faceMax: HR_FACE_MAX, annualDays: 21, otRate: 1.5, lang: 'bn', roomDepts: ['Housekeeping'], bioNudge: true, ...(HR_DEFAULT[site] || {}) };
     return r ? { ...base, ...JSON.parse(r.value) } : base;
 }
 const metres = (a, b) => { const R = 6371000, t = (x) => x * Math.PI / 180; const dLat = t(b.lat - a.lat), dLng = t(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLng / 2) ** 2; return Math.round(2 * R * Math.asin(Math.sqrt(h))); };
@@ -1004,10 +1039,20 @@ const okDesc = (d) => Array.isArray(d) && d.length === 128 && d.every(x => typeo
 /** the descriptors a phone sent: descriptors: [[128], …] (up to max) or descriptor: [128] */
 const descsOf = (b, max = 3) => (Array.isArray(b.descriptors) ? b.descriptors : b.descriptor ? [b.descriptor] : []).filter(okDesc).slice(0, max).map(d => d.map(x => Math.round(x * 1e5) / 1e5));
 const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length, app_seen: r.app_seen || null,
-    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
-async function hrAll(env, site) {
+    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
+    has_iqama_photo: !!(r.has_iqama_photo || r.iqama_photo), lang: r.lang || '', bio_at: r.bio_at || null, wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
+async function hrAll(env, site, me = null) {
+    const all = await hrAllRaw(env, site);
+    if (!me) return all;
+    const P = await hrPerms(env, me, site);
+    let staff = all.staff.filter(x => P.inDept(x.dept));
+    if (!P.has('bio.view')) staff = staff.map(x => ({ ...x, email: '', iqama_no: '', iqama_expiry: '', entry_date: '', exit_date: '', has_iqama_photo: false }));
+    return { ...all, staff, access: { role: P.role, depts: P.depts, can: P.can } };
+}
+async function hrAllRaw(env, site) {
     const [st, sh, ro] = await env.DB.batch([
         env.DB.prepare(`SELECT id, site, name, name_local, phone, emp_no, role_id, dept, photo, pin_hash, device_pin, wage, shift_id, active, joined_on, nationality, notes, updated_at,
+            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
             CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n,
             (SELECT MAX(last_seen) FROM hr_app_devices a WHERE a.staff_id = hr_staff.id) AS app_seen FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
         env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ? ORDER BY start').bind(site),
@@ -1017,23 +1062,70 @@ async function hrAll(env, site) {
 }
 async function hrRoute(p, m, url, req, env, me) {
     const W = (site) => assertWrite(me, site);
-    if (p === '/api/hr/data' && m === 'GET') { const site = hrSite(me, url.searchParams.get('site')); return json({ site, ...(await hrAll(env, site)), can_edit: me.role !== 'viewer' }); }
+    /** the login's HRM access on this site; with perm: refused without it (and a change needs a writing login) */
+    const need = async (site, perm) => { const P = await hrPerms(env, me, site); if (perm) { hrNeed(P, perm); if (!HR_VIEW_ONLY.has(perm)) W(site); } return P; };
+    if (p === '/api/hr/data' && m === 'GET') {
+        const site = hrSite(me, url.searchParams.get('site')); const P = await need(site);
+        if (!P.can.length) throw new HttpError(403, 'You have no HRM access on this site. Ask an HRM admin (HRM → Access).');
+        return json({ site, ...(await hrAll(env, site, me)), can_edit: P.has('staff.edit') });
+    }
+    // ---- HRM access: who may do what, for which departments ----
+    if (p === '/api/hr/access' && m === 'GET') {
+        const site = hrSite(me, url.searchParams.get('site')); await need(site, 'access');
+        const [d, a] = await env.DB.batch([env.DB.prepare(`SELECT id, name, role, site FROM desks WHERE (site = ? OR role = 'admin') AND COALESCE(disabled, 0) = 0 ORDER BY name`).bind(site),
+            env.DB.prepare('SELECT desk_id, role, depts, perms, updated_at FROM hr_access WHERE site = ?').bind(site)]);
+        return json({ desks: d.results, access: a.results.map(x => ({ ...x, depts: JSON.parse(x.depts || 'null'), perms: JSON.parse(x.perms || '[]') })), perms: HR_PERMS, roles: HR_ROLES });
+    }
+    if (p === '/api/hr/access' && m === 'PUT') {
+        const b = await body(req); const site = hrSite(me, b.site); await need(site, 'access');
+        const desk = await env.DB.prepare('SELECT id, name, role, site FROM desks WHERE id = ?').bind(Number(b.desk_id)).first(); if (!desk) throw new HttpError(400, 'Choose the login.');
+        if (b.role === 'default' || !b.role) await env.DB.prepare('DELETE FROM hr_access WHERE site = ? AND desk_id = ?').bind(site, desk.id).run();
+        else {
+            const role = ['admin', 'manager', 'supervisor', 'viewer', 'none', 'custom'].includes(b.role) ? b.role : 'viewer';
+            const depts = (Array.isArray(b.depts) ? b.depts : []).map(x => text(x, 60)).filter(Boolean).slice(0, 80);
+            const perms = (Array.isArray(b.perms) ? b.perms : []).filter(x => HR_PERMS.includes(x));
+            await env.DB.prepare(`INSERT INTO hr_access (site, desk_id, role, depts, perms, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(site, desk_id) DO UPDATE SET role = excluded.role, depts = excluded.depts, perms = excluded.perms, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+                .bind(site, desk.id, role, JSON.stringify(depts.length ? depts : null), JSON.stringify(perms), now(), me.id).run();
+        }
+        await auditStmt(env, me, 'hr-access', null, `${site}: HRM access of ${desk.name} → ${b.role || 'default'}${Array.isArray(b.depts) && b.depts.length ? ` (${b.depts.join(', ')})` : ''}`).run();
+        return json({ ok: true });
+    }
+    // ---- housekeeping: room cleaning logs (made on the staff page / app) ----
+    if (p === '/api/hr/room-logs' && m === 'GET') {
+        const site = hrSite(me, url.searchParams.get('site')); const P = await need(site, 'rooms.view'); const ids = await hrIds(env, P, site);
+        const from = hrDay(url.searchParams.get('from')) || riyadhNow().slice(0, 10), to = hrDay(url.searchParams.get('to')) || from;
+        const { results } = await env.DB.prepare(`SELECT id, staff_id, building, room, at, day, items, guest_name, guest_phone, rating, feedback, (signature != '') AS has_sign, (photo != '') AS has_photo FROM hr_room_logs WHERE site = ? AND day BETWEEN ? AND ? ORDER BY at DESC LIMIT 3000`).bind(site, from, to).all();
+        return json({ logs: results.filter(x => !ids || ids.has(x.staff_id)).map(x => ({ ...x, items: JSON.parse(x.items || '[]'), guest_phone: P.has('bio.view') ? x.guest_phone : (x.guest_phone ? '•••' + String(x.guest_phone).slice(-3) : '') })) });
+    }
+    let rl = /^\/api\/hr\/room-logs\/(\d+)$/.exec(p);
+    if (rl && m === 'GET') {
+        const r = await env.DB.prepare('SELECT * FROM hr_room_logs WHERE id = ?').bind(Number(rl[1])).first(); if (!r) throw new HttpError(404, 'Not found.');
+        await need(r.site, 'rooms.view'); return json({ signature: r.signature, photo: r.photo });
+    }
+    if (rl && m === 'DELETE') {
+        const r = await env.DB.prepare('SELECT * FROM hr_room_logs WHERE id = ?').bind(Number(rl[1])).first(); if (!r) throw new HttpError(404, 'Not found.');
+        await need(r.site, 'settings'); await env.DB.batch([env.DB.prepare('DELETE FROM hr_room_logs WHERE id = ?').bind(r.id), auditStmt(env, me, 'hr-room', null, `${r.site}: room cleaning log ${r.building} ${r.room} ${r.at} removed`)]);
+        return json({ ok: true });
+    }
     // ---- staff ----
     if (p === '/api/hr/staff' && m === 'POST') {
-        const b = await body(req); const site = hrSite(me, b.site); W(site);
+        const b = await body(req); const site = hrSite(me, b.site); const P = await need(site, 'staff.edit');
+        if (!P.inDept(b.dept)) throw new HttpError(403, `You manage only: ${P.depts.join(', ')} — choose one of those departments.`);
         const name = text(b.name, 80); if (!name) throw new HttpError(400, 'Enter the name.');
         const r = await env.DB.prepare(`INSERT INTO hr_staff (site, name, name_local, phone, emp_no, role_id, dept, photo, wage, shift_id, active, joined_on, nationality, notes, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`).bind(site, name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), hrPic(b.photo, 120e3),
             Number(b.wage) || 0, Number(b.shift_id) || null, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), now()).run();
         await auditStmt(env, me, 'hr-staff', null, `${site}: added ${name}`).run();
-        return json({ id: r.meta.last_row_id, ...(await hrAll(env, site)) }, 201);
+        return json({ id: r.meta.last_row_id, ...(await hrAll(env, site, me)) }, 201);
     }
-    let mm = /^\/api\/hr\/staff\/(\d+)(\/face|\/pin)?$/.exec(p);
+    let mm = /^\/api\/hr\/staff\/(\d+)(\/face|\/pin|\/bio)?$/.exec(p);
     if (mm) {
         const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ? AND deleted = 0').bind(Number(mm[1])).first();
         if (!s) throw new HttpError(404, 'No such person.');
-        W(s.site);
+        const P = await need(s.site, m === 'GET' ? 'staff.view' : m === 'DELETE' ? 'staff.delete' : mm[2] === '/bio' ? 'bio.view' : 'staff.edit');
+        if (!P.inDept(s.dept)) throw new HttpError(403, `${s.name} is not in your departments.`);
         const b = m === 'DELETE' || m === 'GET' ? {} : await body(req);
+        if (mm[2] === '/bio' && m === 'GET') return json({ iqama_photo: s.iqama_photo || '', email: s.email || '', iqama_no: s.iqama_no || '', iqama_expiry: s.iqama_expiry || '', entry_date: s.entry_date || '', exit_date: s.exit_date || '', phone: s.phone || '' });
         if (mm[2] === '/face' && m === 'GET') {   // the angle photos of the last enrollment
             let photos = []; try { photos = JSON.parse(s.face_photos || '[]'); } catch { }
             return json({ photos, n: faceSet(s.face).length });
@@ -1044,7 +1136,7 @@ async function hrRoute(p, m, url, req, env, me) {
             const photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 12).map(x => ({ angle: text(x?.angle, 20), photo: hrPic(x?.photo, 60e3) })).filter(x => x.photo);
             await env.DB.batch([env.DB.prepare('UPDATE hr_staff SET face = ?, face_photos = ?, photo = COALESCE(NULLIF(?, \'\'), photo), updated_at = ? WHERE id = ?').bind(JSON.stringify(ds), JSON.stringify(photos), hrPic(b.photo, 120e3), now(), s.id),
                 auditStmt(env, me, 'hr-staff', null, `${s.site}: face enrolled for ${s.name} (${ds.length} angle${ds.length === 1 ? '' : 's'})`)]);
-            return json(await hrAll(env, s.site));
+            return json(await hrAll(env, s.site, me));
         }
         if (mm[2] === '/pin' && m === 'POST') {
             // a new 4-digit PIN, shown once (the person types it on the check-in page); unique on the site
@@ -1058,13 +1150,23 @@ async function hrRoute(p, m, url, req, env, me) {
             throw new HttpError(500, 'Could not make a PIN. Try again.');
         }
         if (m === 'PUT') {
+            if (!P.inDept(b.dept)) throw new HttpError(403, `You manage only: ${P.depts.join(', ')}.`);
+            // biodata: changed here only by a login that may see it (others leave it as it is)
+            const bio = P.has('bio.view') ? hrBio(b, s) : hrBio({}, s);
+            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ? WHERE id = ?')
+                .bind(bio.email, bio.iqama_no, bio.iqama_expiry, bio.iqama_photo, bio.entry_date, bio.exit_date, HR_LANGS.includes(b.lang) ? b.lang : (b.lang === '' ? null : s.lang), s.id).run();
             await env.DB.batch([env.DB.prepare(`UPDATE hr_staff SET name = ?, name_local = ?, phone = ?, emp_no = ?, role_id = ?, dept = ?, photo = ?, wage = ?, shift_id = ?, active = ?, joined_on = ?, nationality = ?, notes = ?, updated_at = ? WHERE id = ?`)
                 .bind(text(b.name, 80) || s.name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), b.photo === undefined ? s.photo : hrPic(b.photo, 120e3), Number(b.wage) || 0,
                     Number(b.shift_id) || null, b.active === false ? 0 : 1, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), s.id),
                 auditStmt(env, me, 'hr-staff', null, `${s.site}: ${s.name} updated${b.active === false && s.active ? ' (made inactive)' : ''}`)]);
-            return json(await hrAll(env, s.site));
+            return json(await hrAll(env, s.site, me));
         }
-        if (m === 'DELETE') { await env.DB.batch([env.DB.prepare('UPDATE hr_staff SET deleted = 1, active = 0, updated_at = ? WHERE id = ?').bind(now(), s.id), auditStmt(env, me, 'hr-staff', null, `${s.site}: ${s.name} removed (records kept)`)]); return json(await hrAll(env, s.site)); }
+        if (m === 'DELETE') {   // removed from HRM: off the lists, the check-in, the machine links and the app; attendance and tasks stay in the history
+            await env.DB.batch([env.DB.prepare('UPDATE hr_staff SET deleted = 1, active = 0, device_pin = NULL, face = NULL, updated_at = ? WHERE id = ?').bind(now(), s.id),
+                env.DB.prepare('DELETE FROM hr_app_devices WHERE staff_id = ?').bind(s.id), env.DB.prepare('DELETE FROM hr_tokens WHERE staff_id = ?').bind(s.id),
+                auditStmt(env, me, 'hr-staff', null, `${s.site}: ${s.name} deleted from HRM (attendance history kept)`)]);
+            return json(await hrAll(env, s.site, me));
+        }
     }
     // ---- shifts and roles ----
     for (const [kind, table] of [['shifts', 'hr_shifts'], ['roles', 'hr_roles']]) {
@@ -1074,8 +1176,8 @@ async function hrRoute(p, m, url, req, env, me) {
         const id = Number(rx[1]) || 0;
         const cur = id ? await env.DB.prepare(`SELECT * FROM ${table} WHERE id = ?`).bind(id).first() : null;
         if (id && !cur) throw new HttpError(404, 'Not found.');
-        const site = cur ? cur.site : hrSite(me, b.site); W(site);
-        if (m === 'DELETE') { await env.DB.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(id).run(); return json(await hrAll(env, site)); }
+        const site = cur ? cur.site : hrSite(me, b.site); await need(site, 'settings');
+        if (m === 'DELETE') { await env.DB.prepare(`DELETE FROM ${table} WHERE id = ?`).bind(id).run(); return json(await hrAll(env, site, me)); }
         if (kind === 'shifts') {
             const v = [text(b.name, 40) || 'Shift', hrHm(b.start) || '08:00', hrHm(b.end) || '17:00', Math.max(0, Math.min(240, Number(b.break_min) || 0)), Math.max(0, Math.min(120, Number(b.grace_min) ?? 10)), JSON.stringify((Array.isArray(b.days) ? b.days : [0, 1, 2, 3, 4, 6]).filter(x => x >= 0 && x <= 6)), text(b.color, 9) || '#2563eb'];
             if (id) await env.DB.prepare('UPDATE hr_shifts SET name = ?, start = ?, "end" = ?, break_min = ?, grace_min = ?, days = ?, color = ? WHERE id = ?').bind(...v, id).run();
@@ -1086,29 +1188,34 @@ async function hrRoute(p, m, url, req, env, me) {
             if (id) await env.DB.prepare('UPDATE hr_roles SET title = ?, title_local = ?, duties = ?, skills = ? WHERE id = ?').bind(...v, id).run();
             else await env.DB.prepare('INSERT INTO hr_roles (site, title, title_local, duties, skills) VALUES (?, ?, ?, ?, ?)').bind(site, ...v).run();
         }
-        return json(await hrAll(env, site));
+        return json(await hrAll(env, site, me));
     }
     if (p === '/api/hr/settings' && m === 'PUT') {
-        const b = await body(req); const site = hrSite(me, b.site); W(site);
+        const b = await body(req); const site = hrSite(me, b.site); await need(site, 'settings');
         const cur = await hrSettings(env, site);
         const g = b.geo || {}, lat = Number(g.lat), lng = Number(g.lng);
         const next = { ...cur, geo: { lat: Number.isFinite(lat) && Math.abs(lat) <= 90 ? lat : cur.geo.lat, lng: Number.isFinite(lng) && Math.abs(lng) <= 180 ? lng : cur.geo.lng, radius: Math.max(30, Math.min(2000, Number(g.radius) || cur.geo.radius)), code: text(g.code, 60) },
             faceMax: Math.max(0.35, Math.min(0.65, Number(b.faceMax) || cur.faceMax)), annualDays: Math.max(0, Math.min(60, Number(b.annualDays) ?? cur.annualDays)), otRate: Math.max(1, Math.min(3, Number(b.otRate) || cur.otRate)),
             // departments in their order (every HRM view lists people department by department)
-            depts: Array.isArray(b.depts) ? [...new Set(b.depts.map(x => text(x, 60)).filter(Boolean))].slice(0, 80) : (cur.depts || []) };
+            depts: Array.isArray(b.depts) ? [...new Set(b.depts.map(x => text(x, 60)).filter(Boolean))].slice(0, 80) : (cur.depts || []),
+            // the staff page / app: its language unless a person chose their own; which departments log room cleaning; daily biodata reminders
+            lang: HR_LANGS.includes(b.lang) ? b.lang : (cur.lang || 'bn'),
+            roomDepts: Array.isArray(b.roomDepts) ? b.roomDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.roomDepts || ['Housekeeping']),
+            bioNudge: b.bioNudge === undefined ? cur.bioNudge !== false : !!b.bioNudge };
         await env.DB.batch([env.DB.prepare(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(`hr:${site}`, JSON.stringify(next), now(), me.id),
             auditStmt(env, me, 'hr-settings', null, `${site}: workplace ${next.geo.lat},${next.geo.lng} ±${next.geo.radius} m`)]);
-        return json(await hrAll(env, site));
+        return json(await hrAll(env, site, me));
     }
     // ---- roster ----
     if (p === '/api/hr/schedule' && m === 'GET') {
         const site = hrSite(me, url.searchParams.get('site')), from = hrDay(url.searchParams.get('from')), to = hrDay(url.searchParams.get('to'));
+        const P = await need(site); const ids = await hrIds(env, P, site);
         const { results } = await env.DB.prepare('SELECT day, staff_id, shift_id FROM hr_schedule WHERE site = ? AND day BETWEEN ? AND ?').bind(site, from, to).all();
-        return json({ entries: results });
+        return json({ entries: results.filter(x => !ids || ids.has(x.staff_id)) });
     }
     if (p === '/api/hr/schedule' && m === 'PUT') {
-        const b = await body(req); const site = hrSite(me, b.site); W(site);
-        const list = (Array.isArray(b.entries) ? b.entries : []).slice(0, 2000).filter(e => hrDay(e.day) && Number(e.staff_id));
+        const b = await body(req); const site = hrSite(me, b.site); const P = await need(site, 'roster.edit'); const ids = await hrIds(env, P, site);
+        const list = (Array.isArray(b.entries) ? b.entries : []).slice(0, 2000).filter(e => hrDay(e.day) && Number(e.staff_id) && (!ids || ids.has(Number(e.staff_id))));
         const stmts = list.map(e => e.shift_id === undefined ? env.DB.prepare('DELETE FROM hr_schedule WHERE site = ? AND day = ? AND staff_id = ?').bind(site, e.day, Number(e.staff_id))
             : env.DB.prepare('INSERT INTO hr_schedule (site, day, staff_id, shift_id) VALUES (?, ?, ?, ?) ON CONFLICT(site, day, staff_id) DO UPDATE SET shift_id = excluded.shift_id').bind(site, e.day, Number(e.staff_id), e.shift_id === null ? null : Number(e.shift_id)));
         for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
@@ -1117,14 +1224,17 @@ async function hrRoute(p, m, url, req, env, me) {
     // ---- attendance ----
     if (p === '/api/hr/attendance' && m === 'GET') {
         const site = hrSite(me, url.searchParams.get('site')), from = hrDay(url.searchParams.get('from')), to = hrDay(url.searchParams.get('to'));
+        const P = await need(site); const ids = await hrIds(env, P, site);
+        if (!P.has('attendance.view')) return json({ punches: [] });
         const { results } = await env.DB.prepare(`SELECT id, staff_id, kind, at, day, lat, lng, acc, dist, face_dist, blink, device, source, flags, note, (selfie != '') AS has_selfie FROM hr_attendance WHERE site = ? AND day BETWEEN ? AND ? ORDER BY at`).bind(site, from, to).all();
-        return json({ punches: results });
+        return json({ punches: results.filter(x => !ids || ids.has(x.staff_id)) });
     }
     mm = /^\/api\/hr\/attendance\/(\d+)(\/selfie)?$/.exec(p);
-    if (mm && m === 'GET') { const r = await env.DB.prepare('SELECT site, selfie FROM hr_attendance WHERE id = ?').bind(Number(mm[1])).first(); if (!r) throw new HttpError(404, 'Not found.'); hrSite(me, r.site); return json({ selfie: r.selfie }); }
+    if (mm && m === 'GET') { const r = await env.DB.prepare('SELECT site, selfie FROM hr_attendance WHERE id = ?').bind(Number(mm[1])).first(); if (!r) throw new HttpError(404, 'Not found.'); hrSite(me, r.site); await need(r.site, 'attendance.view'); return json({ selfie: r.selfie }); }
     if (p === '/api/hr/attendance' && m === 'POST') {   // a manager's own entry (forgotten punch …) — always marked as manual, with the reason
-        const b = await body(req); const site = hrSite(me, b.site); W(site);
-        const s = await env.DB.prepare('SELECT id, name FROM hr_staff WHERE id = ? AND site = ?').bind(Number(b.staff_id), site).first(); if (!s) throw new HttpError(400, 'Choose the person.');
+        const b = await body(req); const site = hrSite(me, b.site); const P = await need(site, 'attendance.edit');
+        const s = await env.DB.prepare('SELECT id, name, dept FROM hr_staff WHERE id = ? AND site = ?').bind(Number(b.staff_id), site).first(); if (!s) throw new HttpError(400, 'Choose the person.');
+        if (!P.inDept(s.dept)) throw new HttpError(403, `${s.name} is not in your departments.`);
         const at = String(b.at || ''); if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) throw new HttpError(400, 'Date and time?');
         const note = text(b.note, 300); if (!note) throw new HttpError(400, 'Give the reason.');
         const kind = ['in', 'out'].includes(b.kind) ? b.kind : 'in';
@@ -1133,22 +1243,27 @@ async function hrRoute(p, m, url, req, env, me) {
         return json({ ok: true });
     }
     if (mm && !mm[2] && m === 'DELETE') {
-        const r = await env.DB.prepare('SELECT a.*, s.name FROM hr_attendance a LEFT JOIN hr_staff s ON s.id = a.staff_id WHERE a.id = ?').bind(Number(mm[1])).first(); if (!r) throw new HttpError(404, 'Not found.'); W(r.site);
+        const r = await env.DB.prepare('SELECT a.*, s.name FROM hr_attendance a LEFT JOIN hr_staff s ON s.id = a.staff_id WHERE a.id = ?').bind(Number(mm[1])).first(); if (!r) throw new HttpError(404, 'Not found.'); await need(r.site, 'attendance.edit');
         await env.DB.batch([env.DB.prepare('DELETE FROM hr_attendance WHERE id = ?').bind(r.id), auditStmt(env, me, 'hr-attendance', null, `${r.site}: removed ${r.kind} of ${r.name} at ${r.at} (${r.source})`)]);
         return json({ ok: true });
     }
     // ---- leave ----
     if (p === '/api/hr/leaves' && m === 'GET') {
-        const site = hrSite(me, url.searchParams.get('site'));
-        const { results } = await env.DB.prepare(`SELECT l.id, l.staff_id, l.type, l.from_day, l.to_day, l.days, l.reason, l.status, l.via, l.created_at, l.decided_at, (l.photo != '') AS has_photo, d.name AS decided_by FROM hr_leaves l LEFT JOIN desks d ON d.id = l.decided_by WHERE l.site = ? ORDER BY l.from_day DESC LIMIT 2000`).bind(site).all();
-        return json({ leaves: results });
+        const site = hrSite(me, url.searchParams.get('site')); const P = await need(site); const ids = await hrIds(env, P, site);
+        const { results: all } = await env.DB.prepare(`SELECT l.id, l.staff_id, l.type, l.from_day, l.to_day, l.days, l.reason, l.status, l.via, l.created_at, l.decided_at, (l.photo != '') AS has_photo, d.name AS decided_by FROM hr_leaves l LEFT JOIN desks d ON d.id = l.decided_by WHERE l.site = ? ORDER BY l.from_day DESC LIMIT 2000`).bind(site).all();
+        return json({ leaves: all.filter(x => !ids || ids.has(x.staff_id)) });
     }
-    if (p === '/api/hr/leaves' && m === 'POST') { const b = await body(req); const site = hrSite(me, b.site); W(site); await hrAddLeave(env, site, Number(b.staff_id), b, 'desk', me); return json({ ok: true }); }
+    if (p === '/api/hr/leaves' && m === 'POST') {
+        const b = await body(req); const site = hrSite(me, b.site); const P = await need(site, 'leave.approve'); const ids = await hrIds(env, P, site);
+        if (ids && !ids.has(Number(b.staff_id))) throw new HttpError(403, 'This person is not in your departments.');
+        await hrAddLeave(env, site, Number(b.staff_id), b, 'desk', me); return json({ ok: true });
+    }
     mm = /^\/api\/hr\/leaves\/(\d+)(\/photo)?$/.exec(p);
     if (mm) {
         const l = await env.DB.prepare('SELECT l.*, s.name FROM hr_leaves l LEFT JOIN hr_staff s ON s.id = l.staff_id WHERE l.id = ?').bind(Number(mm[1])).first(); if (!l) throw new HttpError(404, 'Not found.');
-        if (mm[2] && m === 'GET') { hrSite(me, l.site); return json({ photo: l.photo }); }
-        W(l.site);
+        if (mm[2] && m === 'GET') { hrSite(me, l.site); await need(l.site); return json({ photo: l.photo }); }
+        const P = await need(l.site, 'leave.approve'); const ids = await hrIds(env, P, l.site);
+        if (ids && !ids.has(l.staff_id)) throw new HttpError(403, `${l.name} is not in your departments.`);
         if (m === 'PUT') {
             const b = await body(req); const status = ['approved', 'rejected', 'pending', 'cancelled'].includes(b.status) ? b.status : l.status;
             await env.DB.batch([env.DB.prepare('UPDATE hr_leaves SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?').bind(status, me.id, now(), l.id), auditStmt(env, me, 'hr-leave', null, `${l.site}: ${l.type} leave of ${l.name} ${l.from_day}→${l.to_day} ${status}`)]);
@@ -1158,11 +1273,14 @@ async function hrRoute(p, m, url, req, env, me) {
     // ---- tasks ----
     if (p === '/api/hr/tasks' && m === 'GET') {
         const site = hrSite(me, url.searchParams.get('site')), from = hrDay(url.searchParams.get('from')), to = hrDay(url.searchParams.get('to'));
-        const { results } = await env.DB.prepare(`SELECT t.*, (t.photo != '') AS has_photo, d.name AS verified_name FROM hr_tasks t LEFT JOIN desks d ON d.id = t.verified_by WHERE t.site = ? AND t.day BETWEEN ? AND ? ORDER BY t.day, t.due`).bind(site, from, to).all();
+        const P = await need(site); const ids = await hrIds(env, P, site);
+        const { results: all } = await env.DB.prepare(`SELECT t.*, (t.photo != '') AS has_photo, d.name AS verified_name FROM hr_tasks t LEFT JOIN desks d ON d.id = t.verified_by WHERE t.site = ? AND t.day BETWEEN ? AND ? ORDER BY t.day, t.due`).bind(site, from, to).all();
+        const results = ids ? all.filter(t => { const a = JSON.parse(t.staff_ids || '[]'); return !a.length || a.some(id => ids.has(id)); }) : all;
         return json({ tasks: results.map(t => ({ ...t, photo: undefined, staff_ids: JSON.parse(t.staff_ids || '[]'), checklist: JSON.parse(t.checklist || '[]') })) });
     }
     if (p === '/api/hr/tasks' && m === 'POST') {
-        const b = await body(req); const site = hrSite(me, b.site); W(site);
+        const b = await body(req); const site = hrSite(me, b.site); const P = await need(site, 'tasks.assign'); const ids = await hrIds(env, P, site);
+        if (ids && (Array.isArray(b.staff_ids) ? b.staff_ids : []).some(id => !ids.has(Number(id)))) throw new HttpError(403, 'Some of these people are not in your departments.');
         const days = (Array.isArray(b.days) && b.days.length ? b.days : [b.day]).map(hrDay).filter(Boolean).slice(0, 62);
         if (!days.length) throw new HttpError(400, 'Choose the day.');
         const title = text(b.title, 120); if (!title) throw new HttpError(400, 'What is the task?');
@@ -1176,10 +1294,11 @@ async function hrRoute(p, m, url, req, env, me) {
     mm = /^\/api\/hr\/tasks\/(\d+)(\/photo)?$/.exec(p);
     if (mm) {
         const t = await env.DB.prepare('SELECT * FROM hr_tasks WHERE id = ?').bind(Number(mm[1])).first(); if (!t) throw new HttpError(404, 'Not found.');
-        if (mm[2] && m === 'GET') { hrSite(me, t.site); return json({ photo: t.photo }); }
-        W(t.site);
+        if (mm[2] && m === 'GET') { hrSite(me, t.site); await need(t.site); return json({ photo: t.photo }); }
+        if (m === 'DELETE') await need(t.site, 'tasks.assign');
         if (m === 'DELETE') { await env.DB.prepare('DELETE FROM hr_tasks WHERE id = ?').bind(t.id).run(); return json({ ok: true }); }
         const b = await body(req);
+        await need(t.site, b.action === 'verify' || b.action === 'redo' ? 'tasks.verify' : 'tasks.assign');
         if (b.action === 'verify') await env.DB.prepare(`UPDATE hr_tasks SET status = 'verified', verified_by = ?, verified_at = ?, note = ? WHERE id = ?`).bind(me.id, now(), text(b.note, 300) || t.note, t.id).run();
         else if (b.action === 'redo') await env.DB.prepare(`UPDATE hr_tasks SET status = 'open', done_at = NULL, note = ? WHERE id = ?`).bind(text(b.note, 300) || 'Please do it again', t.id).run();
         else {
@@ -1297,13 +1416,13 @@ async function hrDevices(env, site) {
     return { devices: dv.results, users: us.results, pins: lg.results, cmds: cm.results };
 }
 async function hrDevRoute(p, m, url, req, env, me) {
-    const W = (site) => assertWrite(me, site);
+    const W = async (site) => { assertWrite(me, site); hrNeed(await hrPerms(env, me, site), 'settings'); };
     if (p === '/api/hr/devices' && m === 'GET') { const site = hrSite(me, url.searchParams.get('site')); return json(await hrDevices(env, site)); }
     let mm = /^\/api\/hr\/devices\/([A-Za-z0-9_-]{1,40})(\/cmd)?$/.exec(p);
     if (mm) {
         const dev = await env.DB.prepare('SELECT * FROM hr_devices WHERE sn = ?').bind(mm[1]).first(); if (!dev) throw new HttpError(404, 'No such machine.');
         const b = m === 'DELETE' ? {} : await body(req);
-        const site = dev.site || hrSite(me, b.site); W(site);
+        const site = dev.site || hrSite(me, b.site); await W(site);
         if (!mm[2] && m === 'PUT') {   // link to the site / rename / count punches from a day
             const from = hrDay(b.from_day) || dev.from_day || riyadhNow().slice(0, 10);
             await env.DB.batch([env.DB.prepare('UPDATE hr_devices SET site = ?, name = ?, from_day = ? WHERE sn = ?').bind(site, text(b.name, 60) || dev.name || 'Punching machine', from, dev.sn),
@@ -1338,17 +1457,17 @@ async function hrDevRoute(p, m, url, req, env, me) {
         }
     }
     if (p === '/api/hr/device-pin' && m === 'PUT') {   // link a machine user number to a staff member (or unlink with pin '')
-        const b = await body(req); const site = hrSite(me, b.site); W(site);
+        const b = await body(req); const site = hrSite(me, b.site); await W(site);
         const s = await env.DB.prepare('SELECT id, name FROM hr_staff WHERE id = ? AND site = ? AND deleted = 0').bind(Number(b.staff_id), site).first(); if (!s) throw new HttpError(400, 'Choose the person.');
         const pin = text(b.pin, 20) || null;
         await env.DB.batch([...(pin ? [env.DB.prepare('UPDATE hr_staff SET device_pin = NULL WHERE site = ? AND device_pin = ? AND id != ?').bind(site, pin, s.id)] : []),
             env.DB.prepare('UPDATE hr_staff SET device_pin = ?, updated_at = ? WHERE id = ?').bind(pin, now(), s.id),
             auditStmt(env, me, 'hr-device', null, pin ? `${site}: machine no. ${pin} → ${s.name}` : `${site}: ${s.name} unlinked from the machine`)]);
         if (pin) await hrDevApplySite(env, site);
-        return json({ ...(await hrDevices(env, site)), ...(await hrAll(env, site)) });
+        return json({ ...(await hrDevices(env, site)), ...(await hrAll(env, site, me)) });
     }
     if (p === '/api/hr/device-staff' && m === 'POST') {   // add machine users as new staff (already linked to their number)
-        const b = await body(req); const site = hrSite(me, b.site); W(site);
+        const b = await body(req); const site = hrSite(me, b.site); await W(site);
         const list = (Array.isArray(b.users) ? b.users : []).slice(0, 300).map(u => ({ pin: text(u.pin, 20), name: text(u.name, 80) })).filter(u => u.pin);
         const { results: taken } = await env.DB.prepare('SELECT device_pin FROM hr_staff WHERE site = ? AND deleted = 0 AND device_pin IS NOT NULL').bind(site).all();
         const have = new Set(taken.map(r => r.device_pin)), t = now();
@@ -1356,11 +1475,29 @@ async function hrDevRoute(p, m, url, req, env, me) {
         for (let i = 0; i < stmts.length; i += 90) await env.DB.batch(stmts.slice(i, i + 90));
         await auditStmt(env, me, 'hr-device', null, `${site}: ${stmts.length} staff added from the punching machine`).run();
         await hrDevApplySite(env, site);
-        return json({ added: stmts.length, ...(await hrDevices(env, site)), ...(await hrAll(env, site)) });
+        return json({ added: stmts.length, ...(await hrDevices(env, site)), ...(await hrAll(env, site, me)) });
     }
     return null;
 }
 
+/** biodata from a form (the person or a manager): phone, e-mail, Iqama number / photo / expiry, entry and exit dates — kept as they were when not sent */
+function hrBio(b, s) {
+    const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
+    const digits = (v, min, max, what) => { const d = String(v || '').replace(/[^\d+]/g, ''); if (d && (d.replace('+', '').length < min || d.length > max)) throw new HttpError(400, `${what}: check the number.`); return d; };
+    const email = has('email') ? String(b.email || '').trim().slice(0, 120) : (s.email || '');
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpError(400, 'E-mail: check it.');
+    return {
+        phone: has('phone') ? digits(b.phone, 7, 16, 'Phone') : (s.phone || ''),
+        email,
+        iqama_no: has('iqama_no') ? digits(b.iqama_no, 6, 15, 'Iqama') : (s.iqama_no || ''),
+        iqama_expiry: has('iqama_expiry') ? (hrDay(b.iqama_expiry) || '') : (s.iqama_expiry || ''),
+        iqama_photo: has('iqama_photo') ? hrPic(b.iqama_photo, 260e3) : (s.iqama_photo || ''),
+        entry_date: has('entry_date') ? (hrDay(b.entry_date) || '') : (s.entry_date || ''),
+        exit_date: has('exit_date') ? (hrDay(b.exit_date) || '') : (s.exit_date || ''),
+    };
+}
+const HR_BIO_FIELDS = ['phone', 'email', 'iqama_no', 'iqama_photo', 'iqama_expiry', 'entry_date', 'exit_date'];
+const hrBioMissing = (s) => HR_BIO_FIELDS.filter(k => !s[k]);
 async function hrAddLeave(env, site, staffId, b, via, me) {
     const s = await env.DB.prepare('SELECT id, name FROM hr_staff WHERE id = ? AND site = ? AND deleted = 0').bind(staffId, site).first(); if (!s) throw new HttpError(400, 'Choose the person.');
     const from = hrDay(b.from_day), to = hrDay(b.to_day) || from; if (!from || to < from) throw new HttpError(400, 'Choose the dates.');
@@ -1376,7 +1513,7 @@ async function hrPublic(p, m, url, req, env) {
     if (p === '/api/public/hr/config' && m === 'GET') {
         const site = String(url.searchParams.get('site') || ''); if (!SITES[site]) throw new HttpError(400, 'Unknown site.');
         const st = await hrSettings(env, site);
-        return json({ site, name: SITES[site], geo: st.geo, faceLogin: true });
+        return json({ site, name: SITES[site], geo: st.geo, faceLogin: true, lang: st.lang || 'bn' });
     }
     const b = await body(req);
     const site = String(b.site || ''); if (!SITES[site]) throw new HttpError(400, 'Unknown site.');
@@ -1441,7 +1578,8 @@ async function hrPublic(p, m, url, req, env) {
                 env.DB.prepare(`SELECT id, type, from_day, to_day, days, status, decided_at FROM hr_leaves WHERE staff_id = ? AND status IN ('approved', 'rejected') AND decided_at >= ? ORDER BY decided_at DESC LIMIT 10`).bind(s.id, new Date(Date.now() - 7 * 864e5).toISOString()),
             ]);
             const tasks = ta.results.filter(t => JSON.parse(t.staff_ids || '[]').includes(s.id)).map(t => ({ ...t, staff_ids: undefined, checklist: JSON.parse(t.checklist || '[]') }));
-            return json({ me: { id: s.id, name: s.name, name_local: s.name_local }, tasks, leaves: le.results, at: t0 });
+            const st = await hrSettings(env, site);
+            return json({ me: { id: s.id, name: s.name, name_local: s.name_local }, tasks, leaves: le.results, at: t0, lang: s.lang || st.lang || 'bn', bio_missing: st.bioNudge === false ? 0 : hrBioMissing(s).length });
         }
         if (p === '/api/public/hr/app/task') {   // from the task shown over the screen: Start / Done (photo optional)
             const t = await env.DB.prepare('SELECT * FROM hr_tasks WHERE id = ? AND site = ?').bind(Number(b.task_id), site).first();
@@ -1479,6 +1617,34 @@ async function hrPublic(p, m, url, req, env) {
     const s = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ? AND deleted = 0 AND active = 1').bind(tk.staff_id).first();
     if (!s) throw new HttpError(401, 'Not active.');
     const day = riyadhNow().slice(0, 10);
+    if (p === '/api/public/hr/bio' && m === 'POST') {   // the person's own details (all optional) and their language
+        const bio = hrBio(b, s);
+        const lang = HR_LANGS.includes(b.lang) ? b.lang : s.lang;
+        await env.DB.prepare('UPDATE hr_staff SET phone = ?, email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, bio_at = ?, updated_at = ? WHERE id = ?')
+            .bind(bio.phone, bio.email, bio.iqama_no, bio.iqama_expiry, bio.iqama_photo, bio.entry_date, bio.exit_date, lang || null, Object.keys(b).some(k => HR_BIO_FIELDS.includes(k)) ? now() : s.bio_at, now(), s.id).run();
+        const s2 = await env.DB.prepare('SELECT * FROM hr_staff WHERE id = ?').bind(s.id).first();
+        return json(await hrMine(env, site, s2, day));
+    }
+    if (p === '/api/public/hr/me/stats' && m === 'POST') return json(await hrStats(env, site, s));
+    if (p === '/api/public/hr/rooms' && m === 'POST') {   // the rooms of the site's buildings, for the room cleaning log
+        const { results } = await env.DB.prepare('SELECT name, data FROM buildings WHERE site = ? AND deleted = 0 ORDER BY sort, name').bind(site).all();
+        const day0 = riyadhNow().slice(0, 10);
+        const { results: done } = await env.DB.prepare('SELECT building, room, MAX(at) AS at FROM hr_room_logs WHERE site = ? AND day = ? GROUP BY building, room').bind(site, day0).all();
+        return json({ buildings: results.map(r => { let d = {}; try { d = JSON.parse(r.data); } catch { }
+            return { name: r.name, rooms: (d.rooms || []).filter(x => x && x.active !== false && !x.handed).map(x => String(x.room_no ?? x.room ?? x.no ?? '').trim()).filter(Boolean) }; }).filter(x => x.rooms.length),
+            done: done.map(x => ({ building: x.building, room: x.room, at: x.at })) });
+    }
+    if (p === '/api/public/hr/room-log' && m === 'POST') {   // housekeeping: a room cleaned — what was done, the guest's sign, name, phone and feedback (all but the room optional)
+        const st = await hrSettings(env, site);
+        if (!(st.roomDepts || []).some(d => d.toLowerCase() === String(s.dept || '').trim().toLowerCase())) throw new HttpError(403, 'Room cleaning log is for housekeeping. / শুধু হাউসকিপিং।');
+        const room = text(b.room, 20), building = text(b.building, 60); if (!room) throw new HttpError(400, 'Choose the room. / রুম বাছুন।');
+        const items = (Array.isArray(b.items) ? b.items : []).map(x => text(x, 30)).filter(Boolean).slice(0, 20);
+        const rating = Math.max(0, Math.min(5, Math.round(Number(b.rating) || 0)));
+        const at = riyadhNow().slice(0, 16);
+        const r = await env.DB.prepare(`INSERT INTO hr_room_logs (site, staff_id, building, room, at, day, items, guest_name, guest_phone, signature, rating, feedback, photo, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .bind(site, s.id, building, room, at, at.slice(0, 10), JSON.stringify(items), text(b.guest_name, 80), String(b.guest_phone || '').replace(/[^\d+]/g, '').slice(0, 16), hrPic(b.signature, 120e3), rating || null, text(b.feedback, 500), hrPic(b.photo, 200e3), now()).run();
+        return json({ ok: true, id: r.meta.last_row_id, at, ...(await hrMine(env, site, s, day)) });
+    }
     if (p === '/api/public/hr/punch' && m === 'POST') {
         const st = await hrSettings(env, site);
         if (!s.face) throw new HttpError(400, 'Your face is not registered — ask the manager. / আপনার চেহারা নিবন্ধিত নয়, ম্যানেজারকে বলুন।');
@@ -1538,6 +1704,52 @@ async function hrLastPunch(env, staffId) {
     const since = new Date(Date.now() + 3 * 3600e3 - 16 * 3600e3).toISOString().slice(0, 16);
     return env.DB.prepare(`SELECT kind, at, day FROM hr_attendance WHERE staff_id = ? AND kind IN ('in', 'out') AND at >= ? ORDER BY at DESC, id DESC LIMIT 1`).bind(staffId, since).first();
 }
+/** The person's own dashboard: this month (Saudi calendar) — days worked, hours, late, absent, overtime, tasks, rooms cleaned with the
+ *  guests' rating, leave taken and left this year, and the run of days on time. Absent = a shift day before today with no check-in and no leave. */
+async function hrStats(env, site, s) {
+    const nowS = riyadhNow(), today = nowS.slice(0, 10), month = today.slice(0, 8) + '01', year = today.slice(0, 4);
+    const back = new Date(Date.parse(today + 'T12:00:00Z') - 40 * 864e5).toISOString().slice(0, 10);
+    const [pu, sh, sc, lv, ta, rm] = await env.DB.batch([
+        env.DB.prepare(`SELECT kind, at, day FROM hr_attendance WHERE staff_id = ? AND day >= ? AND kind IN ('in', 'out') ORDER BY at`).bind(s.id, back),
+        env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ?').bind(site),
+        env.DB.prepare('SELECT day, shift_id FROM hr_schedule WHERE staff_id = ? AND day >= ?').bind(s.id, back),
+        env.DB.prepare(`SELECT type, from_day, to_day, days, status FROM hr_leaves WHERE staff_id = ? AND to_day >= ?`).bind(s.id, year + '-01-01'),
+        env.DB.prepare(`SELECT status, day, need_photo, (photo != '') AS has_photo, started_at, done_at, minutes, staff_ids FROM hr_tasks WHERE site = ? AND day >= ? AND staff_ids LIKE ?`).bind(site, month, `%${s.id}%`),
+        env.DB.prepare('SELECT rating FROM hr_room_logs WHERE staff_id = ? AND day >= ?').bind(s.id, month),
+    ]);
+    const shifts = sh.results.map(x => ({ ...x, days: JSON.parse(x.days || '[]') })), roster = new Map(sc.results.map(x => [x.day, x.shift_id]));
+    const mins = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
+    const dow = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
+    const shiftOf = (d) => { if (roster.has(d)) { const id = roster.get(d); return id == null ? null : shifts.find(x => x.id === id) || null; } const x = shifts.find(y => y.id === s.shift_id); return x && x.days.includes(dow(d)) ? x : null; };
+    const onLeave = (d) => lv.results.some(l => l.status === 'approved' && l.from_day <= d && l.to_day >= d);
+    const days = []; for (let d = month; d <= today; d = new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)) days.push(d);
+    let worked = 0, present = 0, late = 0, lateMin = 0, absent = 0, ot = 0, leaveDays = 0;
+    const perDay = days.map(d => {
+        const ps = pu.results.filter(p => p.day === d), sf = shiftOf(d);
+        let w = 0, open = null; for (const p of ps) { if (p.kind === 'in') open = open || p; else if (open) { w += Math.max(0, (Date.parse(p.at + ':00Z') - Date.parse(open.at + ':00Z')) / 60000); open = null; } }
+        if (open && d === today) w += Math.max(0, (Date.parse(nowS.slice(0, 16) + ':00Z') - Date.parse(open.at + ':00Z')) / 60000);
+        const first = ps.find(p => p.kind === 'in');
+        let lt = 0, planned = 0;
+        if (sf) { const st = mins(sf.start), en0 = mins(sf.end), en = en0 <= st ? en0 + 1440 : en0; planned = en - st - (sf.break_min || 0); if (first) { const f = mins(first.at.slice(11, 16)); if (f > st + (sf.grace_min || 0)) lt = f - st; } if (w > 300) w = Math.max(0, w - (sf.break_min || 0)); }
+        const lv1 = onLeave(d), status = lv1 ? 'leave' : first ? (lt ? 'late' : 'present') : sf && d < today ? 'absent' : sf ? 'upcoming' : 'off';
+        if (first) present++; if (lt) { late++; lateMin += lt; } if (status === 'absent') absent++; if (lv1) leaveDays++;
+        worked += w; ot += sf ? Math.max(0, w - planned) : 0;
+        return { day: d, status, in: first ? first.at.slice(11, 16) : '', worked: Math.round(w) };
+    });
+    let streak = 0; for (const x of [...perDay].reverse()) { if (x.status === 'upcoming' || x.status === 'off' || x.status === 'leave') continue; if (x.status === 'present') streak++; else break; }
+    const mine = ta.results.filter(t => JSON.parse(t.staff_ids || '[]').includes(s.id));
+    const done = mine.filter(t => t.status === 'done' || t.status === 'verified');
+    const st = await hrSettings(env, site);
+    const annual = lv.results.filter(l => l.type === 'annual' && l.status === 'approved' && l.from_day.startsWith(year)).reduce((n, l) => n + l.days, 0);
+    const ratings = rm.results.map(x => x.rating).filter(Boolean);
+    return {
+        month, today, days: perDay,
+        attendance: { present, late, lateMin, absent, worked: Math.round(worked), overtime: Math.round(ot), leave: leaveDays, streak, shiftDays: perDay.filter(x => x.status !== 'off' && x.status !== 'upcoming').length },
+        tasks: { given: mine.length, done: done.length, verified: mine.filter(t => t.status === 'verified').length, photos: done.filter(t => t.has_photo).length },
+        rooms: { cleaned: rm.results.length, rating: ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null, rated: ratings.length },
+        leave: { annualTaken: annual, annualLeft: Math.max(0, (st.annualDays ?? 21) - annual), pending: lv.results.filter(l => l.status === 'pending').length },
+    };
+}
 async function hrMine(env, site, s, day) {
     const since = new Date(Date.now() + 3 * 3600e3 - 16 * 3600e3).toISOString().slice(0, 16);
     const [pu, ta, le] = await env.DB.batch([
@@ -1548,7 +1760,13 @@ async function hrMine(env, site, s, day) {
     const tasks = ta.results.filter(t => JSON.parse(t.staff_ids || '[]').includes(s.id)).map(t => ({ ...t, staff_ids: undefined, checklist: JSON.parse(t.checklist || '[]') }));
     const last = pu.results[pu.results.length - 1];
     const open = last && last.kind === 'in' && last.at >= since;
-    return { me: { id: s.id, name: s.name, name_local: s.name_local, photo: s.photo, has_face: !!s.face }, today: pu.results, next: open ? 'out' : 'in', tasks, leaves: le.results };
+    const st = await hrSettings(env, site);
+    const roomLog = (st.roomDepts || []).some(d => d.toLowerCase() === String(s.dept || '').trim().toLowerCase());
+    const rooms = roomLog ? (await env.DB.prepare('SELECT COUNT(*) AS n FROM hr_room_logs WHERE staff_id = ? AND day = ?').bind(s.id, day).first())?.n || 0 : 0;
+    return { me: { id: s.id, name: s.name, name_local: s.name_local, photo: s.photo, has_face: !!s.face, dept: s.dept || '', lang: s.lang || '', emp_no: s.emp_no || '' },
+        today: pu.results, next: open ? 'out' : 'in', tasks, leaves: le.results, lang: s.lang || st.lang || 'bn',
+        bio: { phone: s.phone || '', email: s.email || '', iqama_no: s.iqama_no || '', iqama_expiry: s.iqama_expiry || '', has_iqama_photo: !!s.iqama_photo, entry_date: s.entry_date || '', exit_date: s.exit_date || '', missing: hrBioMissing(s), nudge: st.bioNudge !== false },
+        room_log: roomLog, rooms_today: rooms };
 }
 
 function rowToSlip(r) {

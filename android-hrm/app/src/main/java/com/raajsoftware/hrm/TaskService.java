@@ -47,7 +47,7 @@ public class TaskService extends Service {
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
         Notification n = new Notification.Builder(this, Hrm.CH_WATCH).setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("HRM ✓ " + Hrm.name(this)).setContentText("কাজ এলে জানানো হবে · You will be told of new tasks")
+                .setContentTitle("HRM ✓ " + Hrm.name(this)).setContentText(Hrm.t(this, "running"))
                 .setContentIntent(open(0)).setOngoing(true).build();
         if (Hrm.newer(29)) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC); else startForeground(1, n);
         if (Hrm.key(this).isEmpty()) { stopSelf(); return START_NOT_STICKY; }
@@ -70,6 +70,15 @@ public class TaskService extends Service {
             return;
         }
         SharedPreferences p = Hrm.prefs(this);
+        if (!r.optString("lang").isEmpty() && !p.contains("lang")) p.edit().putString("lang", r.optString("lang")).apply();
+        int bioMissing = r.optInt("bio_missing", 0);
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+        if (bioMissing > 0 && hour >= 9 && hour < 21 && !today.equals(p.getString("bioDay", ""))) {   // the "add your details" reminder: once a day, in the daytime
+            p.edit().putString("bioDay", today).apply();
+            getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, Hrm.CH_LEAVE).setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("🪪📞 " + Hrm.t(this, "bio")).setContentText(Hrm.t(this, "biotext")).setContentIntent(open(3)).setAutoCancel(true).build());
+        }
         Set<String> seen = new HashSet<>(p.getStringSet("seen", new HashSet<>()));
         Set<String> shown = new HashSet<>(p.getStringSet("shown", new HashSet<>()));   // "taskId:when last shown over the screen"
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -104,7 +113,7 @@ public class TaskService extends Service {
             boolean ok = "approved".equals(l.optString("status"));
             String dates = dm(l.optString("from_day")) + (l.optString("to_day").equals(l.optString("from_day")) ? "" : " → " + dm(l.optString("to_day")));
             nm.notify(5000 + (int) (l.getLong("id") % 100000), new Notification.Builder(this, Hrm.CH_LEAVE).setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle(ok ? "✅ ছুটি মঞ্জুর · Leave approved" : "❌ ছুটি মঞ্জুর হয়নি · Leave refused")
+                    .setContentTitle(ok ? "✅ " + Hrm.t(this, "leaveok") : "❌ " + Hrm.t(this, "leaveno"))
                     .setContentText("📅 " + dates).setStyle(new Notification.BigTextStyle().bigText((ok ? "✅✅✅  " : "❌❌❌  ") + "📅 " + dates))
                     .setContentIntent(open(2)).setAutoCancel(true).build());
         }
@@ -114,10 +123,10 @@ public class TaskService extends Service {
     private void notifyTask(NotificationManager nm, JSONObject task) throws Exception {
         String bn = task.optString("title_local"), en = task.optString("title");
         String where = task.optString("place"), due = task.optString("due");
-        String body = (bn.isEmpty() ? en : bn + "\n" + en) + (where.isEmpty() ? "" : "\n📍 " + where) + (due.isEmpty() ? "" : "\n⏰ " + due);
+        String body = (bn.isEmpty() || !"bn".equals(Hrm.lang(this)) ? en : bn + "\n" + en) + (where.isEmpty() ? "" : "\n📍 " + where) + (due.isEmpty() ? "" : "\n⏰ " + due);
         nm.notify(1000 + (int) (task.getLong("id") % 100000), new Notification.Builder(this, Hrm.CH_TASK).setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(("high".equals(task.optString("priority")) ? "⚠️ " : "") + "📋 নতুন কাজ · New task")
-                .setContentText(bn.isEmpty() ? en : bn).setStyle(new Notification.BigTextStyle().bigText(body))
+                .setContentTitle(("high".equals(task.optString("priority")) ? "⚠️ " : "") + "📋 " + Hrm.t(this, "new"))
+                .setContentText("bn".equals(Hrm.lang(this)) && !bn.isEmpty() ? bn : en).setStyle(new Notification.BigTextStyle().bigText(body))
                 .setCategory(Notification.CATEGORY_REMINDER).setContentIntent(open(1)).setAutoCancel(true).build());
     }
     private static String dm(String d) { return d.length() >= 10 ? Integer.parseInt(d.substring(8, 10)) + "/" + Integer.parseInt(d.substring(5, 7)) : d; }
