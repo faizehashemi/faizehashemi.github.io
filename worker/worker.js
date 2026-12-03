@@ -1205,7 +1205,8 @@ async function hrRoute(p, m, url, req, env, me) {
             lang: HR_LANGS.includes(b.lang) ? b.lang : (cur.lang || 'bn'),
             roomDepts: Array.isArray(b.roomDepts) ? b.roomDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.roomDepts || ['Housekeeping']),
             bioNudge: b.bioNudge === undefined ? cur.bioNudge !== false : !!b.bioNudge,
-            graceMin: b.graceMin === undefined ? (cur.graceMin ?? 10) : Math.max(0, Math.min(120, Math.round(Number(b.graceMin) || 0))) };
+            graceMin: b.graceMin === undefined ? (cur.graceMin ?? 10) : Math.max(0, Math.min(120, Math.round(Number(b.graceMin) || 0))),
+            dupMin: b.dupMin === undefined ? (cur.dupMin ?? 15) : Math.max(0, Math.min(240, Math.round(Number(b.dupMin) || 0))) };
         await env.DB.batch([env.DB.prepare(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(`hr:${site}`, JSON.stringify(next), now(), me.id),
             auditStmt(env, me, 'hr-settings', null, `${site}: workplace ${next.geo.lat},${next.geo.lng} ±${next.geo.radius} m`)]);
         return json(await hrAll(env, site, me));
@@ -1373,6 +1374,7 @@ async function iclock(p, m, url, req, env) {
         return devTxt(`OK: ${lines.length}`);   // photos, fingerprint / face templates …: not kept
     }
     if (p === '/iclock/getrequest') {
+        if (dev.site && (await env.DB.prepare('SELECT 1 FROM hr_device_log WHERE sn = ? AND att_id IS NULL AND at >= ? LIMIT 1').bind(sn, dev.from_day || '0000').first())) await hrDevApply(env, sn, 120);
         const info = url.searchParams.get('INFO'); if (info) await env.DB.prepare('UPDATE hr_devices SET info = ? WHERE sn = ?').bind(text(info, 300), sn).run();
         const { results } = await env.DB.prepare('SELECT id, cmd FROM hr_device_cmds WHERE sn = ? AND sent_at IS NULL ORDER BY id LIMIT 20').bind(sn).all();
         if (!results.length) return devTxt('OK');
@@ -1389,20 +1391,41 @@ async function iclock(p, m, url, req, env) {
 }
 /** Raw machine punches → IN / OUT for linked people (in time order; a second scan within 3 minutes is ignored;
  *  "check-out / break-out / OT-out" keys give OUT, otherwise it flips: an IN open for less than 14 hours closes as OUT on the IN's day — night shifts work). */
+/**
+ * IN or OUT for a machine punch, from the person's working hours (the machine itself does not say): the punch belongs to the work day whose
+ * hours (From – To, the roster's for that day or the usual ones) it falls near — from 4 h before From to 6 h after To — and it is an IN in the
+ * first half of those hours, an OUT in the second half. So one forgotten punch can never flip every later in / out (it did with plain
+ * in-out-in-out until 2026-12-03). null when the person has no hours: then the old in / out alternation decides.
+ */
+async function hrPunchPlan(env, r, at) {
+    const D = at.slice(0, 10), Y = new Date(Date.parse(D + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+    const { results } = await env.DB.prepare('SELECT day, start, "end" FROM hr_schedule WHERE staff_id = ? AND day IN (?, ?)').bind(r.staff_id, Y, D).all();
+    const hoursOn = (d) => { const e = results.find(x => x.day === d); if (e && e.start && e.end) return e; return r.work_start && r.work_end ? { start: r.work_start, end: r.work_end } : null; };
+    const t = Date.parse(at + ':00Z');
+    for (const d of [D, Y]) {
+        const h = hoursOn(d); if (!h) continue;
+        const S = Date.parse(`${d}T${h.start}:00Z`); let E = Date.parse(`${d}T${h.end}:00Z`); if (E <= S) E += 864e5;
+        if (t >= S - 4 * 3600e3 && t <= E + 6 * 3600e3) return { kind: t < (S + E) / 2 ? 'in' : 'out', day: d };
+    }
+    return null;
+}
 async function hrDevApply(env, sn, limit = 150) {
     const dev = await env.DB.prepare('SELECT * FROM hr_devices WHERE sn = ?').bind(sn).first();
     if (!dev || !dev.site) return 0;
-    const { results } = await env.DB.prepare(`SELECT l.pin, l.at, l.status, l.verify, s.id AS staff_id FROM hr_device_log l JOIN hr_staff s ON s.site = ? AND s.device_pin = l.pin AND s.deleted = 0
+    const st = await hrSettings(env, dev.site);
+    const dup = Math.max(0, Math.min(240, Number(st.dupMin ?? 15)));   // HRM → Settings: a repeat punch within this many minutes is not counted
+    const { results } = await env.DB.prepare(`SELECT l.pin, l.at, l.status, l.verify, s.id AS staff_id, s.work_start, s.work_end FROM hr_device_log l JOIN hr_staff s ON s.site = ? AND s.device_pin = l.pin AND s.deleted = 0
         WHERE l.sn = ? AND l.att_id IS NULL AND l.at >= ? ORDER BY l.at LIMIT ?`).bind(dev.site, sn, dev.from_day || '0000', limit).all();
     for (const r of results) {
         const at = r.at.slice(0, 16).replace(' ', 'T');
         const prev = await env.DB.prepare(`SELECT kind, at, day FROM hr_attendance WHERE staff_id = ? AND kind IN ('in', 'out') AND at <= ? ORDER BY at DESC, id DESC LIMIT 1`).bind(r.staff_id, at).first();
         const gap = prev ? (Date.parse(at + ':00Z') - Date.parse(prev.at + ':00Z')) / 60000 : 1e9;
         let attId = 0;
-        if (gap >= 3) {
+        if (gap >= dup) {
+            const plan = await hrPunchPlan(env, r, at);
             const open = !!prev && prev.kind === 'in' && gap < 14 * 60;
-            const kind = [1, 2, 5].includes(r.status) || open ? 'out' : 'in';
-            const day = kind === 'out' && open ? prev.day : at.slice(0, 10);
+            const kind = plan ? plan.kind : [1, 2, 5].includes(r.status) || open ? 'out' : 'in';
+            const day = plan ? plan.day : kind === 'out' && open ? prev.day : at.slice(0, 10);
             const ins = await env.DB.prepare(`INSERT INTO hr_attendance (site, staff_id, kind, at, day, selfie, device, source, flags, note) VALUES (?, ?, ?, ?, ?, '', ?, 'machine', ?, '')`)
                 .bind(dev.site, r.staff_id, kind, at, day, dev.name || sn, DEV_VERIFY[r.verify] || '').run();
             attId = ins.meta.last_row_id;
@@ -1429,6 +1452,14 @@ async function hrDevRoute(p, m, url, req, env, me) {
         const dev = await env.DB.prepare('SELECT * FROM hr_devices WHERE sn = ?').bind(mm[1]).first(); if (!dev) throw new HttpError(404, 'No such machine.');
         const b = m === 'DELETE' ? {} : await body(req);
         const site = dev.site || hrSite(me, b.site); await W(site);
+        if (mm[2] && m === 'POST' && b.action === 'rebuild') {   // work out every punch again with the current rules (hours, duplicate window)
+            await env.DB.batch([env.DB.prepare(`DELETE FROM hr_attendance WHERE site = ? AND source = 'machine' AND device = ?`).bind(site, dev.name || dev.sn),
+                env.DB.prepare('UPDATE hr_device_log SET att_id = NULL WHERE sn = ?').bind(dev.sn),
+                auditStmt(env, me, 'hr-device', null, `${site}: punches of ${dev.name || dev.sn} worked out again with the current rules`)]);
+            let n = 0; for (let i = 0; i < 3; i++) { const k = await hrDevApply(env, dev.sn, 120); n += k; if (!k) break; }
+            const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM hr_device_log WHERE sn = ? AND att_id IS NULL AND at >= ?').bind(dev.sn, dev.from_day || '0000').first();
+            return json({ ...(await hrDevices(env, site)), done: n, left: left.n });
+        }
         if (!mm[2] && m === 'PUT') {   // link to the site / rename / count punches from a day
             const from = hrDay(b.from_day) || dev.from_day || riyadhNow().slice(0, 10);
             await env.DB.batch([env.DB.prepare('UPDATE hr_devices SET site = ?, name = ?, from_day = ? WHERE sn = ?').bind(site, text(b.name, 60) || dev.name || 'Punching machine', from, dev.sn),

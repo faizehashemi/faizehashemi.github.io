@@ -58,8 +58,8 @@ public class MainActivity extends Activity {
     /** First run: which hotel — two big buttons */
     private void pickSite() {
         LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); l.setGravity(Gravity.CENTER); l.setPadding(dp(24), dp(24), dp(24), dp(24));
-        l.setBackgroundColor(Color.parseColor("#0B1020"));
-        TextView t = new TextView(this); t.setText("🏨\nকোন হোটেল?\nWhich hotel?"); t.setTextColor(Color.WHITE); t.setTextSize(28); t.setGravity(Gravity.CENTER); t.setTypeface(Typeface.DEFAULT_BOLD);
+        l.setBackgroundColor(Color.parseColor("#FFF7EC"));
+        TextView t = new TextView(this); t.setText("🏨\nকোন হোটেল?\nWhich hotel?"); t.setTextColor(Color.parseColor("#1F2937")); t.setTextSize(28); t.setGravity(Gravity.CENTER); t.setTypeface(Typeface.DEFAULT_BOLD);
         l.addView(t, new LinearLayout.LayoutParams(-1, -2));
         String[][] sites = {{"makkah", "🕋  মক্কা · Makkah"}, {"medina", "🕌  মদিনা · Madina"}};
         for (String[] s : sites) {
@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     @SuppressLint("SetJavaScriptEnabled")
     private void start() {
         web = new WebView(this);
-        web.setBackgroundColor(Color.parseColor("#0B1020"));
+        web.setBackgroundColor(Color.parseColor("#FFF7EC"));
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false); s.setGeolocationEnabled(true);
@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
 
     private void askPermissions() {
         List<String> want = new ArrayList<>();
-        for (String p : new String[]{Manifest.permission.CAMERA, Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION})
+        for (String p : new String[]{Manifest.permission.CAMERA})   // no location since 1.2 (attendance is on the punching machine)
             if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) want.add(p);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) want.add(Manifest.permission.POST_NOTIFICATIONS);
         if (!want.isEmpty()) requestPermissions(want.toArray(new String[0]), REQ_PERMS);

@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-    <meta name="theme-color" content="#0b1020">
+    <meta name="theme-color" content="#fff3e6">
     <title>Attendance · হাজিরা</title>
     <!--
       HR check-in page (public link, no PMS login): https://pms.raajsoftware.com/hr/?site=makkah — no PIN: the face says who it is.
@@ -90,6 +90,35 @@
         @keyframes pulse { 50% { transform: scale(1.06); } }
         .scan .x { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .2); color: #fff; font-size: 24px; }
         .scan.light .x { background: #0b102022; color: #0b1020; }
+        /* ---- light, cheerful theme (2026-12-03): warm gradient, white cards, bright buttons; the camera scan stays dark ---- */
+        html, body { background: #fff7ec; color: #1f2937; }
+        body { background: radial-gradient(60% 40% at 0% 0%, #ffe3c2 0%, transparent 70%), radial-gradient(50% 35% at 100% 10%, #ffd6e7 0%, transparent 70%),
+            radial-gradient(70% 50% at 50% 100%, #d7f0ff 0%, transparent 70%), linear-gradient(180deg, #fff9f0 0%, #fff3f7 55%, #eef8ff 100%); background-attachment: fixed; min-height: 100vh; }
+        h1 { font-size: 30px; font-weight: 900; background: linear-gradient(90deg, #ea580c, #db2777 55%, #7c3aed); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        h1 .en { -webkit-text-fill-color: #6b7280; } h1 .bn { -webkit-text-fill-color: transparent; }
+        .sub, .mh { color: #c2410c; font-weight: 700; } .en { color: #6b7280; }
+        .card, .field, .tile, .wait { background: #fff; color: #1f2937; border: 1px solid #f6e2c8; box-shadow: 0 10px 28px -14px rgba(194, 65, 12, .28); }
+        .wait { border-radius: 24px; } .wait .ic { animation: bob 1.2s ease-in-out infinite; } @keyframes bob { 50% { transform: translateY(-8px); } }
+        .big { box-shadow: 0 12px 24px -12px rgba(0, 0, 0, .35); transition: transform .12s; } .big:active { transform: scale(.97); }
+        .g { background: linear-gradient(135deg, #86efac, #22c55e); } .r { background: linear-gradient(135deg, #fecdd3, #fb7185); } .y { background: linear-gradient(135deg, #fef08a, #fbbf24); }
+        .b { background: linear-gradient(135deg, #bfdbfe, #60a5fa); } .p { background: linear-gradient(135deg, #e9d5ff, #a78bfa); } .w { background: #fff; border: 2px solid #fde4c4; }
+        .hero { min-height: 130px; }
+        .me img, .me .ph { border: 5px solid #fff; box-shadow: 0 0 0 4px #fbbf24, 0 14px 30px -10px rgba(234, 88, 12, .45); background: #fff1dc; }
+        .me b { color: #111827; }
+        .tile, .tile.g, .tile.y, .tile.r { background: #fff; } .tile { border-top-width: 5px; } .tile.g { background: linear-gradient(180deg, #f0fdf4, #fff 60%); } .tile.y { background: linear-gradient(180deg, #fffbeb, #fff 60%); } .tile.r { background: linear-gradient(180deg, #fff1f2, #fff 60%); } .tile > small, .tile b small { color: #6b7280; } .tile b { color: #111827; }
+        .langs button { background: #fff; color: #1f2937; border: 2px solid #fcd9a8; box-shadow: 0 4px 10px -6px rgba(0, 0, 0, .2); } .langs button.on { background: #d1fae5; border-color: #22c55e; }
+        .field input, .search, input[type=date] { background: #fffbf5; border: 2px solid #f6dcb8; color: #111827; }
+        .chip { background: #ffe4e6; } .chip.ok { background: #d1fae5; }
+        .row2 { border-bottom-color: #f6e8d4; } .row2 span { color: #4b5563; }
+        .types button, .floors button, .rooms button, .clean button, .faces button, .days button { background: #fff; border: 2px solid #f6e2c8; box-shadow: 0 6px 14px -10px rgba(0, 0, 0, .35); color: #1f2937; }
+        .types button.on, .floors button.on, .clean button.on, .faces button.on, .days button.on { border-color: #22c55e; background: #dcfce7; }
+        .rooms button.done { background: #bbf7d0; border-color: #22c55e; }
+        .task { background: #fff; border: 1px solid #f6e2c8; border-inline-start: 6px solid #fbbf24; box-shadow: 0 10px 24px -14px rgba(0, 0, 0, .3); }
+        .cal span { box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .08); } .legend { color: #4b5563; }
+        .back { color: #6b7280; font-weight: 600; } .err { color: #dc2626; }
+        .bar { background: #fde7c4; } .bar i { background: linear-gradient(90deg, #f59e0b, #ec4899); }
+        .result { box-shadow: 0 14px 30px -14px rgba(0, 0, 0, .35); }
+        .sig { border: 2px dashed #f6c98f; }
     </style>
 </head>
 <body>
@@ -161,12 +190,12 @@ const where = () => new Promise(res => {
 });
 const metres = (a, b) => { const R = 6371000, t = (x) => x * Math.PI / 180, dLat = t(b.lat - a.lat), dLng = t(b.lng - a.lng); const h = Math.sin(dLat / 2) ** 2 + Math.cos(t(a.lat)) * Math.cos(t(b.lat)) * Math.sin(dLng / 2) ** 2; return Math.round(2 * R * Math.asin(Math.sqrt(h))); };
 async function whereScreen() {
-    if (!cfg) { app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">⏳</div><div style="font-size:22px;font-weight:800">${T('সংযোগ হচ্ছে…', 'Connecting…')}</div></div>`; await Promise.race([cfgP, new Promise(r => setTimeout(r, 10000))]); }
+    if (!cfg) { app.innerHTML = `<div class="result wait"><div class="ic">⏳</div><div style="font-size:22px;font-weight:800">${T('সংযোগ হচ্ছে…', 'Connecting…')}</div></div>`; await Promise.race([cfgP, new Promise(r => setTimeout(r, 10000))]); }
     if (!cfg) return result(false, T('ইন্টারনেট সংযোগ নেই', 'No internet — check the connection'));
     const g = cfg.geo;
     if (!g || g.lat == null) return scan();   // no workplace circle set: the server decides
     if (pos && Date.now() - posAt < 60000) return scan();
-    app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">📍</div><div style="font-size:22px;font-weight:800">${T('আপনার লোকেশন দেখা হচ্ছে…', 'Checking your location…')}</div></div>`;
+    app.innerHTML = `<div class="result wait"><div class="ic">📍</div><div style="font-size:22px;font-weight:800">${T('আপনার লোকেশন দেখা হচ্ছে…', 'Checking your location…')}</div></div>`;
     const r = await where();
     const refresh = (ic, bn, en, extra = '') => {
         beep(false);
@@ -353,7 +382,7 @@ function bioForm() {
 // ---- my dashboard: this month in big tiles, the month as coloured days, my details ----
 async function dashboard() {
     resetSoon(180000);
-    app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">📊</div>${T('একটু অপেক্ষা…', 'Please wait…')}</div>`;
+    app.innerHTML = `<div class="result wait"><div class="ic">📊</div>${T('একটু অপেক্ষা…', 'Please wait…')}</div>`;
     let d; try { d = await post('/api/public/hr/me/stats', {}); } catch (e) { return result(false, esc(e.message)); }
     const A = d.attendance, H = (m) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
     const tile = (ic, v, bn, en, cls = '') => `<div class="tile ${cls}"><span class="ti">${ic}</span><b>${v}</b><small>${L1(bn, en)}</small></div>`;
@@ -383,7 +412,7 @@ const CLEAN = [['bed', '🛏️', 'বিছানা', 'Bed'], ['bath', '🚿',
     ['floor', '🧹', 'মেঝে', 'Floor'], ['dust', '🪟', 'ধুলো', 'Dusting'], ['amenities', '🧴', 'সাবান / শ্যাম্পু', 'Soap / amenities'], ['water', '💧', 'পানি', 'Water']];
 async function rooms() {
     resetSoon(600000);
-    app.innerHTML = `<div class="result" style="background:#151c33"><div class="ic">🧹</div>${T('একটু অপেক্ষা…', 'Please wait…')}</div>`;
+    app.innerHTML = `<div class="result wait"><div class="ic">🧹</div>${T('একটু অপেক্ষা…', 'Please wait…')}</div>`;
     let R; try { R = await post('/api/public/hr/rooms', {}); } catch (e) { return result(false, esc(e.message)); }
     if (!R.buildings.length) return result(false, T('কোনো রুম নেই', 'No rooms set up yet (Rooms & Buildings)'));
     const done = new Set(R.done.map(x => `${x.building}|${x.room}`));
