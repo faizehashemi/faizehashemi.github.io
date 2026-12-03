@@ -241,6 +241,17 @@ textarea.invalid { border-color: var(--danger); }
 // The bot token lives in the Cloudflare Worker "chat-notify" as a secret, never in this public file.
 const NOTIFY_URL = "https://chat-notify.tkamlapur.workers.dev/";
 
+/* Every request is also kept in the PMS (Rooms → Maintenance & services; the HRM app rings housekeeping). Best effort, in the background:
+   Telegram stays the main channel, so a PMS hiccup never stops a request. */
+const PMS_URL = "https://pms-api.tkamlapur.workers.dev/api/public/service-request";
+function logToPMS(req) {
+    try { fetch(PMS_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site: "makkah", ...req }), keepalive: !req.photo }).catch(() => {}); } catch (e) { }
+}
+// the photo for the PMS: smaller (at most 1000 px) so it fits
+function smallPhoto(file) {
+    return new Promise(res => { if (!file) return res(""); const i = new Image(); i.onload = () => { const k = Math.min(1, 1000 / Math.max(i.width, i.height)), c = document.createElement("canvas"); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL("image/jpeg", 0.68)); }; i.onerror = () => res(""); i.src = URL.createObjectURL(file); });
+}
+
 const BUILDINGS = {
     "Mohammedi Makan": ["B2 Floor", "B1 Floor", "LG Floor", "UG Floor", "MP Floor", "DH Floor", "PR Floor", "S Floor", "5th Floor", "6th Floor", "7th Floor", "8th Floor", "9th Floor", "10th Floor", "11th Floor", "12th Floor", "13th Floor", "14th Floor", "15th Floor", "16th Floor", "17th Floor"],
     "Mufaddal Makan": ["B1 Floor", "G Floor", "1st Floor", "2nd Floor", "3rd Floor", "4th Floor", "5th Floor", "6th Floor", "7th Floor"],
@@ -594,6 +605,8 @@ async function submitQuery() {
 
     try {
         await forwardToTelegramWithQuery(state.room, state.building, state.floor, userQuery, state.image);
+        const sent = { room: state.room, building: state.building, area: state.floor, text: userQuery, image: state.image };
+        smallPhoto(sent.image).then(photo => logToPMS({ source: "staffbot", kind: "staff", room: sent.room, building: sent.building, area: sent.area, text: sent.text, photo }));
         state.sending = false;
         go(3);
     } catch (error) {

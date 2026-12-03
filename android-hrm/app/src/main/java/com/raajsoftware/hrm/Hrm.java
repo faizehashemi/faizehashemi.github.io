@@ -30,7 +30,7 @@ final class Hrm {
     static final String PAGE = "https://pms.raajsoftware.com/hr/";
     static final String API = "https://pms-api.tkamlapur.workers.dev";
     static final String VERSION_URL = "https://pms.raajsoftware.com/hrm/downloads/version.json";
-    static final String CH_TASK = "tasks", CH_LEAVE = "leave", CH_WATCH = "watch";
+    static final String CH_TASK = "tasks", CH_LEAVE = "leave", CH_WATCH = "watch", CH_REQ = "requests2";
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("hrm", Context.MODE_PRIVATE); }
     static String key(Context c) { return prefs(c).getString("key", ""); }
@@ -54,6 +54,11 @@ final class Hrm {
         w("running", "কাজ এলে জানানো হবে", "You will be told of new tasks", "نیا کام آنے پر بتایا جائے گا", "سيتم إعلامك بالمهام الجديدة");
         w("leaveok", "ছুটি মঞ্জুর", "Leave approved", "چھٹی منظور", "تمت الموافقة على الإجازة");
         w("leaveno", "ছুটি মঞ্জুর হয়নি", "Leave refused", "چھٹی نامنظور", "رُفضت الإجازة");
+        w("newreq", "নতুন অনুরোধ!", "NEW REQUEST!", "نئی درخواست!", "طلب جديد!");
+        w("going", "আমি যাচ্ছি", "I'm going", "میں جا رہا ہوں", "أنا ذاهب");
+        w("silence", "চুপ", "Quiet", "خاموش", "صامت");
+        w("yours", "আপনার দায়িত্ব", "It's yours", "آپ کی ذمہ داری", "إنه لك");
+        w("takenby", "নিয়েছে", "Taken by", "لے لیا", "أخذه");
         w("bio", "আপনার তথ্য দিন", "Add your details", "اپنی معلومات دیں", "أضف بياناتك");
         w("biotext", "ফোন, ইকামা, তারিখ — অ্যাপ খুলুন", "Phone, Iqama, dates — open the app", "فون، اقامہ، تاریخیں — ایپ کھولیں", "الهاتف، الإقامة، التواريخ — افتح التطبيق");
     }
@@ -114,6 +119,12 @@ final class Hrm {
         NotificationChannel l = new NotificationChannel(CH_LEAVE, "ছুটি · Leave", NotificationManager.IMPORTANCE_HIGH);
         l.enableVibration(true);
         nm.createNotificationChannel(l);
+        // guest / staff requests: the ALARM sound, so it is heard over everything
+        NotificationChannel q = new NotificationChannel(CH_REQ, "অনুরোধ · Requests (ringing)", NotificationManager.IMPORTANCE_HIGH);
+        q.enableVibration(true); q.setVibrationPattern(new long[]{0, 900, 400, 900, 400, 1500});
+        q.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM), new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+        q.setBypassDnd(true);
+        nm.createNotificationChannel(q);
         NotificationChannel w = new NotificationChannel(CH_WATCH, "HRM চালু · HRM running", NotificationManager.IMPORTANCE_MIN);
         w.setShowBadge(false);
         nm.createNotificationChannel(w);

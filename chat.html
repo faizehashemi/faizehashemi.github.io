@@ -341,6 +341,13 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.45; }
    ===================================================================== */
 const NOTIFY_URL = "https://chat-notify.tkamlapur.workers.dev/";
 
+/* Every request is also kept in the PMS (Rooms → Maintenance & services; the HRM app rings housekeeping). Best effort, in the background:
+   Telegram stays the main channel, so a PMS hiccup never stops a request. */
+const PMS_URL = "https://pms-api.tkamlapur.workers.dev/api/public/service-request";
+function logToPMS(req) {
+    try { fetch(PMS_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site: "makkah", ...req }), keepalive: !req.photo }).catch(() => {}); } catch (e) { }
+}
+
 function getRoomNumber() {
     const urlParams = new URLSearchParams(window.location.search);
     return urlParams.get('room'); // Get the 'room' parameter
@@ -767,6 +774,9 @@ async function submitRequest() {
     document.getElementById('err').innerHTML = "";
     try {
         await sendToTelegram(MESSAGES[draft.kind](draft));
+        logToPMS({ source: "helpline", kind: draft.kind, room: userRoomNumber,
+            item: draft.kind === "livechat" || draft.kind === "feedback" ? "" : draft.label, slot: draft.slot || "",
+            phone: draft.kind === "livechat" ? draft.item : "", text: draft.kind === "feedback" ? draft.item : "" });
         sending = false;
         // replace the review screen so Back from "done" can't re-send
         view = { name: "done" };

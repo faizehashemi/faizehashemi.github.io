@@ -581,3 +581,9 @@ CREATE INDEX IF NOT EXISTS hr_room_logs_day ON hr_room_logs (site, day);
 -- ALTER TABLE hr_staff ADD COLUMN work_start TEXT; ALTER TABLE hr_staff ADD COLUMN work_end TEXT; ALTER TABLE hr_staff ADD COLUMN off_days TEXT;
 -- ALTER TABLE hr_schedule ADD COLUMN start TEXT; ALTER TABLE hr_schedule ADD COLUMN "end" TEXT;
 -- 2026-12-02: departments merged (Mawaid, Housekeeping, Saudi); the original kept in sub_dept — ALTER TABLE hr_staff ADD COLUMN sub_dept TEXT;
+
+-- 2026-12-03: Rooms → Maintenance & services — requests from the guest helpline (chat.html) and the staff maintenance bot (index.html)
+CREATE TABLE IF NOT EXISTS service_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, room TEXT NOT NULL, building TEXT NOT NULL DEFAULT '',
+    area TEXT NOT NULL DEFAULT '', item TEXT NOT NULL DEFAULT '', slot TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'new', history TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', taken_by TEXT, taken_by_id INTEGER, taken_at TEXT, done_by TEXT, done_at TEXT, created_at TEXT NOT NULL, ip TEXT);
+CREATE INDEX IF NOT EXISTS service_requests_site ON service_requests (site, status, created_at);

@@ -14,6 +14,7 @@ export const PAGES: Record<string, () => Promise<PageModule>> = {
     reports: () => import('@/pages/reports/ReportsPage'),
     hr: () => import('@/pages/hr/HrPage'),
     'lost-found': () => import('@/pages/lost-found/LostFoundPage'),
+    services: () => import('@/pages/services/ServicesPage'),
     'slip-builder': () => import('@/pages/slip-builder/SlipBuilderPage'),
     'menu-card': () => import('@/pages/menu-card/MenuCardPage'),
     performance: () => import('@/pages/performance/PerformancePage'),

@@ -504,6 +504,7 @@ async function route(req, env) {
     { const mm = p.match(/^\/api\/public\/signage\/media\/([a-z0-9]{8,32})$/); if (mm && (m === 'GET' || m === 'HEAD')) return getMedia(req, env, mm[1]); }
     if (p === '/api/public/chat-notify' && m === 'POST') return chatNotify(req, env); // no login: guest chatbot
     if (p.startsWith('/iclock/')) return iclock(p, m, url, req, env);   // no login: ZKTeco punching machines (HR → Settings → Punching machines)
+    if (p === '/api/public/service-request' && m === 'POST') return serviceRequestIn(req, env);   // no login: the Mohammedi Makan helpline (chat.html) and the staff maintenance bot (index.html)
     if (p.startsWith('/api/public/hr/')) { const r = await hrPublic(p, m, url, req, env); if (r) return r; }   // no login: the HR check-in page (PIN, selfie, location)
     { const mj = p.match(/^\/api\/ai\/jobs\/(\d+)\/report$/); if (mj && m === 'POST') return aiJobReport(req, env, mj[1]); } // GitHub workflow, shared secret
 
@@ -596,6 +597,7 @@ async function route(req, env) {
     if (p === '/api/transport' && m === 'DELETE') return deleteTransport(url, env, me);
 
     if (p.startsWith('/api/laundry/')) { const r = await laundryRoute(p, m, url, req, env, me); if (r) return r; }
+    if (p.startsWith('/api/services')) { const r = await servicesRoute(p, m, url, req, env, me); if (r) return r; }
     if (p.startsWith('/api/hr/')) { const r = (await hrDevRoute(p, m, url, req, env, me)) || (await hrRoute(p, m, url, req, env, me)); if (r) return r; }
 
     if (p === '/api/buildings' && m === 'GET') return listBuildings(env);
@@ -976,6 +978,67 @@ async function lostRoute(p, m, url, req, env, me) {
     return null;
 }
 
+/* ======================= Rooms → Maintenance & services (guest helpline + staff bot) =======================
+   The helpline (faizehashemi.github.io/chat.html?room=…: maintenance, room service, call back, feedback) and the staff maintenance bot
+   (index.html?room=<name>: building → issue → text + photo) still send to the Telegram group through chat-notify; each request is also
+   kept here, so the PMS page shows them as a dashboard and the HRM app rings the departments in HRM → Settings (Housekeeping by default):
+   new → taken (by whom) → done. Status changes are kept in `history`. */
+const SVC_KINDS = ['maintenance', 'roomservice', 'livechat', 'feedback', 'staff'];
+const SVC_LABEL = { maintenance: 'Maintenance', roomservice: 'Room service', livechat: 'Call back', feedback: 'Feedback', staff: 'Staff report' };
+async function serviceRequestIn(req, env) {
+    const ip = req.headers.get('CF-Connecting-IP') || 'x';
+    const key = `svc|${ip}`, f = await env.DB.prepare('SELECT n, until FROM hr_pin_fails WHERE key = ?').bind(key).first();
+    const win = new Date(Date.now() - 10 * 60e3).toISOString();
+    const n = f && f.until && f.until > win ? f.n + 1 : 1;   // at most 40 requests in 10 minutes from one address
+    await env.DB.prepare('INSERT INTO hr_pin_fails (key, n, until) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = excluded.n, until = excluded.until').bind(key, n, n === 1 ? now() : f.until).run();
+    if (n > 40) throw new HttpError(429, 'Too many requests — please wait a few minutes.');
+    const b = await body(req);
+    const kind = SVC_KINDS.includes(b.kind) ? b.kind : 'maintenance';
+    const room = text(b.room, 60);
+    if (!room) throw new HttpError(400, 'The room is missing.');
+    const site = SITES[b.site] ? b.site : 'makkah';
+    const at = now();
+    const v = { source: b.source === 'staffbot' ? 'staffbot' : 'helpline', building: text(b.building, 60), area: text(b.area, 80), item: text(b.item, 300), slot: text(b.slot, 60), phone: text(b.phone, 30), text: text(b.text, 3000) };
+    let photo = ''; try { photo = hrPic(b.photo, 600e3); } catch { photo = ''; }
+    const r = await env.DB.prepare(`INSERT INTO service_requests (site, source, kind, room, building, area, item, slot, phone, text, photo, status, history, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)`)
+        .bind(site, v.source, kind, room, v.building, v.area, v.item, v.slot, v.phone, v.text, photo, JSON.stringify([{ at, action: 'new', by: v.source === 'staffbot' ? room : 'Guest' }]), at, ip).run();
+    const what = [v.area, v.item, v.slot].filter(Boolean).join(' · ') || v.text.slice(0, 80);
+    await activityStmt(env, { id: null, name: v.source === 'staffbot' ? 'Staff bot' : 'Guest helpline' }, site, 'service', { grp: `${v.source === 'staffbot' ? '' : 'Room '}${room}${v.building ? ' · ' + v.building : ''}`, text: `🛎️ ${SVC_LABEL[kind]}: ${what}` }).run().catch(() => { });
+    return json({ ok: true, id: r.meta.last_row_id });
+}
+const rowToSvc = (r) => ({ ...r, photo: undefined, ip: undefined, has_photo: !!r.has_photo, history: (() => { try { return JSON.parse(r.history || '[]'); } catch { return []; } })() });
+async function svcSet(env, r, status, by, note = '', staffId = null) {
+    const t = now(), h = rowToSvc(r).history;
+    h.push({ at: t, action: status, by, ...(note ? { note } : {}) });
+    await env.DB.prepare(`UPDATE service_requests SET status = ?, history = ?, note = CASE WHEN ? != '' THEN ? ELSE note END,
+        taken_at = CASE WHEN ? = 'taken' THEN ? ELSE taken_at END, taken_by = CASE WHEN ? = 'taken' THEN ? ELSE taken_by END, taken_by_id = CASE WHEN ? = 'taken' THEN ? ELSE taken_by_id END,
+        done_at = CASE WHEN ? = 'done' THEN ? ELSE done_at END, done_by = CASE WHEN ? = 'done' THEN ? ELSE done_by END WHERE id = ?`)
+        .bind(status, JSON.stringify(h.slice(-40)), note, note, status, t, status, by, status, staffId, status, t, status, by, r.id).run();
+}
+async function servicesRoute(p, m, url, req, env, me) {
+    if (p === '/api/services' && m === 'GET') {
+        const site = hrSite(me, url.searchParams.get('site'));
+        const from = hrDay(url.searchParams.get('from')) || new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10), to = hrDay(url.searchParams.get('to')) || '9999';
+        const { results } = await env.DB.prepare(`SELECT id, site, source, kind, room, building, area, item, slot, phone, text, status, history, note, taken_by, taken_at, done_by, done_at, created_at, (photo != '') AS has_photo
+            FROM service_requests WHERE site = ? AND (status IN ('new', 'taken') OR substr(created_at, 1, 10) BETWEEN ? AND ?) ORDER BY id DESC LIMIT 2000`).bind(site, from, to).all();
+        return json({ requests: results.map(rowToSvc), now: now() });
+    }
+    const mm = /^\/api\/services\/(\d+)(\/photo)?$/.exec(p);
+    if (!mm) return null;
+    const r = await env.DB.prepare('SELECT * FROM service_requests WHERE id = ?').bind(Number(mm[1])).first();
+    if (!r) throw new HttpError(404, 'No such request.');
+    hrSite(me, r.site);
+    if (mm[2] && m === 'GET') return json({ photo: r.photo });
+    if (m === 'PUT') {
+        assertWrite(me, r.site);
+        const b = await body(req);
+        const status = ['new', 'taken', 'done', 'cancelled'].includes(b.status) ? b.status : r.status;
+        await svcSet(env, r, status, me.name, text(b.note, 300), null);
+        return json({ ok: true });
+    }
+    return null;
+}
+
 /* ================================ HR (main menu → HR) ================================ */
 // Staff, shifts, job roles with their duties, the weekly roster, attendance (selfie check-in / out on a public page: the person types their PIN,
 // looks at the camera and blinks; the PMS checks the face against the one enrolled by the manager, and the phone's location against the
@@ -1206,7 +1269,8 @@ async function hrRoute(p, m, url, req, env, me) {
             roomDepts: Array.isArray(b.roomDepts) ? b.roomDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.roomDepts || ['Housekeeping']),
             bioNudge: b.bioNudge === undefined ? cur.bioNudge !== false : !!b.bioNudge,
             graceMin: b.graceMin === undefined ? (cur.graceMin ?? 10) : Math.max(0, Math.min(120, Math.round(Number(b.graceMin) || 0))),
-            dupMin: b.dupMin === undefined ? (cur.dupMin ?? 15) : Math.max(0, Math.min(240, Math.round(Number(b.dupMin) || 0))) };
+            dupMin: b.dupMin === undefined ? (cur.dupMin ?? 15) : Math.max(0, Math.min(240, Math.round(Number(b.dupMin) || 0))),
+            requestDepts: Array.isArray(b.requestDepts) ? b.requestDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.requestDepts || ['Housekeeping']) };
         await env.DB.batch([env.DB.prepare(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(`hr:${site}`, JSON.stringify(next), now(), me.id),
             auditStmt(env, me, 'hr-settings', null, `${site}: workplace ${next.geo.lat},${next.geo.lng} ±${next.geo.radius} m`)]);
         return json(await hrAll(env, site, me));
@@ -1616,7 +1680,10 @@ async function hrPublic(p, m, url, req, env) {
             ]);
             const tasks = ta.results.filter(t => JSON.parse(t.staff_ids || '[]').includes(s.id)).map(t => ({ ...t, staff_ids: undefined, checklist: JSON.parse(t.checklist || '[]') }));
             const st = await hrSettings(env, site);
-            return json({ me: { id: s.id, name: s.name, name_local: s.name_local }, tasks, leaves: le.results, at: t0, lang: s.lang || st.lang || 'bn', bio_missing: st.bioNudge === false ? 0 : hrBioMissing(s).length });
+            const inDepts = (st.requestDepts || ['Housekeeping']).some(d => d.toLowerCase() === String(s.dept || '').trim().toLowerCase());
+            const reqs = inDepts ? (await env.DB.prepare(`SELECT id, source, kind, room, building, area, item, slot, text, status, taken_by, taken_by_id, created_at FROM service_requests
+                WHERE site = ? AND kind IN ('maintenance', 'roomservice', 'staff') AND (status = 'new' OR (status = 'taken' AND taken_by_id = ?)) AND created_at >= ? ORDER BY id`).bind(site, s.id, new Date(Date.now() - 36 * 3600e3).toISOString()).all()).results : [];
+            return json({ me: { id: s.id, name: s.name, name_local: s.name_local }, tasks, leaves: le.results, at: t0, requests: reqs, lang: s.lang || st.lang || 'bn', bio_missing: st.bioNudge === false ? 0 : hrBioMissing(s).length });
         }
         if (p === '/api/public/hr/app/task') {   // from the task shown over the screen: Start / Done (photo optional)
             const t = await env.DB.prepare('SELECT * FROM hr_tasks WHERE id = ? AND site = ?').bind(Number(b.task_id), site).first();
@@ -1627,6 +1694,15 @@ async function hrPublic(p, m, url, req, env) {
                 const photo = hrPic(b.photo, 200e3);
                 await env.DB.prepare(`UPDATE hr_tasks SET status = 'done', started_at = COALESCE(started_at, ?), done_at = ?, done_by = ?, photo = CASE WHEN ? != '' THEN ? ELSE photo END WHERE id = ? AND status IN ('open', 'started')`).bind(at, at, s.id, photo, photo, t.id).run();
             }
+            return json({ ok: true });
+        }
+        if (p === '/api/public/hr/app/request') {   // a guest / staff request rung on the phone: take it ("I'm going") or mark it done
+            const r = await env.DB.prepare('SELECT * FROM service_requests WHERE id = ? AND site = ?').bind(Number(b.request_id), site).first();
+            if (!r) throw new HttpError(404, 'No such request.');
+            if (b.action === 'take') {
+                if (r.status !== 'new') return json({ ok: false, taken_by: r.taken_by, status: r.status });
+                await svcSet(env, r, 'taken', s.name, '', s.id);
+            } else if (b.action === 'done') await svcSet(env, r, 'done', s.name, '', s.id);
             return json({ ok: true });
         }
         if (p === '/api/public/hr/app/unlink') { await env.DB.prepare('DELETE FROM hr_app_devices WHERE key_hash = ?').bind(kh).run(); return json({ ok: true }); }

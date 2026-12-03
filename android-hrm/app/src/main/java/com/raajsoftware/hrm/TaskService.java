@@ -104,6 +104,36 @@ public class TaskService extends Service {
         }
         p.edit().putStringSet("seen", seen).putStringSet("shown", keep).apply();
 
+        // guest / staff requests: ring for one nobody has taken (again every 5 minutes); stop when it is taken or done
+        JSONArray rq = r.optJSONArray("requests"); if (rq == null) rq = new JSONArray();
+        Set<String> rung = new HashSet<>(p.getStringSet("rung", new HashSet<>()));   // "id:when it last rang"
+        Set<String> openNew = new HashSet<>(); JSONObject ringNow = null;
+        for (int k = 0; k < rq.length(); k++) {
+            JSONObject q = rq.getJSONObject(k); String id = String.valueOf(q.getLong("id"));
+            if (!"new".equals(q.optString("status"))) continue;
+            openNew.add(id);
+            long last = 0; for (String s : rung) if (s.startsWith(id + ":")) last = Long.parseLong(s.substring(id.length() + 1));
+            if (ringNow == null && t - last > 5 * 60_000) ringNow = q;
+        }
+        long showing = RequestAlarm.showing();
+        if (showing != 0 && !openNew.contains(String.valueOf(showing))) ui.post(() -> RequestAlarm.stop(this));   // someone took it
+        Set<String> keepR = new HashSet<>(); for (String s : rung) if (openNew.contains(s.substring(0, s.indexOf(':')))) keepR.add(s);
+        for (String s : rung) { String id = s.substring(0, s.indexOf(':')); if (!openNew.contains(id)) nm.cancel(7000 + Integer.parseInt(id) % 100000); }
+        if (ringNow != null) {
+            final JSONObject q = ringNow; String id = String.valueOf(q.getLong("id"));
+            keepR.removeIf(s -> s.startsWith(id + ":")); keepR.add(id + ":" + t);
+            String where = ("staffbot".equals(q.optString("source")) ? "👷 " : "🚪 ") + q.optString("room") + (q.optString("building").isEmpty() ? "" : " · " + q.optString("building"));
+            String what = (q.optString("area") + " " + q.optString("item") + " " + q.optString("slot")).trim();
+            Notification nt = new Notification.Builder(this, Hrm.CH_REQ).setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("🔔 " + Hrm.t(this, "newreq") + "  " + where).setContentText(what.isEmpty() ? q.optString("text") : what)
+                    .setStyle(new Notification.BigTextStyle().bigText(where + "\n" + what + "\n" + q.optString("text")))
+                    .setCategory(Notification.CATEGORY_ALARM).setContentIntent(open(4)).setAutoCancel(true).build();
+            nt.flags |= Notification.FLAG_INSISTENT;   // the sound repeats until the notification is opened or cleared
+            nm.notify(7000 + (int) (q.getLong("id") % 100000), nt);
+            ui.post(() -> RequestAlarm.ring(this, q));
+        }
+        p.edit().putStringSet("rung", keepR).apply();
+
         // leave answers
         JSONArray lv = r.optJSONArray("leaves"); Set<String> told = new HashSet<>(p.getStringSet("leaves", new HashSet<>()));
         if (lv != null) for (int k = 0; k < lv.length(); k++) {
