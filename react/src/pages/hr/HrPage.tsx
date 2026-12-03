@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { useCore, useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
 import { DEPTS, ROLES, TASKS, type LibRole, type LibTask } from './library';
+import { namesOf, startArabic } from './arabic';
 import { FLAG, STATUS, addDays, annualTaken, dayLine, daysBetween, dow, hm, hoursText, offDays, rosterOf, saudiNow, setGrace, shiftOf, usualHours, type DayLine, type Hours, type Roster, type Row, type Shift } from './hr';
 
 // Main menu → HR: staff, faces and PINs, the check-in link, today at a glance, attendance and timesheets, the weekly roster, leave, the day's tasks,
@@ -33,6 +34,16 @@ export default function HrPage() {
     const [range, setRange] = useState({ from: today, to: today });   // Attendance opens on today
     const [punches, setPunches] = useState<Row[]>([]), [leaves, setLeaves] = useState<Row[]>([]), [roster, setRoster] = useState<Roster>(new Map()), [tasks, setTasks] = useState<Row[]>([]);
     const [tab, setTab] = useState('today');
+    // English / Arabic (top right): the whole HRM page — words and staff names — in Arabic, right to left; remembered on this computer
+    const [ar, setAr] = useState(() => { try { return localStorage.getItem('pms_hrm_lang') === 'ar'; } catch { return false; } });
+    const pickAr = (v: boolean) => { setAr(v); try { localStorage.setItem('pms_hrm_lang', v ? 'ar' : 'en'); } catch { /* not kept */ } };
+    const rootRef = useRef<HTMLDivElement>(null);
+    const namesKey = (D?.staff || []).map((x: Row) => `${x.name}=${x.name_ar || ''}`).join('|');
+    useEffect(() => {
+        if (!ar || !rootRef.current || !D) return;
+        const layer = startArabic(rootRef.current, namesOf(D.staff || []), api);
+        return () => layer.stop();
+    }, [ar, namesKey, !!D]);   // eslint-disable-line react-hooks/exhaustive-deps
     const [dept, setDept] = useState(() => { try { return localStorage.getItem(`pms_hrm_dept:${siteId}`) || '*'; } catch { return '*'; } });
     const pickDept = (d: string) => { setDept(d); try { localStorage.setItem(`pms_hrm_dept:${siteId}`, d); } catch { /* not kept */ } };
     const load = async () => { try { setD(await api('GET', `/api/hr/data?site=${siteId}`)); } catch (e: any) { setErr(e.message); } };
@@ -67,10 +78,16 @@ export default function HrPage() {
     const ctx = { api, siteId, site, staff, active, all, ids, depts, groups, rank, deptSel: cur, goTab: setTab, p: (x: string) => !!D.access?.can?.includes(x), shifts, roles, D, setD, can, punches, leaves, roster, tasks, today, range, setRange, reload: loadRange, reloadAll: async () => { await load(); await loadRange(); }, confirm };
     const pending = leaves.filter(l => l.status === 'pending').length;
     return (
-        <div className="mx-auto grid max-w-[1800px] gap-4 px-3 pb-12 pt-4 sm:px-5">
+        <div ref={rootRef} className="mx-auto grid max-w-[1800px] gap-4 px-3 pb-12 pt-4 sm:px-5">
             <header className="flex flex-wrap items-end justify-between gap-3">
                 <div><h1 className="font-serif text-3xl font-black">HRM</h1><p className="text-sm text-muted-foreground">{site.label} · staff, attendance, roster, leave and tasks — department by department</p></div>
-                <PublicLink siteId={siteId} />
+                <span className="flex flex-wrap items-center gap-2">
+                    <span data-no-tr className="inline-flex rounded-full border bg-card p-0.5 text-sm shadow-sm" role="group" aria-label="Language">
+                        <button type="button" onClick={() => pickAr(false)} className={cn('rounded-full px-3 py-1 font-semibold', !ar ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>English</button>
+                        <button type="button" onClick={() => pickAr(true)} className={cn('rounded-full px-3 py-1 font-semibold', ar ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')} lang="ar">عربي</button>
+                    </span>
+                    <PublicLink siteId={siteId} />
+                </span>
             </header>
             {depts.length > 1 && <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Department">
                 <span className="mr-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">Department</span>

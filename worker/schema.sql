@@ -525,7 +525,7 @@ CREATE TABLE IF NOT EXISTS arrival_sheets (
 CREATE TABLE IF NOT EXISTS hr_staff (
     id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, name_local TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emp_no TEXT NOT NULL DEFAULT '',
     role_id INTEGER, dept TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', face TEXT, pin_hash TEXT, wage REAL NOT NULL DEFAULT 0, shift_id INTEGER,
-    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT, sub_dept TEXT
+    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT, sub_dept TEXT, name_ar TEXT
 );
 CREATE INDEX IF NOT EXISTS hr_staff_site ON hr_staff(site, pin_hash);
 CREATE TABLE IF NOT EXISTS hr_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, "end" TEXT NOT NULL, break_min INTEGER NOT NULL DEFAULT 0, grace_min INTEGER NOT NULL DEFAULT 10, days TEXT NOT NULL DEFAULT '[]', color TEXT NOT NULL DEFAULT '#2563eb');
@@ -587,3 +587,7 @@ CREATE TABLE IF NOT EXISTS service_requests (id INTEGER PRIMARY KEY AUTOINCREMEN
     area TEXT NOT NULL DEFAULT '', item TEXT NOT NULL DEFAULT '', slot TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'new', history TEXT NOT NULL DEFAULT '[]', note TEXT NOT NULL DEFAULT '', taken_by TEXT, taken_by_id INTEGER, taken_at TEXT, done_by TEXT, done_at TEXT, created_at TEXT NOT NULL, ip TEXT);
 CREATE INDEX IF NOT EXISTS service_requests_site ON service_requests (site, status, created_at);
+
+-- 2026-12-03: HRM in Arabic — the page's words (AI-translated once, kept) and each person's name in Arabic script
+CREATE TABLE IF NOT EXISTS hr_i18n (src TEXT PRIMARY KEY, ar TEXT NOT NULL, kind TEXT, at TEXT);
+-- ALTER TABLE hr_staff ADD COLUMN name_ar TEXT;

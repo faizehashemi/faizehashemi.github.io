@@ -52,6 +52,7 @@ export default {
     async scheduled(event, env, ctx) {
         ctx.waitUntil(backupIfDue(env, event.scheduledTime).catch(e => console.error('backup', e && e.stack || e)));
         ctx.waitUntil(syncSigatulDays(env, 'makkah', true).catch(e => console.error('sigatul', e && e.stack || e)));   // Sigatul Haj → Transport days (only when switched on)
+        ctx.waitUntil(hrNamesArabic(env).catch(e => console.error('names-ar', e && e.stack || e)));   // HRM in Arabic: staff names written in Arabic, on the server only
         if (!FLIGHT_API_ON) return; // live flight status switched off (Check-ins shows only the Check 1 / Check 2 links)
         ctx.waitUntil(refreshFlightStatus(env, false).catch(e => console.error('flights', e && e.stack || e)));
     },
@@ -1103,7 +1104,7 @@ const okDesc = (d) => Array.isArray(d) && d.length === 128 && d.every(x => typeo
 /** the descriptors a phone sent: descriptors: [[128], …] (up to max) or descriptor: [128] */
 const descsOf = (b, max = 3) => (Array.isArray(b.descriptors) ? b.descriptors : b.descriptor ? [b.descriptor] : []).filter(okDesc).slice(0, max).map(d => d.map(x => Math.round(x * 1e5) / 1e5));
 const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length, app_seen: r.app_seen || null,
-    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', sub_dept: r.sub_dept || '', work_start: r.work_start || '', work_end: r.work_end || '', off_days: (() => { try { return JSON.parse(r.off_days || '[]'); } catch { return []; } })(), email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
+    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', sub_dept: r.sub_dept || '', name_ar: r.name_ar || '', work_start: r.work_start || '', work_end: r.work_end || '', off_days: (() => { try { return JSON.parse(r.off_days || '[]'); } catch { return []; } })(), email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
     has_iqama_photo: !!(r.has_iqama_photo || r.iqama_photo), lang: r.lang || '', bio_at: r.bio_at || null, wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
 async function hrAll(env, site, me = null) {
     const all = await hrAllRaw(env, site);
@@ -1116,7 +1117,7 @@ async function hrAll(env, site, me = null) {
 async function hrAllRaw(env, site) {
     const [st, sh, ro] = await env.DB.batch([
         env.DB.prepare(`SELECT id, site, name, name_local, phone, emp_no, role_id, dept, photo, pin_hash, device_pin, wage, shift_id, active, joined_on, nationality, notes, updated_at,
-            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, work_start, work_end, off_days, sub_dept, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
+            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, work_start, work_end, off_days, sub_dept, name_ar, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
             CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n,
             (SELECT MAX(last_seen) FROM hr_app_devices a WHERE a.staff_id = hr_staff.id) AS app_seen FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
         env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ? ORDER BY start').bind(site),
@@ -1132,6 +1133,35 @@ async function hrRoute(p, m, url, req, env, me) {
         const site = hrSite(me, url.searchParams.get('site')); const P = await need(site);
         if (!P.can.length) throw new HttpError(403, 'You have no HRM access on this site. Ask an HRM admin (HRM → Access).');
         return json({ site, ...(await hrAll(env, site, me)), can_edit: P.has('staff.edit') });
+    }
+    // ---- HRM in Arabic: the words of the page (translated once by the AI, then kept) and the staff names written in Arabic ----
+    if (p === '/api/hr/i18n' && m === 'GET') {
+        const { results } = await env.DB.prepare('SELECT src, ar FROM hr_i18n').all();
+        return json({ dict: Object.fromEntries(results.map(r => [r.src, r.ar])) });
+    }
+    if (p === '/api/hr/i18n' && m === 'POST') {
+        const b = await body(req);
+        const texts = [...new Set((Array.isArray(b.texts) ? b.texts : []).map(x => String(x || '').trim().slice(0, 300)).filter(x => /[A-Za-z]/.test(x)))].slice(0, 80);
+        const have = texts.length ? (await env.DB.prepare(`SELECT src, ar FROM hr_i18n WHERE src IN (${texts.map(() => '?').join(',')})`).bind(...texts).all()).results : [];
+        const out = Object.fromEntries(have.map(r => [r.src, r.ar]));
+        const missing = texts.filter(x => !(x in out));
+        for (let i = 0; i < missing.length; i += 40) {
+            const part = missing.slice(i, i + 40), ar = await hrToArabic(env, part, 'ui');
+            const stmts = part.map((src, k) => ar[k] ? env.DB.prepare('INSERT OR IGNORE INTO hr_i18n (src, ar, kind, at) VALUES (?, ?, ?, ?)').bind(src, ar[k], 'ui', now()) : null).filter(Boolean);
+            if (stmts.length) await env.DB.batch(stmts);
+            part.forEach((src, k) => { if (ar[k]) out[src] = ar[k]; });
+        }
+        return json({ dict: out });
+    }
+    if (p === '/api/hr/names-ar' && m === 'POST') {   // every staff name of the site in Arabic script (those without one, or all with redo)
+        const b = await body(req); const site = hrSite(me, b.site); await need(site, 'staff.edit');
+        const { results } = await env.DB.prepare(`SELECT id, name FROM hr_staff WHERE site = ? AND deleted = 0 ${b.redo ? '' : "AND (name_ar IS NULL OR name_ar = '')"}`).bind(site).all();
+        for (let i = 0; i < results.length; i += 40) {
+            const part = results.slice(i, i + 40), ar = await hrToArabic(env, part.map(r => r.name), 'names');
+            const stmts = part.map((r, k) => ar[k] ? env.DB.prepare('UPDATE hr_staff SET name_ar = ? WHERE id = ?').bind(ar[k], r.id) : null).filter(Boolean);
+            if (stmts.length) await env.DB.batch(stmts);
+        }
+        return json({ done: results.length, ...(await hrAll(env, site, me)) });
     }
     // ---- HRM access: who may do what, for which departments ----
     if (p === '/api/hr/access' && m === 'GET') {
@@ -1218,9 +1248,9 @@ async function hrRoute(p, m, url, req, env, me) {
             if (!P.inDept(b.dept)) throw new HttpError(403, `You manage only: ${P.depts.join(', ')}.`);
             // biodata: changed here only by a login that may see it (others leave it as it is)
             const bio = P.has('bio.view') ? hrBio(b, s) : hrBio({}, s);
-            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, work_start = ?, work_end = ?, off_days = ?, sub_dept = ? WHERE id = ?')
+            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, work_start = ?, work_end = ?, off_days = ?, sub_dept = ?, name_ar = ? WHERE id = ?')
                 .bind(bio.email, bio.iqama_no, bio.iqama_expiry, bio.iqama_photo, bio.entry_date, bio.exit_date, HR_LANGS.includes(b.lang) ? b.lang : (b.lang === '' ? null : s.lang),
-                    b.work_start === undefined ? s.work_start : hrHm(b.work_start) || null, b.work_end === undefined ? s.work_end : hrHm(b.work_end) || null, b.off_days === undefined ? s.off_days : hrOff(b.off_days), b.sub_dept === undefined ? s.sub_dept : text(b.sub_dept, 60) || null, s.id).run();
+                    b.work_start === undefined ? s.work_start : hrHm(b.work_start) || null, b.work_end === undefined ? s.work_end : hrHm(b.work_end) || null, b.off_days === undefined ? s.off_days : hrOff(b.off_days), b.sub_dept === undefined ? s.sub_dept : text(b.sub_dept, 60) || null, b.name_ar === undefined ? s.name_ar : text(b.name_ar, 120) || null, s.id).run();
             await env.DB.batch([env.DB.prepare(`UPDATE hr_staff SET name = ?, name_local = ?, phone = ?, emp_no = ?, role_id = ?, dept = ?, photo = ?, wage = ?, shift_id = ?, active = ?, joined_on = ?, nationality = ?, notes = ?, updated_at = ? WHERE id = ?`)
                 .bind(text(b.name, 80) || s.name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), b.photo === undefined ? s.photo : hrPic(b.photo, 120e3), Number(b.wage) || 0,
                     Number(b.shift_id) || null, b.active === false ? 0 : 1, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), s.id),
@@ -1581,6 +1611,37 @@ async function hrDevRoute(p, m, url, req, env, me) {
     return null;
 }
 
+/** Every staff name without an Arabic spelling gets one (all sites, 80 a run) — the scheduled job, so it is done on the server only and new staff follow by themselves */
+async function hrNamesArabic(env) {
+    const { results } = await env.DB.prepare("SELECT id, name FROM hr_staff WHERE deleted = 0 AND (name_ar IS NULL OR name_ar = '') LIMIT 80").all();
+    for (let i = 0; i < results.length; i += 40) {
+        const part = results.slice(i, i + 40), ar = await hrToArabic(env, part.map(r => r.name), 'names');
+        const stmts = part.map((r, k) => ar[k] ? env.DB.prepare('UPDATE hr_staff SET name_ar = ? WHERE id = ?').bind(ar[k], r.id) : null).filter(Boolean);
+        if (stmts.length) await env.DB.batch(stmts);
+    }
+    return results.length;
+}
+/** English → Arabic with the AI: kind 'ui' = words of the HRM page (Saudi Arabic, short, emojis / numbers / {n} kept); 'names' = person names
+ *  written in Arabic script (transliterated, not translated). Returns the list in the same order ('' where it failed). */
+async function hrToArabic(env, list, kind) {
+    if (!list.length || !env.AI) return list.map(() => '');
+    const sys = kind === 'names'
+        ? 'You transliterate person names into Arabic script, the way the name is said (Muslim South-Asian and Arab names: Mohammed → محمد, Hussain → حسين, Abdullah → عبدالله, Md → محمد). Keep the order of the parts. Do not translate meanings.'
+        : 'You translate the user interface of a hotel staff management (HR) web app from English into clear Modern Standard Arabic as used in Saudi Arabia. Short UI labels stay short. Keep emojis, digits, punctuation, "{n}" placeholders and abbreviations like SAR, CSV, PDF, ID, QR as they are. Person names and department names that are proper names: write them in Arabic script.';
+    const ask = async (arr) => {
+        const r = await env.AI.run(AI_MODEL, { messages: [{ role: 'system', content: sys + ' Answer with ONLY a JSON array of strings: exactly one Arabic string for each input, same order, same count. No notes.' },
+            { role: 'user', content: JSON.stringify(arr) }], max_tokens: 3000, temperature: 0.1 });
+        const t = String(r?.response ?? r?.result?.response ?? (typeof r === 'string' ? r : '')).trim();
+        const j = t.slice(t.indexOf('['), t.lastIndexOf(']') + 1);
+        const a = JSON.parse(j);
+        return Array.isArray(a) && a.length === arr.length ? a.map(x => String(x || '').trim().slice(0, 400)) : null;
+    };
+    try { const a = await ask(list); if (a) return a; } catch { }
+    // one at a time when the batch did not come back whole
+    const out = [];
+    for (const x of list.slice(0, 15)) { try { const a = await ask([x]); out.push(a ? a[0] : ''); } catch { out.push(''); } }
+    return [...out, ...list.slice(15).map(() => '')];
+}
 /** biodata from a form (the person or a manager): phone, e-mail, Iqama number / photo / expiry, entry and exit dates — kept as they were when not sent */
 function hrBio(b, s) {
     const has = (k) => Object.prototype.hasOwnProperty.call(b, k);
