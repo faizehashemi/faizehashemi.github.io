@@ -1,3 +1,4 @@
+import { connect } from 'cloudflare:sockets';   // HRM e-mail: SMTP to Gmail over TLS
 // PMS cloud API — Cloudflare Worker + D1. Single file, no dependencies.
 //
 // Bindings:  DB (D1 database)   ALLOWED_ORIGINS (var, comma-separated, e.g. "https://faizehashemi.github.io")
@@ -34,12 +35,13 @@ class HttpError extends Error {
 }
 
 export default {
-    async fetch(request, env) {
+    async fetch(request, env, ctx) {
         const cors = corsHeaders(request, env);
         if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
         let res;
         try {
             res = await route(request, env);
+            if (MAIL_KICK.on && ctx && ctx.waitUntil) { MAIL_KICK.on = false; ctx.waitUntil(mailFlush(env).catch(e => console.error('mail', e && e.message))); }   // HRM e-mails made by this request
         } catch (e) {
             const status = e instanceof HttpError ? e.status : 500;
             if (status === 500) console.error(e && e.stack || e);
@@ -52,7 +54,8 @@ export default {
     async scheduled(event, env, ctx) {
         ctx.waitUntil(backupIfDue(env, event.scheduledTime).catch(e => console.error('backup', e && e.stack || e)));
         ctx.waitUntil(syncSigatulDays(env, 'makkah', true).catch(e => console.error('sigatul', e && e.stack || e)));   // Sigatul Haj → Transport days (only when switched on)
-        ctx.waitUntil(hrNamesArabic(env).catch(e => console.error('names-ar', e && e.stack || e)));   // HRM in Arabic: staff names written in Arabic, on the server only
+        ctx.waitUntil(hrNamesArabic(env).catch(e => console.error('names-ar', e && e.stack || e)));
+        ctx.waitUntil(hrMailCron(env).then(() => mailFlush(env)).catch(e => console.error('mail', e && e.stack || e)));   // HRM e-mail: absences, Iqama reminders, anything left to send   // HRM in Arabic: staff names written in Arabic, on the server only
         if (!FLIGHT_API_ON) return; // live flight status switched off (Check-ins shows only the Check 1 / Check 2 links)
         ctx.waitUntil(refreshFlightStatus(env, false).catch(e => console.error('flights', e && e.stack || e)));
     },
@@ -1132,7 +1135,7 @@ async function hrRoute(p, m, url, req, env, me) {
     if (p === '/api/hr/data' && m === 'GET') {
         const site = hrSite(me, url.searchParams.get('site')); const P = await need(site);
         if (!P.can.length) throw new HttpError(403, 'You have no HRM access on this site. Ask an HRM admin (HRM → Access).');
-        return json({ site, ...(await hrAll(env, site, me)), can_edit: P.has('staff.edit') });
+        return json({ site, ...(await hrAll(env, site, me)), can_edit: P.has('staff.edit'), mail_ready: !!(env.SMTP_USER && env.SMTP_PASS) });
     }
     // ---- HRM in Arabic: the words of the page (translated once by the AI, then kept) and the staff names written in Arabic ----
     if (p === '/api/hr/i18n' && m === 'GET') {
@@ -1162,6 +1165,18 @@ async function hrRoute(p, m, url, req, env, me) {
             if (stmts.length) await env.DB.batch(stmts);
         }
         return json({ done: results.length, ...(await hrAll(env, site, me)) });
+    }
+    if (p === '/api/hr/mail-test' && m === 'POST') {   // HRM → Settings → "Send a test e-mail"
+        const b = await body(req); const site = hrSite(me, b.site); await need(site, 'settings');
+        const to = String(b.to || '').trim(); if (!emailOk(to)) throw new HttpError(400, 'Type an e-mail address.');
+        try { await smtpSend(env, { to, subject: '✅ PMS HRM — test e-mail', text: `This is a test from the PMS HRM (${SITES[site]}). E-mail works.`, html: `<p style="font:15px Arial">This is a test from the PMS HRM (${esc(SITES[site])}). <b>E-mail works.</b></p>` }); }
+        catch (e) { throw new HttpError(400, `Could not send: ${e.message}`); }
+        return json({ ok: true });
+    }
+    if (p === '/api/hr/mail-log' && m === 'GET') {
+        const site = hrSite(me, url.searchParams.get('site')); await need(site, 'settings');
+        const { results } = await env.DB.prepare('SELECT id, kind, to_addr, cc, subject, created_at, sent_at, tries, error FROM hr_mail_outbox WHERE site = ? ORDER BY id DESC LIMIT 60').bind(site).all();
+        return json({ mails: results });
     }
     // ---- HRM access: who may do what, for which departments ----
     if (p === '/api/hr/access' && m === 'GET') {
@@ -1300,7 +1315,8 @@ async function hrRoute(p, m, url, req, env, me) {
             bioNudge: b.bioNudge === undefined ? cur.bioNudge !== false : !!b.bioNudge,
             graceMin: b.graceMin === undefined ? (cur.graceMin ?? 10) : Math.max(0, Math.min(120, Math.round(Number(b.graceMin) || 0))),
             dupMin: b.dupMin === undefined ? (cur.dupMin ?? 15) : Math.max(0, Math.min(240, Math.round(Number(b.dupMin) || 0))),
-            requestDepts: Array.isArray(b.requestDepts) ? b.requestDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.requestDepts || ['Housekeeping']) };
+            requestDepts: Array.isArray(b.requestDepts) ? b.requestDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.requestDepts || ['Housekeeping']),
+            mail: b.mail && typeof b.mail === 'object' ? { ...MAIL_DEFAULT, ...Object.fromEntries(Object.keys(MAIL_DEFAULT).filter(k => k in b.mail).map(k => [k, k === 'cc' ? (Array.isArray(b.mail.cc) ? b.mail.cc.map(x => String(x).trim()).filter(emailOk).slice(0, 20) : []) : k === 'absentAfter' ? Math.max(15, Math.min(720, Number(b.mail.absentAfter) || 120)) : !!b.mail[k]])) } : (cur.mail || MAIL_DEFAULT) };
         await env.DB.batch([env.DB.prepare(`INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`).bind(`hr:${site}`, JSON.stringify(next), now(), me.id),
             auditStmt(env, me, 'hr-settings', null, `${site}: workplace ${next.geo.lat},${next.geo.lng} ±${next.geo.radius} m`)]);
         return json(await hrAll(env, site, me));
@@ -1368,6 +1384,11 @@ async function hrRoute(p, m, url, req, env, me) {
         if (m === 'PUT') {
             const b = await body(req); const status = ['approved', 'rejected', 'pending', 'cancelled'].includes(b.status) ? b.status : l.status;
             await env.DB.batch([env.DB.prepare('UPDATE hr_leaves SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?').bind(status, me.id, now(), l.id), auditStmt(env, me, 'hr-leave', null, `${l.site}: ${l.type} leave of ${l.name} ${l.from_day}→${l.to_day} ${status}`)]);
+            if (status === 'approved' || status === 'rejected') {
+                const who = await env.DB.prepare('SELECT id, name, email FROM hr_staff WHERE id = ?').bind(l.staff_id).first();
+                await mailQueue(env, l.site, await hrSettings(env, l.site), 'leave', who, `${status === 'approved' ? '✅ Leave approved' : '❌ Leave not approved'} — ${l.from_day}${l.to_day !== l.from_day ? ' to ' + l.to_day : ''}`,
+                    [`${l.name}`, `Your ${l.type} leave from ${l.from_day} to ${l.to_day} (${l.days} day${l.days === 1 ? '' : 's'}) was ${status === 'approved' ? 'approved' : 'not approved'} by ${me.name}.`]).catch(() => { });
+            }
             return json({ ok: true });
         }
     }
@@ -1390,6 +1411,11 @@ async function hrRoute(p, m, url, req, env, me) {
         await env.DB.batch(days.map(day => env.DB.prepare(`INSERT INTO hr_tasks (site, day, title, title_local, details, place, staff_ids, due, minutes, priority, need_photo, checklist, status, created_by, created_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)`).bind(site, day, title, text(b.title_local, 120), text(b.details, 600), text(b.place, 80), JSON.stringify(staff), hrHm(b.due), Math.max(0, Math.min(1440, Number(b.minutes) || 0)),
             ['high', 'normal', 'low'].includes(b.priority) ? b.priority : 'normal', b.need_photo ? 1 : 0, JSON.stringify(checklist), me.id, now())));
+        if (staff.length) {
+            const st = await hrSettings(env, site);
+            const { results: ppl } = await env.DB.prepare(`SELECT id, name, email FROM hr_staff WHERE id IN (${staff.map(() => '?').join(',')})`).bind(...staff).all();
+            for (const pp of ppl) await mailQueue(env, site, st, 'task', pp, `📋 New task: ${title}`, [`${pp.name}`, `${title}${b.title_local ? ' — ' + text(b.title_local, 120) : ''}`, `Day: ${days.join(', ')}${hrHm(b.due) ? ' · by ' + hrHm(b.due) : ''}${text(b.place, 80) ? ' · ' + text(b.place, 80) : ''}`, ...(checklist.length ? ['Steps: ' + checklist.join(' · ')] : [])]).catch(() => { });
+        }
         return json({ ok: true, n: days.length }, 201);
     }
     mm = /^\/api\/hr\/tasks\/(\d+)(\/photo)?$/.exec(p);
@@ -1499,7 +1525,7 @@ async function hrPunchPlan(env, r, at) {
     for (const d of [D, Y]) {
         const h = hoursOn(d); if (!h) continue;
         const S = Date.parse(`${d}T${h.start}:00Z`); let E = Date.parse(`${d}T${h.end}:00Z`); if (E <= S) E += 864e5;
-        if (t >= S - 4 * 3600e3 && t <= E + 6 * 3600e3) return { kind: t < (S + E) / 2 ? 'in' : 'out', day: d };
+        if (t >= S - 4 * 3600e3 && t <= E + 6 * 3600e3) return { kind: t < (S + E) / 2 ? 'in' : 'out', day: d, start: h.start, end: h.end };
     }
     return null;
 }
@@ -1523,6 +1549,7 @@ async function hrDevApply(env, sn, limit = 150) {
             const ins = await env.DB.prepare(`INSERT INTO hr_attendance (site, staff_id, kind, at, day, selfie, device, source, flags, note) VALUES (?, ?, ?, ?, ?, '', ?, 'machine', ?, '')`)
                 .bind(dev.site, r.staff_id, kind, at, day, dev.name || sn, DEV_VERIFY[r.verify] || '').run();
             attId = ins.meta.last_row_id;
+            await hrMailPunch(env, dev.site, r, kind, at, day, plan).catch(e => console.error('mail punch', e && e.message));
         }
         await env.DB.prepare('UPDATE hr_device_log SET att_id = ? WHERE sn = ? AND pin = ? AND at = ?').bind(attId, sn, r.pin, r.at).run();
     }
@@ -1620,6 +1647,136 @@ async function hrNamesArabic(env) {
         if (stmts.length) await env.DB.batch(stmts);
     }
     return results.length;
+}
+/* ================================ HRM e-mail ================================
+   To each person whose biodata has an e-mail (and to the HR copies in HRM → Settings): check-in with the time and minutes late, check-out with
+   the hours worked, absent, leave approved / refused, a new task, Iqama expiring. Sent from Gmail over SMTP (smtp.gmail.com:465, TLS); the
+   account and its app password are Worker SECRETS — SMTP_USER and SMTP_PASS — never in this file or in git. Mails wait in hr_mail_outbox and
+   go out right after the request that made them, else at the next scheduled run (3 tries). */
+const MAIL_KICK = { on: false };
+const mailEsc = (x) => String(x ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const MAIL_DEFAULT = { on: false, checkin: true, checkout: true, absent: true, leave: true, task: true, iqama: true, cc: [], absentAfter: 120 };
+const mailCfg = (st) => ({ ...MAIL_DEFAULT, ...(st.mail || {}) });
+const emailOk = (e) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(e || '').trim());
+const b64u = (str) => { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
+const hmFmt = (m) => `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`;
+/** one e-mail into the outbox: to the person (if they have an address) and the HR copies */
+async function mailQueue(env, site, st, kind, staff, subject, lines) {
+    const cfg = mailCfg(st);
+    if (!cfg.on || cfg[kind] === false) return;
+    const to = emailOk(staff?.email) ? String(staff.email).trim() : '';
+    const cc = (cfg.cc || []).filter(emailOk);
+    if (!to && !cc.length) return;
+    const text = lines.join('\n');
+    const html = `<div style="font:15px/1.5 Segoe UI,Arial,sans-serif;color:#1f2937;max-width:560px"><div style="background:#0b1020;color:#f5d78e;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700">PMS · HRM · ${mailEsc(SITES[site] || site)}</div>
+        <div style="border:1px solid #eadfcd;border-top:0;padding:16px 18px;border-radius:0 0 12px 12px;background:#fffdf8"><h2 style="margin:0 0 10px;font-size:19px">${mailEsc(subject)}</h2>${lines.map(l => `<p style="margin:4px 0">${mailEsc(l)}</p>`).join('')}
+        <p style="margin-top:16px;font-size:12px;color:#6b7280">Sent by the PMS HRM of ${mailEsc(SITES[site] || site)}. Please do not reply to this e-mail.</p></div></div>`;
+    await env.DB.prepare('INSERT INTO hr_mail_outbox (site, staff_id, kind, to_addr, cc, subject, html, text, created_at, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
+        .bind(site, staff?.id || null, kind, to, cc.join(','), subject.slice(0, 200), html, text, now()).run();
+    MAIL_KICK.on = true;
+}
+/** SMTP: send one message (Gmail, implicit TLS on 465, AUTH LOGIN with the app password) */
+async function smtpSend(env, { to, cc, subject, html, text }) {
+    const user = String(env.SMTP_USER || '').trim(), pass = String(env.SMTP_PASS || '').replace(/\s+/g, '');
+    if (!user || !pass) throw new Error('E-mail is not set up (Worker secrets SMTP_USER / SMTP_PASS).');
+    const rcpt = [...new Set([...String(to || '').split(','), ...String(cc || '').split(',')].map(x => x.trim()).filter(emailOk))];
+    if (!rcpt.length) throw new Error('No address to send to.');
+    const sock = connect({ hostname: 'smtp.gmail.com', port: 465 }, { secureTransport: 'on' });
+    const w = sock.writable.getWriter(), r = sock.readable.getReader(), enc = new TextEncoder(), dec = new TextDecoder();
+    let buf = '';
+    const reply = async () => {
+        for (;;) {
+            const lines = buf.split('\r\n');
+            for (let i = 0; i < lines.length - 1; i++) if (/^\d{3} /.test(lines[i])) { buf = lines.slice(i + 1).join('\r\n'); return lines.slice(0, i + 1).join('\n'); }
+            const { value, done } = await r.read(); if (done) throw new Error('The mail server closed the connection.');
+            buf += dec.decode(value, { stream: true });
+        }
+    };
+    const cmd = async (line, want) => { if (line != null) await w.write(enc.encode(line + '\r\n')); const x = await reply(); if (want && !x.startsWith(want)) throw new Error(`Mail server: ${x.slice(0, 200)}`); return x; };
+    const boundary = 'pms' + crypto.randomUUID().replace(/-/g, '');
+    const wrap = (b) => b.replace(/.{1,76}/g, '$&\r\n');
+    try {
+        await cmd(null, '220'); await cmd('EHLO pms.raajsoftware.com', '250');
+        await cmd('AUTH LOGIN', '334'); await cmd(btoa(user), '334'); await cmd(btoa(pass), '235');
+        await cmd(`MAIL FROM:<${user}>`, '250');
+        for (const x of rcpt) await cmd(`RCPT TO:<${x}>`, '25');
+        await cmd('DATA', '354');
+        const toList = String(to || '').split(',').map(x => x.trim()).filter(emailOk), ccList = rcpt.filter(x => !toList.includes(x));
+        const msg = [`From: =?UTF-8?B?${b64u('PMS')}?= <${user}>`, `To: ${(toList.length ? toList : ccList.slice(0, 1)).join(', ')}`, ...(toList.length && ccList.length ? [`Cc: ${ccList.join(', ')}`] : []),
+            `Subject: =?UTF-8?B?${b64u(subject)}?=`, `Date: ${new Date().toUTCString()}`, `Message-ID: <${crypto.randomUUID()}@pms.raajsoftware.com>`, 'MIME-Version: 1.0',
+            `Content-Type: multipart/alternative; boundary="${boundary}"`, '', `--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64u(text)),
+            `--${boundary}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap(b64u(html)), `--${boundary}--`, '.'].join('\r\n');
+        await cmd(msg, '250');
+        await cmd('QUIT');
+    } finally { try { await w.close(); } catch { } try { sock.close(); } catch { } }
+}
+/** send what waits in the outbox (oldest first; 3 tries each) */
+async function mailFlush(env, limit = 15) {
+    if (!env.SMTP_USER || !env.SMTP_PASS) return 0;
+    const { results } = await env.DB.prepare('SELECT * FROM hr_mail_outbox WHERE sent_at IS NULL AND tries < 3 ORDER BY id LIMIT ?').bind(limit).all();
+    for (const m of results) {
+        const claim = await env.DB.prepare('UPDATE hr_mail_outbox SET tries = tries + 1 WHERE id = ? AND sent_at IS NULL AND tries = ?').bind(m.id, m.tries).run();
+        if (!claim.meta.changes) continue;   // another run has it
+        try { await smtpSend(env, { to: m.to_addr, cc: m.cc, subject: m.subject, html: m.html, text: m.text }); await env.DB.prepare('UPDATE hr_mail_outbox SET sent_at = ?, error = NULL WHERE id = ?').bind(now(), m.id).run(); }
+        catch (e) { await env.DB.prepare('UPDATE hr_mail_outbox SET error = ? WHERE id = ?').bind(String(e && e.message || e).slice(0, 300), m.id).run(); }
+    }
+    return results.length;
+}
+/** a machine punch → the person's check-in (time, minutes late) or check-out (hours worked) e-mail */
+async function hrMailPunch(env, site, r, kind, at, day, plan) {
+    const st = await hrSettings(env, site), cfg = mailCfg(st);
+    if (!cfg.on || cfg[kind === 'in' ? 'checkin' : 'checkout'] === false) return;
+    if (Math.abs(Date.parse(riyadhNow().slice(0, 16) + ':00Z') - Date.parse(at + ':00Z')) > 3 * 3600e3) return;   // a punch from hours ago (the machine catching up) — no mail
+    const s = await env.DB.prepare('SELECT id, name, email FROM hr_staff WHERE id = ?').bind(r.staff_id).first();
+    if (!s || (!emailOk(s.email) && !(cfg.cc || []).length)) return;
+    const time = at.slice(11, 16), date = day;
+    if (kind === 'in') {
+        let late = 0, hours = '';
+        if (plan && plan.start) { hours = `${plan.start}–${plan.end}`; const S = Date.parse(`${plan.day}T${plan.start}:00Z`), T = Date.parse(at + ':00Z'); const m = Math.round((T - S) / 60000); if (m > (st.graceMin ?? 10)) late = m; }
+        await mailQueue(env, site, st, 'checkin', s, late ? `⏰ Check-in ${time} — ${late} min late` : `✅ Check-in ${time} — on time`,
+            [`${s.name}`, `Checked in at ${time} on ${date} (punching machine).`, ...(hours ? [`Working hours: ${hours}.`] : []), late ? `Late by ${late} minutes.` : 'On time.']);
+    } else {
+        const first = await env.DB.prepare(`SELECT at FROM hr_attendance WHERE staff_id = ? AND day = ? AND kind = 'in' ORDER BY at LIMIT 1`).bind(s.id, day).first();
+        const worked = first ? Math.max(0, Math.round((Date.parse(at + ':00Z') - Date.parse(first.at + ':00Z')) / 60000)) : null;
+        await mailQueue(env, site, st, 'checkout', s, `🏁 Check-out ${time}${worked != null ? ` — worked ${hmFmt(worked)}` : ''}`,
+            [`${s.name}`, `Checked out at ${time} for ${date} (punching machine).`, worked != null ? `Checked in at ${first.at.slice(11, 16)} — worked ${hmFmt(worked)}.` : 'No check-in was found for this day.']);
+    }
+}
+/** the scheduled run: absent today (no check-in some time after the From time), Iqama expiring in 30 / 7 days — each once */
+async function hrMailCron(env) {
+    const nowS = riyadhNow(), today = nowS.slice(0, 10), nowT = Date.parse(nowS.slice(0, 16) + ':00Z');
+    for (const site of Object.keys(SITES)) {
+        const st = await hrSettings(env, site), cfg = mailCfg(st);
+        if (!cfg.on) continue;
+        const { results: staff } = await env.DB.prepare('SELECT id, name, email, work_start, work_end, off_days, iqama_expiry FROM hr_staff WHERE site = ? AND deleted = 0 AND active = 1').bind(site).all();
+        if (!staff.length) continue;
+        const [sc, pu, lv, sent] = await env.DB.batch([
+            env.DB.prepare('SELECT staff_id, start, "end" FROM hr_schedule WHERE site = ? AND day = ?').bind(site, today),
+            env.DB.prepare(`SELECT DISTINCT staff_id FROM hr_attendance WHERE site = ? AND day = ? AND kind = 'in'`).bind(site, today),
+            env.DB.prepare(`SELECT staff_id FROM hr_leaves WHERE site = ? AND status = 'approved' AND from_day <= ? AND to_day >= ?`).bind(site, today, today),
+            env.DB.prepare('SELECT key FROM hr_mail_sent WHERE key LIKE ?').bind(`%|${site}|%`),
+        ]);
+        const came = new Set(pu.results.map(x => x.staff_id)), away = new Set(lv.results.map(x => x.staff_id)), done = new Set(sent.results.map(x => x.key));
+        const dow = new Date(today + 'T12:00:00Z').getUTCDay();
+        for (const s of staff) {
+            const e = sc.results.find(x => x.staff_id === s.id);
+            let off = []; try { off = JSON.parse(s.off_days || '[]'); } catch { }
+            const h = e ? (e.start && e.end ? e : null) : (s.work_start && s.work_end && !off.includes(dow) ? { start: s.work_start, end: s.work_end } : null);
+            const k = `absent|${site}|${s.id}|${today}`;
+            if (cfg.absent !== false && h && !came.has(s.id) && !away.has(s.id) && !done.has(k) && nowT >= Date.parse(`${today}T${h.start}:00Z`) + (cfg.absentAfter || 120) * 60000) {
+                await mailQueue(env, site, st, 'absent', s, `❌ Absent today — ${today}`, [`${s.name}`, `No check-in today (${today}) for the hours ${h.start}–${h.end}.`, 'If you are on leave or this is a mistake, please tell HR.']);
+                await env.DB.prepare('INSERT OR IGNORE INTO hr_mail_sent (key, at) VALUES (?, ?)').bind(k, now()).run();
+            }
+            if (cfg.iqama !== false && s.iqama_expiry) {
+                const days = Math.round((Date.parse(s.iqama_expiry + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 864e5);
+                const step = days <= 7 ? 7 : days <= 30 ? 30 : 0, k2 = `iqama|${site}|${s.id}|${s.iqama_expiry}|${step}`;
+                if (step && days >= 0 && !done.has(k2)) {
+                    await mailQueue(env, site, st, 'iqama', s, `🪪 Iqama expires in ${days} day${days === 1 ? '' : 's'}`, [`${s.name}`, `Your Iqama expires on ${s.iqama_expiry} (${days} days).`, 'Please arrange the renewal with HR.']);
+                    await env.DB.prepare('INSERT OR IGNORE INTO hr_mail_sent (key, at) VALUES (?, ?)').bind(k2, now()).run();
+                }
+            }
+        }
+    }
 }
 /** English → Arabic with the AI: kind 'ui' = words of the HRM page (Saudi Arabic, short, emojis / numbers / {n} kept); 'names' = person names
  *  written in Arabic script (transliterated, not translated). Returns the list in the same order ('' where it failed). */

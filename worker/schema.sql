@@ -591,3 +591,9 @@ CREATE INDEX IF NOT EXISTS service_requests_site ON service_requests (site, stat
 -- 2026-12-03: HRM in Arabic — the page's words (AI-translated once, kept) and each person's name in Arabic script
 CREATE TABLE IF NOT EXISTS hr_i18n (src TEXT PRIMARY KEY, ar TEXT NOT NULL, kind TEXT, at TEXT);
 -- ALTER TABLE hr_staff ADD COLUMN name_ar TEXT;
+
+-- 2026-12-04: HRM e-mail — the outbox (sent from Gmail SMTP; secrets SMTP_USER / SMTP_PASS) and the once-only reminders already sent
+CREATE TABLE IF NOT EXISTS hr_mail_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, staff_id INTEGER, kind TEXT NOT NULL, to_addr TEXT NOT NULL DEFAULT '', cc TEXT NOT NULL DEFAULT '',
+    subject TEXT NOT NULL, html TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL, sent_at TEXT, tries INTEGER NOT NULL DEFAULT 0, error TEXT);
+CREATE INDEX IF NOT EXISTS hr_mail_outbox_wait ON hr_mail_outbox (sent_at, tries);
+CREATE TABLE IF NOT EXISTS hr_mail_sent (key TEXT PRIMARY KEY, at TEXT NOT NULL);
