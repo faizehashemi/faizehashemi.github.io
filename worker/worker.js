@@ -1169,7 +1169,7 @@ async function hrRoute(p, m, url, req, env, me) {
     if (p === '/api/hr/mail-test' && m === 'POST') {   // HRM → Settings → "Send a test e-mail"
         const b = await body(req); const site = hrSite(me, b.site); await need(site, 'settings');
         const to = String(b.to || '').trim(); if (!emailOk(to)) throw new HttpError(400, 'Type an e-mail address.');
-        try { await smtpSend(env, { to, subject: '✅ PMS HRM — test e-mail', text: `This is a test from the PMS HRM (${SITES[site]}). E-mail works.`, html: `<p style="font:15px Arial">This is a test from the PMS HRM (${esc(SITES[site])}). <b>E-mail works.</b></p>` }); }
+        try { await smtpSend(env, { to, subject: '✅ PMS HRM — test e-mail', text: `This is a test from the PMS HRM (${SITES[site]}). E-mail works.`, html: `<p style="font:15px Arial">This is a test from the PMS HRM (${mailEsc(SITES[site])}). <b>E-mail works.</b></p>` }); }
         catch (e) { throw new HttpError(400, `Could not send: ${e.message}`); }
         return json({ ok: true });
     }
