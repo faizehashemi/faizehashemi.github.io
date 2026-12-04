@@ -19,9 +19,11 @@ const byRoom = (a: string, b: string) => a.localeCompare(b, undefined, { numeric
 
 // a partial departure (delayed group, core/stay.js) lists only the rooms leaving then
 // an Exclusive room (one group has the whole room) is marked "1203 Excl"; its building is added ("1203 Excl · MOHAMMEDI") when the desk ticks "Show building on Excl rooms"
-const roomLabel = (x: any, slip: Row) => {
+const roomLabel = (x: any, slip: Row): string => {
     const no = String(x.room_no || '').trim();
-    if (!no || !x.exclusive) return no;
+    if (!no) return no;
+    if (x.gl) return `${roomLabel({ ...x, gl: false }, slip)} [GL]`;   // the group leader's room
+    if (!x.exclusive) return no;
     let show = false; try { show = localStorage.getItem('pms_excl_building') === '1'; } catch { /* hidden */ }   // the "Show building on Excl rooms" tick
     return show ? `${no} Excl · ${String(x.building || x.rowBuilding || slip.building || '').trim().toUpperCase()}`.replace(/ · $/, '') : `${no} Excl`;
 };
@@ -33,8 +35,12 @@ export function roomsFromSlip(r: Row): string[] {
     return Array.from(new Set(bag.filter(Boolean))).sort(byRoom);
 }
 /** "1203 Excl · MOHAMMEDI" → room "1203" and the boxed tag "EXCL · MOHAMMEDI" (screen and print show the tag in a box beside the room number) */
-export const splitExcl = (label: string) => { const m = /^(.*?) Excl(?: · (.*))?$/.exec(label); return m ? { room: m[1], tag: `EXCL${m[2] ? ' · ' + m[2] : ''}` } : { room: label, tag: '' }; };
-const roomsHtml = (r: Row) => roomsFromSlip(r).map(l => { const x = splitExcl(l); return x.tag ? `${escH(x.room)} <span class="excl">${escH(x.tag)}</span>` : escH(x.room); }).join(', ') || '-';
+export const splitExcl = (label: string) => {
+    const gl = / \[GL\]$/.test(label); label = label.replace(/ \[GL\]$/, '');
+    const m = /^(.*?) Excl(?: · (.*))?$/.exec(label);
+    return m ? { room: m[1], tag: `EXCL${m[2] ? ' · ' + m[2] : ''}`, gl } : { room: label, tag: '', gl };
+};
+const roomsHtml = (r: Row) => roomsFromSlip(r).map(l => { const x = splitExcl(l); return `${escH(x.room)}${x.tag ? ` <span class="excl">${escH(x.tag)}</span>` : ''}${x.gl ? ' <span class="excl">GL</span>' : ''}`; }).join(', ') || '-';
 export function guests(r: Row) { if (r._dep) return r._dep.pax; const tot = num(r.total); if (tot) return tot; return num(r.gents) + num(r.ladies) + num(r.children ?? r.child) + num(r.infants ?? r.infant); }
 // Assigned guests: explicit numeric field -> per-room sum -> headcount total
 export function assignedCount(r: Row) {

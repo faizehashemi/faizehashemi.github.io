@@ -196,7 +196,7 @@ export default function CheckinsPage() {
             case 'lug': return lug(r);
             case 'group': return <>{r.tour_name || ''}{isDelayed(r) && <Badge variant="outline" className="ml-1.5 text-warn" title={r.delayed.note || ''}>Delayed · {r._dep ? r._dep.status : (r.delayed.status || '')}{r._dep && !r._dep.last ? ' · part' : ''}</Badge>}</>;
             case 'leader': return String(r.group_leader ?? '').trim() || '-';
-            case 'building': return (r.building || '').trim(); case 'rooms': return roomsFromSlip(r).map((l, i) => { const x = splitExcl(l); return <span key={i} className="whitespace-nowrap">{i ? ', ' : ''}{x.room}{x.tag && <span className="ml-1 rounded border border-foreground px-1 text-[0.8em] font-bold" title="Exclusive room — this group has the whole room">{x.tag}</span>}</span>; });
+            case 'building': return (r.building || '').trim(); case 'rooms': return roomsFromSlip(r).map((l, i) => { const x = splitExcl(l); return <span key={i} className="whitespace-nowrap">{i ? ', ' : ''}{x.room}{x.tag && <span className="ml-1 rounded border border-foreground px-1 text-[0.8em] font-bold" title="Exclusive room — this group has the whole room">{x.tag}</span>}{x.gl && <span className="ml-1 rounded border border-amber-700 bg-amber-100 px-1 text-[0.8em] font-black text-amber-900 dark:bg-amber-950 dark:text-amber-200" title="The group leader's room">GL</span>}</span>; });
             case 'as': return assignedCount(r); case 't': return guests(r); case 'g': return num(r.gents); case 'l': return num(r.ladies); case 'c': return num(r.children ?? r.child); case 'i': return num(r.infants ?? r.infant);
         }
         return '';

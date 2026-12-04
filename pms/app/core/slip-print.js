@@ -61,6 +61,8 @@ export const EXCL_BLD_KEY = 'pms_excl_building';
 export const showExclBuilding = () => { try { return localStorage.getItem(EXCL_BLD_KEY) === '1'; } catch { return false; } };
 export const setShowExclBuilding = (on) => { try { localStorage.setItem(EXCL_BLD_KEY, on ? '1' : '0'); } catch { } };
 
+// the group leader's room (Pick rooms marks it, or the GL button on the slip) says GL — on the slip, the printed slip and the GL copy
+const glTag = (r) => (r && r.room_no && r.gl ? `<small class="gl-room" style="display:inline-block;margin-top:.5mm;padding:0 1.2mm;border:1.2px solid currentColor;border-radius:1mm;font-size:8px;font-weight:900;line-height:1.3;letter-spacing:.4px">GL</small>` : '');
 /** One copy of the slip. */
 // Printed slips (not the GL copy) end with a checkout box for the desk — stamp or sign — and the note that the slip is needed later
 const ADMIN_BOX = `<table class="grid pair slip-adm" style="margin-top:2mm"><tbody><tr><th style="line-height:1.15">CHECKOUT<small style="display:block;font-size:7.5px;font-weight:700;letter-spacing:.3px">ADMIN USE ONLY</small></th>
@@ -83,7 +85,7 @@ export function slipHTML(rec, rows, opts = {}) {
             // an Exclusive room says so, with its building (the row's own, else the slip's)
             const exB = r && showExclBuilding() ? ` · ${esc(String(r.building || rec.building || '').toUpperCase())}` : '';   // empty rows have no room (and no building)
             const excl = r && r.room_no && r.exclusive ? `<small style="display:block;font-size:8px;font-weight:700;line-height:1.1">EXCL${exB}</small>` : '';
-            out.push(`<tr><td>${esc(room)}${excl}</td><td>${esc(beds)}</td></tr>`);
+            out.push(`<tr><td>${esc(room)}${excl}${glTag(r)}</td><td>${esc(beds)}</td></tr>`);
         }
         return out.join('');
     };
@@ -196,7 +198,7 @@ export function layoutSlip(rec, rows, opts, L) {
             const beds = r && (r.assigned !== '' && r.assigned != null) ? r.assigned : (r && (r.capacity !== '' && r.capacity != null) ? r.capacity : 0);
             const exB = r && showExclBuilding() ? ` · ${esc(String(r.building || rec.building || '').toUpperCase())}` : '';   // empty rows have no room (and no building)
             const excl = r && r.room_no && r.exclusive ? `<small style="display:block;font-size:8px;font-weight:700;line-height:1.1">EXCL${exB}</small>` : '';
-            out.push(`<tr><td${r && r.room_no ? roomCss : ''}>${esc(room)}${excl}</td><td>${esc(beds)}</td></tr>`);
+            out.push(`<tr><td${r && r.room_no ? roomCss : ''}>${esc(room)}${excl}${glTag(r)}</td><td>${esc(beds)}</td></tr>`);
         }
         return out.join('');
     };
