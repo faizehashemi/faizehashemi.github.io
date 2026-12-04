@@ -75,8 +75,15 @@ export function tripOf(slip, all = [], cfg = umsConfigNow(slipSite(slip) || unde
         name: norm(slip.tour_name), leader: norm(slip.group_leader), sh: norm(baseSh(slip.sh_no) || slip.sh_no),
         arrival: u?.arrival || null, departure: u?.departure || null, depFrom: legs.at(-1)?.label || '',
         hasMakkah: cities.includes('MAKKAH'),
-        // Wada Sabaq: the day before the group leaves this hotel (its last stay here), else the day before the departure
-        wada: (() => { const d = [...legs].reverse().find(l => l.own)?.out?.date || D?.date || u?.departure?.date; return d ? shiftTime(d, '16:00', -24) : null; })(),
+        // Wada Sabaq (Makkah): 4 PM the day before the group leaves Makkah — for Madina when Madina comes next on the route, else for
+        // Jeddah (the departure). Elsewhere: the day before the group leaves this hotel.
+        wada: (() => {
+            const mk = legs.map((l, i) => ({ l, i })).filter(x => x.l.city === 'MAKKAH');
+            const toMadina = mk.find(x => legs[x.i + 1]?.city === 'MADINA');
+            const pick = toMadina ? toMadina.l : mk.length ? mk[mk.length - 1].l : [...legs].reverse().find(l => l.own);
+            const d = pick?.out?.date || (toMadina ? null : D?.date || u?.departure?.date);
+            return d ? shiftTime(d, '16:00', -24) : null;
+        })(),
     };
 }
 

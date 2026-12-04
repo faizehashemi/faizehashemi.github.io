@@ -37,4 +37,12 @@ describe('itinerary letter follows Setup times', () => {
         const h = itineraryHTML(t);
         expect(h).toContain('Wada Sabaq'); expect(h).toContain('MP floor'); expect(h).not.toContain('Mawaid');
     });
+    it('Wada Sabaq: Madina → Makkah → Jeddah: the day before the Jeddah departure', () => {
+        const s2 = { ...slip, checkin_date: '2026-11-10', checkout_date: '2026-11-20', checkout_time: '12:00', ums: { ...slip.ums, itinerary: 'MADINA → MAKKAH' } };
+        expect(tripOf(s2, [s2], UMS).wada).toEqual({ date: '2026-11-19', time: '16:00' });
+    });
+    it('Wada Sabaq: Makkah only: the day before the Jeddah departure', () => {
+        const s3 = { ...slip, checkout_date: '2026-11-20', ums: { ...slip.ums, itinerary: 'MAKKAH' } };
+        expect(tripOf(s3, [s3], UMS).wada).toEqual({ date: '2026-11-19', time: '16:00' });
+    });
 });

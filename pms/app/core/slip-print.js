@@ -62,7 +62,7 @@ export const showExclBuilding = () => { try { return localStorage.getItem(EXCL_B
 export const setShowExclBuilding = (on) => { try { localStorage.setItem(EXCL_BLD_KEY, on ? '1' : '0'); } catch { } };
 
 // the group leader's room (Pick rooms marks it, or the GL button on the slip) says GL — on the slip, the printed slip and the GL copy
-const glTag = (r) => (r && r.room_no && r.gl ? `<small class="gl-room" style="display:inline-block;margin-top:.5mm;padding:0 1.2mm;border:1.2px solid currentColor;border-radius:1mm;font-size:8px;font-weight:900;line-height:1.3;letter-spacing:.4px">GL</small>` : '');
+const glTag = (r) => (r && r.room_no && r.gl ? `<small class="gl-room" style="display:inline-block;margin-top:.5mm;padding:0 1.2mm;border:1.2px solid currentColor;border-radius:1mm;margin-left:1.2mm;font-size:1em;font-weight:900;line-height:1.15;letter-spacing:.4px;vertical-align:baseline">GL</small>` : '');
 /** One copy of the slip. */
 // Printed slips (not the GL copy) end with a checkout box for the desk — stamp or sign — and the note that the slip is needed later
 const ADMIN_BOX = `<table class="grid pair slip-adm" style="margin-top:2mm"><tbody><tr><th style="line-height:1.15">CHECKOUT<small style="display:block;font-size:7.5px;font-weight:700;letter-spacing:.3px">ADMIN USE ONLY</small></th>
