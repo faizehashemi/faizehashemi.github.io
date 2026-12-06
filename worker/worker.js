@@ -1635,6 +1635,9 @@ async function hrDevApply(env, sn, limit = 150, quiet = false) {
     const { results } = await env.DB.prepare(`SELECT l.pin, l.at, l.status, l.verify, s.id AS staff_id, s.work_start, s.work_end, s.off_days, s.week_hours FROM hr_device_log l JOIN hr_staff s ON s.site = ? AND s.device_pin = l.pin AND s.deleted = 0
         WHERE l.sn = ? AND l.att_id IS NULL AND l.at >= ? ORDER BY l.at LIMIT ?`).bind(dev.site, sn, dev.from_day || '0000', limit).all();
     for (const r of results) {
+        // claim the punch first (att_id -1 = being worked out): two runs at the same moment (the machine's heartbeat and a rebuild) never add it twice
+        const claim = await env.DB.prepare('UPDATE hr_device_log SET att_id = -1 WHERE sn = ? AND pin = ? AND at = ? AND att_id IS NULL').bind(sn, r.pin, r.at).run();
+        if (!claim.meta.changes) continue;
         const at = r.at.slice(0, 16).replace(' ', 'T');
         const prev = await env.DB.prepare(`SELECT kind, at, day FROM hr_attendance WHERE staff_id = ? AND kind IN ('in', 'out') AND at <= ? ORDER BY at DESC, id DESC LIMIT 1`).bind(r.staff_id, at).first();
         const gap = prev ? (Date.parse(at + ':00Z') - Date.parse(prev.at + ':00Z')) / 60000 : 1e9;
