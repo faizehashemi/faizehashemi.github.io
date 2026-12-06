@@ -51,7 +51,8 @@ export function firstPage(desk = currentDesk(), order = []) {
 /** May this login open the page? Admins: every page; others: the pages ticked on Setup (none ticked = all). */
 export function canOpen(viewId, desk = currentDesk()) {
     if (!desk || desk.role === 'admin' || ALWAYS_OPEN.includes(viewId)) return true;
-    return !Array.isArray(desk.pages) || desk.pages.includes(viewId);
+    // the monthly report forms (mr-…) come with Reports
+    return !Array.isArray(desk.pages) || desk.pages.includes(viewId) || (viewId.startsWith('mr-') && desk.pages.includes('reports'));
 }
 
 /** The site this login works on: its own; only an admin may look at another. */

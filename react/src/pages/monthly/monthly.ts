@@ -1,0 +1,111 @@
+// Monthly report forms (Reports menu): the forms of the monthly report workbook (FaizeHashimi_MonthlyReportForms), one page each, filled per
+// site and Misri Hijri month. Three shapes:
+//   day      one row per day (Namaz, Thaal count, Menu, Majlis / Darees / Shitabi, Deeni Miqaat)  → data.days[d][col]
+//   daylist  any number of rows per day (Arkaan, Madino)                                          → data.days[d] = rows
+//   list     rows for the month (Elaqaat Amma, Non-regular work, Challenges)                       → data.items = rows
+// Some forms fill themselves (Thaal count from Mawaid, Menu from the Menu Card, Makkah Arkaan = Fakkul Ehraam from the KG log): what someone
+// typed always comes first; the automatic value shows where nothing was typed. This file is the pure part (no React, no network).
+
+export type Row = Record<string, string>;
+export type Col = { key: string; label: string; kind: 'text' | 'num' | 'long' };
+export type FormId = 'namaz' | 'arkaan' | 'madino' | 'thaal' | 'menu' | 'majlis' | 'miqaat' | 'elaqaat' | 'nonregular' | 'challenges';
+export type Metric = { key: string; label: string };
+export type FormDef = { id: FormId; view: string; title: string; ar: string; icon: string; hue: string; shape: 'day' | 'daylist' | 'list'; cols: Col[]; metrics: Metric[]; auto?: string; sites?: string[]; blankRows?: number };
+export type FormData = { days?: Record<string, Row | Row[]>; items?: Row[]; auto?: Record<string, Row> };
+/** the automatic values of a form, per Hijri day: one row (day shape) or rows (daylist) */
+export type Auto = Record<string, Row | Row[]>;
+
+export const HIJRI_AR = ['محرم الحرام', 'صفر المظفر', 'ربيع الأول', 'ربيع الآخر', 'جمادى الأولى', 'جمادى الأخرى', 'رجب الأصب', 'شعبان الكريم', 'رمضان المعظم', 'شوال المكرم', 'ذو القعدة الحرام', 'ذو الحجة الحرام'];
+export const VENUE_AR: Record<string, string> = { makkah: 'مكة المكرمة', medina: 'المدينة المنورة' };
+
+const t = (key: string, label: string): Col => ({ key, label, kind: 'text' });
+const n = (key: string, label: string): Col => ({ key, label, kind: 'num' });
+const l = (key: string, label: string): Col => ({ key, label, kind: 'long' });
+
+export function formsFor(siteId: string): FormDef[] {
+    const mk = siteId === 'makkah';
+    const all: FormDef[] = [
+        { id: 'namaz', view: 'mr-namaz', title: 'Namaz (Tawalli)', ar: 'تولي الصلوة في الحرم', icon: '🕌', hue: '#065f46', shape: 'day',
+            cols: [t('fajr', 'Fajar'), t('zohr', 'Zohar'), t('asr', 'Asar'), t('maghrib', 'Maghrib'), t('isha', 'Isha')],
+            metrics: [{ key: 'filled', label: 'Namaz with a name' }, { key: 'of', label: 'Namaz in the month' }] },
+        mk
+            ? { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Fakkul Ehraam khidmat', ar: 'فك الاحرام خدمة', icon: '🕋', hue: '#0f766e', shape: 'daylist', auto: 'From the KG log (FE1 + FE2 duties). Type over it to change.',
+                cols: [t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] }
+            : { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Balagh / Ziyarat', ar: 'بلاغ / زيارة', icon: '🕋', hue: '#0f766e', shape: 'daylist',
+                cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
+        { id: 'madino', view: 'mr-madino', title: 'Arkaan — Madino', ar: 'مدينو', icon: '🌴', hue: '#15803d', shape: 'daylist', sites: ['medina'],
+            cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
+        { id: 'thaal', view: 'mr-thaal', title: 'Thaal count', ar: 'موائد / جمن - تهال ني ككنتي', icon: '🍽️', hue: '#b45309', shape: 'day', auto: 'From Mawaid (the slips). Type a number to change it; clear it to go back to Mawaid.',
+            cols: [n('b', 'Breakfast'), n('l', 'Lunch'), n('d', 'Dinner')], metrics: [{ key: 'b', label: 'Breakfast thaals' }, { key: 'l', label: 'Lunch thaals' }, { key: 'd', label: 'Dinner thaals' }, { key: 'all', label: 'All thaals' }] },
+        { id: 'menu', view: 'mr-menu', title: 'Daily menu', ar: 'موائد / جمن - Daily Menu', icon: '📜', hue: '#a16207', shape: 'day', auto: 'Lunch and dinner from the Menu Card. Type over it to change.',
+            cols: [l('b', 'Breakfast'), l('l', 'Lunch'), l('d', 'Dinner')], metrics: [{ key: 'days', label: 'Days with a menu' }] },
+        { id: 'majlis', view: 'mr-majlis', title: 'Majlis / Darees / Shitabi', ar: 'مجلس / دريس / شتابي تهئي اهني ككنتي', icon: '📖', hue: '#7c3aed', shape: 'day',
+            cols: [n('majlis', 'Majlis'), n('darees', 'Darees'), n('shitabi', 'Shitabi')], metrics: [{ key: 'majlis', label: 'Majlis' }, { key: 'darees', label: 'Darees' }, { key: 'shitabi', label: 'Shitabi' }] },
+        { id: 'miqaat', view: 'mr-miqaat', title: 'Deeni Miqaat', ar: 'ديني ميقات', icon: '🌙', hue: '#1d4ed8', shape: 'day',
+            cols: [t('miqaat', 'Miqaat'), l('amal', 'عمل (Amal)')], metrics: [{ key: 'days', label: 'Miqaat days' }] },
+        { id: 'elaqaat', view: 'mr-elaqaat', title: 'Elaqaat Amma', ar: 'علاقات عامة', icon: '🤝', hue: '#be123c', shape: 'list', blankRows: 4,
+            cols: [t('date', 'Date'), l('agenda', 'Agenda'), l('people', 'اشخاص (People, one per line)'), l('result', 'نتيجة (Result)')], metrics: [{ key: 'meetings', label: 'Meetings' }, { key: 'people', label: 'People met' }] },
+        { id: 'nonregular', view: 'mr-nonregular', title: 'Non-regular work', ar: 'غير دائمي كامو', icon: '🛠️', hue: '#0369a1', shape: 'list', blankRows: 10,
+            cols: [t('dept', 'Department'), t('start', 'Work started on'), t('end', 'Expected end date'), l('work', 'Work done this month')], metrics: [{ key: 'works', label: 'Works' }] },
+        { id: 'challenges', view: 'mr-challenges', title: 'Challenges', ar: 'تحديات', icon: '⚠️', hue: '#c2410c', shape: 'list', blankRows: 6,
+            cols: [t('dept', 'Department'), l('challenge', 'Challenge'), l('resolution', 'Resolution')], metrics: [{ key: 'challenges', label: 'Challenges' }, { key: 'resolved', label: 'With a resolution' }] },
+    ];
+    return all.filter(f => !f.sites || f.sites.includes(siteId));
+}
+export const formOfView = (siteId: string, view: string) => formsFor(siteId).find(f => f.view === view) || null;
+
+const filled = (v: unknown) => String(v ?? '').trim() !== '';
+const num = (v: unknown) => { const x = Number(String(v ?? '').trim()); return Number.isFinite(x) ? x : 0; };
+
+/** day shape: the value of a cell — typed first, else automatic */
+export function cell(data: FormData, auto: Auto | undefined, d: number, key: string): { v: string; auto: boolean } {
+    const own = (data.days?.[d] as Row | undefined)?.[key];
+    if (filled(own)) return { v: String(own), auto: false };
+    const a = (auto?.[d] as Row | undefined)?.[key];
+    return filled(a) ? { v: String(a), auto: true } : { v: '', auto: false };
+}
+/** daylist shape: the rows of a day — the typed ones when there are any (even emptied on purpose: []), else the automatic ones */
+export function dayRows(data: FormData, auto: Auto | undefined, d: number): { rows: Row[]; auto: boolean } {
+    const own = data.days?.[d];
+    if (Array.isArray(own)) return { rows: own, auto: false };
+    const a = auto?.[d];
+    return Array.isArray(a) && a.length ? { rows: a, auto: true } : { rows: [], auto: false };
+}
+
+/** a form's figures for the month (the Summary page) */
+export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, nDays: number): Record<string, number> {
+    const days = Array.from({ length: nDays }, (_, i) => i + 1);
+    const items = (data.items || []).filter(r => Object.values(r || {}).some(filled));
+    switch (def.id) {
+        case 'namaz': return { filled: days.reduce((s, d) => s + def.cols.filter(c => filled(cell(data, auto, d, c.key).v)).length, 0), of: nDays * 5 };
+        case 'arkaan': case 'madino': {
+            const rows = days.flatMap(d => dayRows(data, auto, d).rows).filter(r => filled(r.name) || filled(r.its));
+            return { entries: rows.length, groups: rows.reduce((s, r) => s + num(r.groups), 0) };
+        }
+        case 'thaal': { const s = (k: string) => days.reduce((a, d) => a + num(cell(data, auto, d, k).v), 0); const b = s('b'), lu = s('l'), di = s('d'); return { b, l: lu, d: di, all: b + lu + di }; }
+        case 'menu': return { days: days.filter(d => def.cols.some(c => filled(cell(data, auto, d, c.key).v))).length };
+        case 'majlis': return Object.fromEntries(['majlis', 'darees', 'shitabi'].map(k => [k, days.reduce((a, d) => a + num(cell(data, auto, d, k).v), 0)]));
+        case 'miqaat': return { days: days.filter(d => filled(cell(data, auto, d, 'miqaat').v) || filled(cell(data, auto, d, 'amal').v)).length };
+        case 'elaqaat': return { meetings: items.length, people: items.reduce((s, r) => s + String(r.people || '').split(/\r?\n|,/).filter(filled).length, 0) };
+        case 'nonregular': return { works: items.length };
+        case 'challenges': return { challenges: items.filter(r => filled(r.challenge) || filled(r.dept)).length, resolved: items.filter(r => filled(r.resolution)).length };
+    }
+}
+
+/** Fakkul Ehraam from the KG log: per Hijri day, each person's FE1 + FE2 duties of that day */
+export function kgAuto(log: { ts: string; person: string; type: string }[], isoOfDay: (d: number) => string, nDays: number): Auto {
+    const pad = (x: number) => String(x).padStart(2, '0');
+    const local = (ts: string) => { const x = new Date(ts); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+    const byDay = new Map<string, Map<string, number>>();
+    for (const e of log || []) {
+        if (e.type !== 'FE1' && e.type !== 'FE2') continue;
+        const k = local(e.ts), m = byDay.get(k) || new Map<string, number>();
+        m.set(e.person, (m.get(e.person) || 0) + 1); byDay.set(k, m);
+    }
+    const out: Auto = {};
+    for (let d = 1; d <= nDays; d++) {
+        const m = byDay.get(isoOfDay(d));
+        if (m) out[d] = [...m].sort((a, z) => a[0].localeCompare(z[0])).map(([name, c]) => ({ name, groups: String(c) }));
+    }
+    return out;
+}

@@ -1,0 +1,306 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
+import { useSlips } from '@/hooks/useSlips';
+import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
+import { FONT, downloadPdf, downloadXlsx, ensureFonts, formSheet, summarySheet } from './export';
+import { HIJRI_AR, cell, dayRows, formOfView, formsFor, kgAuto, summarize, type Auto, type FormData, type FormDef, type Row } from './monthly';
+
+// Monthly report forms (Reports menu → Namaz, Arkaan, Thaal count, …, Monthly summary). Each page is one form of the monthly report workbook for
+// a Misri Hijri month: typed values are saved on the server as you type; the automatic values (Mawaid thaals, Menu Card, KG Fakkul Ehraam)
+// show where nothing was typed. The pure parts are in monthly.ts.
+
+type Any = Record<string, any>;
+const pad = (x: number) => String(x).padStart(2, '0');
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const MONTH_KEY = 'pms_mr_month';
+const SITE_LIST = [{ id: 'makkah', label: 'Makkah' }, { id: 'medina', label: 'Madina' }];
+
+/** the Hijri month being looked at (kept while moving between the form pages) and its days */
+function useHijriMonth() {
+    useEffect(() => ensureFonts(), []);
+    const loadCore = useLoadCore();
+    const [H, setH] = useState<any>(null);
+    const [ym, setYm] = useState<{ y: number; m: number } | null>(null);
+    useEffect(() => { void loadCore('hijri').then((h: any) => { setH(h); const s = sessionStorage.getItem(MONTH_KEY); const t = h.toHijri(new Date()); setYm(s && /^\d{4}-\d{2}$/.test(s) ? { y: +s.slice(0, 4), m: +s.slice(5) - 1 } : { y: t.year, m: t.month }); }); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+    const set = (y: number, m: number) => { if (m < 0) { y--; m = 11; } if (m > 11) { y++; m = 0; } setYm({ y, m }); sessionStorage.setItem(MONTH_KEY, `${y}-${pad(m + 1)}`); };
+    const info = useMemo(() => {
+        if (!H || !ym) return null;
+        const n = H.daysInMonth(ym.y, ym.m), iso = (d: number) => ymd(H.fromHijri(ym.y, ym.m, d));
+        const days = Array.from({ length: n }, (_, i) => { const d = i + 1, g = H.fromHijri(ym.y, ym.m, d); return { d, iso: ymd(g), greg: g.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }) }; });
+        return { ...ym, n, iso, days, key: `${ym.y}-${pad(ym.m + 1)}`, name: H.HIJRI_MONTHS[ym.m] as string, ar: HIJRI_AR[ym.m], label: `${H.HIJRI_MONTHS[ym.m]} ${ym.y}H`, today: H.toHijri(new Date()) };
+    }, [H, ym]);
+    return { info, set };
+}
+type MonthInfo = NonNullable<ReturnType<typeof useHijriMonth>['info']>;
+
+function MonthBar({ info, set, children }: { info: MonthInfo; set: (y: number, m: number) => void; children?: React.ReactNode }) {
+    return (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 shadow-sm print:hidden">
+            <Button size="icon" variant="outline" aria-label="Previous month" onClick={() => set(info.y, info.m - 1)}><ChevronLeft className="size-4" /></Button>
+            <div className="min-w-56 text-center"><div className="font-serif text-lg font-bold leading-tight">{info.label}</div>
+                <div className="text-xs text-muted-foreground"><span dir="rtl" className="text-sm">{info.ar} {info.y}</span> · {info.days[0].greg} – {info.days[info.n - 1].greg} {info.days[info.n - 1].iso.slice(0, 4)}</div></div>
+            <Button size="icon" variant="outline" aria-label="Next month" onClick={() => set(info.y, info.m + 1)}><ChevronRight className="size-4" /></Button>
+            {(info.today.year !== info.y || info.today.month !== info.m) && <Button size="sm" variant="ghost" onClick={() => set(info.today.year, info.today.month)}>This month</Button>}
+            <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>
+        </div>
+    );
+}
+
+function Header({ def, site }: { def: { title: string; ar: string; icon: string; hue: string }; site: string }) {
+    return (
+        <header className="relative overflow-hidden rounded-3xl px-6 py-6 text-white shadow-xl sm:px-8" style={{ background: `radial-gradient(120% 140% at 100% 0%, ${def.hue} 0%, #0b1020 62%)` }}>
+            <div className="text-[11px] font-semibold uppercase tracking-[0.32em] text-[#f5d78e]">{site} · Monthly report</div>
+            <h1 className="mt-1 font-serif text-3xl font-black tracking-tight sm:text-4xl"><span aria-hidden className="mr-2">{def.icon}</span>{def.title}</h1>
+            <p dir="rtl" className="mt-1 text-right text-2xl text-[#fde7b0] sm:text-left" style={{ fontFamily: FONT }}>{def.ar}</p>
+        </header>
+    );
+}
+
+/** may this login change this site's forms? */
+function useCanWrite(siteId: string) {
+    const { cloud } = useCore() as any;
+    const d = cloud.currentDesk?.();
+    return !!d && (d.role === 'admin' || ((d.role === 'desk' || d.role === 'siteadmin') && d.site === siteId));
+}
+
+/** the automatic values of a form for the month (this site) */
+function useAuto(def: FormDef | null, info: MonthInfo | null, siteId: string): Auto | undefined {
+    const { cloud } = useCore() as any;
+    const guard = useGuard();
+    const loadCore = useLoadCore();
+    const slips = useSlips();
+    const [auto, setAuto] = useState<Auto | undefined>(undefined);
+    useEffect(() => {
+        setAuto(undefined);
+        if (!def || !info) return;
+        let live = true;
+        (async () => {
+            if (def.id === 'thaal') {
+                if (!slips.data) return;
+                const meals = await loadCore('meals'), opts = { ...meals.MEAL_DEFAULTS, incChildren: siteId === 'medina' };
+                const out: Auto = {};
+                for (const x of info.days) { const t = meals.mealThalsFor(slips.data, x.iso, opts); if (t) out[x.d] = { b: String(t.breakfast || ''), l: String(t.lunch || ''), d: String(t.dinner || '') }; }
+                if (live) setAuto(out);
+            } else if (def.id === 'menu') {
+                const r = await guard(cloud.request('GET', `/api/menus?site=${siteId}&from=${info.days[0].iso}&to=${info.days[info.n - 1].iso}`)) as Any;
+                const out: Auto = {};
+                for (const x of info.days) { const m = (r.days || []).find((y: Any) => y.day === x.iso); if (m) out[x.d] = { l: m.lunch || '', d: m.dinner || '' }; }
+                if (live) setAuto(out);
+            } else if (def.id === 'arkaan' && siteId === 'makkah') {
+                const r = await guard(cloud.request('GET', `/api/kg?site=makkah`)) as Any;
+                if (live) setAuto(kgAuto(r.log || [], info.iso, info.n));
+            }
+        })().catch(() => { });
+        return () => { live = false; };
+    }, [def?.id, info?.key, siteId, slips.data]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return auto;
+}
+
+/** one form's data for the month, saved as you type (a second after the last change) */
+function useFormData(def: FormDef | null, info: MonthInfo | null, siteId: string, can: boolean) {
+    const { cloud } = useCore() as any;
+    const guard = useGuard();
+    const [data, setData] = useState<FormData | null>(null);
+    const [state, setState] = useState<{ text: string; bad?: boolean }>({ text: '' });
+    const pending = useRef<{ data: FormData; key: string } | null>(null), timer = useRef<any>(null);
+    const flush = async () => {
+        const p = pending.current; if (!p || !def) return; pending.current = null;
+        setState({ text: 'Saving…' });
+        try { const r = await cloud.request('PUT', '/api/report-forms', { site: siteId, month: p.key, form: def.id, data: p.data }) as Any; setState({ text: `Saved ✓ ${new Date(r.at || Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` }); }
+        catch (e: any) { pending.current = pending.current || p; setState({ text: 'Not saved — ' + (e?.message || e), bad: true }); }
+    };
+    useEffect(() => {
+        setData(null); setState({ text: '' });
+        if (!def || !info) return;
+        let live = true;
+        (guard(cloud.request('GET', `/api/report-forms?site=${siteId}&month=${info.key}`)) as Promise<Any>).then((r: Any) => {
+            if (!live) return;
+            const s = r.sites?.[siteId] || {}, u = s.updated?.[def.id];
+            setData(s.forms?.[def.id] || {});
+            if (u) setState({ text: `Last saved by ${u.by} · ${new Date(u.at).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` });
+        }).catch((e: any) => live && setState({ text: 'Could not load — ' + (e?.message || e), bad: true }));
+        return () => { live = false; void flush(); };
+    }, [def?.id, info?.key, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => () => { clearTimeout(timer.current); void flush(); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+    const update = (fn: (d: FormData) => FormData) => {
+        if (!can || !info) return;
+        setData(cur => {
+            const next = fn(structuredClone(cur || {}));
+            pending.current = { data: next, key: info.key };
+            clearTimeout(timer.current); timer.current = setTimeout(() => void flush(), 900);
+            setState({ text: 'Changed…' });
+            return next;
+        });
+    };
+    return { data, update, state };
+}
+
+function Field({ kind, value, auto, disabled, onChange, label }: { kind: 'text' | 'num' | 'long'; value: string; auto?: string; disabled: boolean; onChange: (v: string) => void; label: string }) {
+    const cls = cn('min-w-0', auto && !value && 'placeholder:italic placeholder:text-amber-700/80');
+    if (kind === 'long') return <Textarea aria-label={label} rows={2} className={cn(cls, 'min-h-9 resize-y py-1 text-sm')} value={value} placeholder={auto || ''} disabled={disabled} onChange={e => onChange(e.target.value)} />;
+    return <Input aria-label={label} type={kind === 'num' ? 'number' : 'text'} inputMode={kind === 'num' ? 'numeric' : undefined} className={cn(cls, 'h-9', kind === 'num' && 'w-24 text-right')} value={value} placeholder={auto || ''} disabled={disabled} onChange={e => onChange(e.target.value)} />;
+}
+
+/** Excel / PDF buttons */
+function Downloads({ disabled, make }: { disabled: boolean; make: (kind: 'xlsx' | 'pdf', loadScript: (u: string) => Promise<void>) => Promise<void> }) {
+    const loadCore = useLoadCore();
+    const [busy, setBusy] = useState(''), [err, setErr] = useState('');
+    const go = async (kind: 'xlsx' | 'pdf') => { setBusy(kind); setErr(''); try { const lib = await loadCore('lib'); await make(kind, lib.loadScript); } catch (e: any) { setErr(e?.message || String(e)); } finally { setBusy(''); } };
+    return <>
+        {err && <span className="text-sm text-destructive">{err}</span>}
+        <Button size="sm" variant="outline" disabled={disabled || !!busy} onClick={() => void go('xlsx')}><FileSpreadsheet className="size-4" />{busy === 'xlsx' ? 'Making…' : 'Excel'}</Button>
+        <Button size="sm" variant="outline" disabled={disabled || !!busy} onClick={() => void go('pdf')}><FileText className="size-4" />{busy === 'pdf' ? 'Making…' : 'PDF'}</Button>
+    </>;
+}
+
+function FormPage({ view }: { view: string }) {
+    const { site, siteId } = useSite();
+    const { cloud } = useCore() as any;
+    const { info, set } = useHijriMonth();
+    const def = formOfView(siteId, view);
+    const can = useCanWrite(siteId);
+    const auto = useAuto(def, info, siteId);
+    const { data, update, state } = useFormData(def, info, siteId, can);
+
+    // the thaal counts of Mawaid are kept with the form, so the summary of both sites can show them from the other site too
+    useEffect(() => {
+        if (def?.id !== 'thaal' || !auto || !data || !can || !info) return;
+        const snap = Object.fromEntries(Object.entries(auto).map(([k, v]) => [k, v as Row]));
+        if (JSON.stringify(snap) !== JSON.stringify(data.auto || {})) void cloud.request('PUT', '/api/report-forms', { site: siteId, month: info.key, form: 'thaal', data: { ...data, auto: snap } }).catch(() => { });
+    }, [auto, data === null]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    if (!def) return <div className="p-6 text-muted-foreground">This form is not used on {site.label}.</div>;
+    const D = data || {};
+    const sums = info && data ? summarize(def, D, auto, info.n) : null;
+
+    const setCell = (d: number, key: string, v: string) => update(x => { const days = x.days || (x.days = {}); const r = ((days[d] as Row) || {}) as Row; r[key] = v; if (!v) delete r[key]; if (Object.keys(r).length) days[d] = r; else delete days[d]; return x; });
+    const setRows = (d: number, fn: (rows: Row[]) => Row[]) => update(x => { const days = x.days || (x.days = {}); const cur = dayRows(x, auto, d).rows.map(r => ({ ...r })); days[d] = fn(cur); return x; });
+    const backToAuto = (d: number) => update(x => { if (x.days) delete x.days[d]; return x; });
+    const setItem = (i: number, key: string, v: string) => update(x => { const it = x.items || (x.items = []); while (it.length <= i) it.push({}); it[i] = { ...it[i], [key]: v }; return x; });
+    const delItem = (i: number) => update(x => { (x.items || []).splice(i, 1); return x; });
+
+    const numFoot = (key: string) => info ? info.days.reduce((s, x) => s + (Number(cell(D, auto, x.d, key).v) || 0), 0) : 0;
+    const ro = !can || !data;
+
+    return (
+        <div className="mx-auto grid max-w-[1500px] gap-4 px-3 pb-12 pt-4 sm:px-5" style={{ fontFamily: FONT }}>
+            <Header def={def} site={site.label} />
+            {info && <MonthBar info={info} set={set}>
+                <span className={cn('text-sm', state.bad ? 'text-destructive' : 'text-muted-foreground')}>{state.text}</span>
+                <Downloads disabled={!data} make={async (kind, ls) => { const sh = [formSheet(def, siteId, site.label, info, D, auto)], f = `${def.title} ${site.label} ${info.label}`; if (kind === 'xlsx') await downloadXlsx(sh, f, ls); else await downloadPdf(sh, f, ls); }} />
+            </MonthBar>}
+            {def.auto && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">✨ {def.auto} Automatic values are shown in <i className="text-amber-700">amber italics</i>.</p>}
+            {!can && <p className="text-sm text-muted-foreground">View only — this login cannot change {site.label}'s forms.</p>}
+            {sums && <div className="flex flex-wrap gap-2">{def.metrics.map(m => <div key={m.key} className="rounded-xl border bg-card px-4 py-2 shadow-sm"><div className="text-xl font-bold" style={{ color: def.hue }}>{(sums[m.key] ?? 0).toLocaleString('en-US')}</div><div className="text-xs text-muted-foreground">{m.label}</div></div>)}</div>}
+            {!info || !data ? <p className="text-muted-foreground">Loading…</p> : (
+                <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+                    {def.shape === 'day' && <table className="w-full text-sm">
+                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}</tr></thead>
+                        <tbody>{info.days.map(x => <tr key={x.d} className={cn('border-t', x.d % 2 === 0 && 'bg-muted/30', info.today.year === info.y && info.today.month === info.m && info.today.day === x.d && 'bg-amber-50')}>
+                            <th className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.greg}</div></th>
+                            {def.cols.map(c => { const own = String(((D.days?.[x.d] as Row) || {})[c.key] ?? ''), a = cell({}, auto, x.d, c.key).v; return <td key={c.key} className="px-1.5 py-1 align-top">
+                                <Field kind={c.kind} label={`${c.label} ${x.d}`} value={own} auto={a} disabled={ro} onChange={v => setCell(x.d, c.key, v)} /></td>; })}
+                        </tr>)}</tbody>
+                        {def.cols.some(c => c.kind === 'num') && <tfoot className="border-t-2 font-bold"><tr><td className="px-3 py-2">Total</td>{def.cols.map(c => <td key={c.key} className="px-2 py-2 text-right">{c.kind === 'num' ? numFoot(c.key).toLocaleString('en-US') : ''}</td>)}</tr></tfoot>}
+                    </table>}
+                    {def.shape === 'daylist' && <table className="w-full text-sm">
+                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="w-20" /></tr></thead>
+                        <tbody>{info.days.map(x => { const { rows, auto: isAuto } = dayRows(D, auto, x.d); const shown = [...rows, {} as Row]; return shown.map((r, i) => <tr key={x.d + '-' + i} className={cn(i === 0 && 'border-t', x.d % 2 === 0 && 'bg-muted/30')}>
+                            {i === 0 && <th rowSpan={shown.length} className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.greg}</div>
+                                {isAuto && <div className="mt-1 text-[11px] font-semibold text-amber-700">from KG</div>}
+                                {!isAuto && auto?.[x.d] && can && <button type="button" className="mt-1 flex items-center gap-1 text-[11px] text-amber-700 hover:underline" onClick={() => backToAuto(x.d)}><RotateCcw className="size-3" />back to KG</button>}</th>}
+                            {def.cols.map(c => <td key={c.key} className="px-1.5 py-1"><Field kind={c.kind} label={`${c.label} ${x.d}`} value={isAuto ? '' : (r[c.key] || '')} auto={isAuto ? r[c.key] : undefined} disabled={ro}
+                                onChange={v => setRows(x.d, cur => { while (cur.length <= i) cur.push({}); cur[i] = { ...cur[i], [c.key]: v }; return cur; })} /></td>)}
+                            <td className="px-1 text-right">{i < rows.length && can && <Button size="icon" variant="ghost" aria-label="Remove row" onClick={() => setRows(x.d, cur => cur.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>}</td>
+                        </tr>); })}</tbody>
+                    </table>}
+                    {def.shape === 'list' && <table className="w-full text-sm">
+                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-10 px-3 py-2 text-left">#</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="w-12" /></tr></thead>
+                        <tbody>{Array.from({ length: Math.max((D.items || []).length + 1, def.blankRows || 1) }, (_, i) => { const r = (D.items || [])[i] || {}; return <tr key={i} className={cn('border-t', i % 2 === 1 && 'bg-muted/30')}>
+                            <th className="px-3 py-1 text-left align-top">{i + 1}</th>
+                            {def.cols.map(c => <td key={c.key} className="px-1.5 py-1 align-top"><Field kind={c.kind} label={`${c.label} ${i + 1}`} value={r[c.key] || ''} disabled={ro} onChange={v => setItem(i, c.key, v)} /></td>)}
+                            <td className="px-1 align-top">{i < (D.items || []).length && can && <Button size="icon" variant="ghost" aria-label="Remove row" onClick={() => delItem(i)}><Trash2 className="size-4" /></Button>}</td>
+                        </tr>; })}</tbody>
+                    </table>}
+                    {def.shape === 'list' && can && <div className="border-t p-2"><Button size="sm" variant="ghost" onClick={() => update(x => { (x.items || (x.items = [])).push({}); return x; })}><Plus className="size-4" />Add a row</Button></div>}
+                </div>)}
+        </div>
+    );
+}
+
+function SummaryPage() {
+    const { site, siteId } = useSite();
+    const { cloud } = useCore() as any;
+    const guard = useGuard();
+    const { href } = useNav();
+    const { info, set } = useHijriMonth();
+    const [res, setRes] = useState<{ key: string; sites: Any; auto: Record<string, Record<string, Auto>> } | null>(null);
+    const [err, setErr] = useState('');
+    const auto = useAuto(formOfView(siteId, 'mr-thaal'), info, siteId);   // this site's live thaals (the other site's come saved with its form)
+    useEffect(() => {
+        if (!info) return;
+        let live = true; setRes(null); setErr('');
+        (async () => {
+            const r = await guard(cloud.request('GET', `/api/report-forms?site=all&month=${info.key}`)) as Any;
+            const A: Record<string, Record<string, Auto>> = { makkah: {}, medina: {} };
+            const from = info.days[0].iso, to = info.days[info.n - 1].iso;
+            const [kg, ...menus] = await Promise.all([guard(cloud.request('GET', '/api/kg?site=makkah')).catch(() => ({ log: [] })), ...SITE_LIST.map(s => guard(cloud.request('GET', `/api/menus?site=${s.id}&from=${from}&to=${to}`)).catch(() => ({ days: [] })))]) as Any[];
+            A.makkah.arkaan = kgAuto(kg.log || [], info.iso, info.n);
+            SITE_LIST.forEach((s, i) => { const m: Auto = {}; for (const x of info.days) { const y = (menus[i].days || []).find((z: Any) => z.day === x.iso); if (y) m[x.d] = { l: y.lunch || '', d: y.dinner || '' }; } A[s.id].menu = m; });
+            for (const s of SITE_LIST) A[s.id].thaal = r.sites?.[s.id]?.forms?.thaal?.auto || {};
+            if (live) setRes({ key: info.key, sites: r.sites || {}, auto: A });
+        })().catch(e => live && setErr(e?.message || String(e)));
+        return () => { live = false; };
+    }, [info?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    const rows = useMemo(() => {
+        if (!res || !info) return [];
+        const ids = [...new Map([...formsFor('makkah'), ...formsFor('medina')].map(f => [f.id, f])).keys()];
+        return ids.map(id => {
+            const per = SITE_LIST.map(s => { const def = formsFor(s.id).find(f => f.id === id); if (!def) return null; const a = s.id === siteId && id === 'thaal' && auto ? auto : res.auto[s.id]?.[id]; return { def, v: summarize(def, res.sites?.[s.id]?.forms?.[id] || {}, a, info.n) }; });
+            const def = (per.find(p => p && p.def.id === id && siteId && p) || per.find(Boolean))!.def;
+            const own = formsFor(siteId).find(f => f.id === id) || def;
+            return { id, def: own, per, metrics: (per.find(Boolean)!.def.metrics) };
+        });
+    }, [res, auto, info, siteId]);
+
+    return (
+        <div className="mx-auto grid max-w-[1500px] gap-4 px-3 pb-12 pt-4 sm:px-5" style={{ fontFamily: FONT }}>
+            <Header def={{ title: 'Monthly summary', ar: 'الخلاصة الشهرية', icon: '📊', hue: '#7c5a1c' }} site={site.label} />
+            {info && <MonthBar info={info} set={set}><Downloads disabled={!res} make={async (kind, ls) => {
+                const sum = summarySheet(info, SITE_LIST, rows.map(r => ({ title: r.id === 'arkaan' ? 'Arkaan' : r.def.title, ar: r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar, metrics: r.metrics.map(m => ({ label: m.label, v: r.per.map(p => (p ? p.v[m.key] ?? 0 : null)) })) })));
+                const f = `Monthly report ${info.label}`;
+                if (kind === 'pdf') return downloadPdf([sum], `Monthly summary ${info.label}`, ls);
+                // Excel: the summary, then every form of both sites (as in the monthly report workbook)
+                const all = [sum, ...SITE_LIST.flatMap(st => formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, res!.sites?.[st.id]?.forms?.[def.id] || {}, st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id])))];
+                await downloadXlsx(all, f, ls);
+            }} /></MonthBar>}
+            {err && <p className="text-sm text-destructive">{err}</p>}
+            {!res ? <p className="text-muted-foreground">Loading…</p> : (
+                <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+                    <table className="w-full text-sm">
+                        <thead className="bg-[#0b1020] text-[#f5d78e]"><tr><th className="px-3 py-2 text-left">Form</th><th className="px-3 py-2 text-left">Figure</th>{SITE_LIST.map(s => <th key={s.id} className="px-3 py-2 text-right">{s.label}</th>)}<th className="px-3 py-2 text-right">Combined</th></tr></thead>
+                        <tbody>{rows.map(r => r.metrics.map((m, i) => { const v = r.per.map(p => (p ? p.v[m.key] ?? 0 : null)); return <tr key={r.id + m.key} className={cn(i === 0 && 'border-t-2')}>
+                            {i === 0 && <th rowSpan={r.metrics.length} className="px-3 py-2 text-left align-top">
+                                {formsFor(siteId).some(f => f.id === r.id) ? <a className="hover:underline" href={href(r.def.view)}>{r.def.icon} {r.id === 'arkaan' ? 'Arkaan' : r.def.title}</a> : <span>{r.def.icon} {r.def.title}</span>}
+                                <div dir="rtl" className="text-right text-base font-normal text-muted-foreground">{r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar}</div></th>}
+                            <td className="px-3 py-1.5">{m.label}</td>
+                            {v.map((x, j) => <td key={j} className="px-3 py-1.5 text-right tabular-nums">{x == null ? '—' : x.toLocaleString('en-US')}</td>)}
+                            <td className="px-3 py-1.5 text-right font-bold tabular-nums">{v.reduce<number>((s, x) => s + (x || 0), 0).toLocaleString('en-US')}</td>
+                        </tr>; }))}</tbody>
+                    </table>
+                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">Makkah Arkaan is Fakkul Ehraam khidmat; Madina Arkaan is Balagh / Ziyarat. Thaal counts of the other site come from the last time its Thaal count page was opened.</p>
+                </div>)}
+        </div>
+    );
+}
+
+const page = (view: string) => function MonthlyFormPage() { return <FormPage view={view} />; };
+export const PAGES: Record<string, React.ComponentType> = {
+    'mr-summary': SummaryPage,
+    ...Object.fromEntries(['mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges'].map(v => [v, page(v)])),
+};

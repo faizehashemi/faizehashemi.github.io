@@ -557,6 +557,7 @@ async function route(req, env) {
     if (p === '/api/settings' && m === 'PUT') { requireDeskManager(me); return putSettings(req, env, me, url); }
     if (p === '/api/slip-layout' && m === 'PUT') return putSlipLayout(req, env, me);
 
+    if (p === '/api/report-forms' || p === '/api/menus') return reportFormsRoute(p, m, url, req, env, me);
     if (p === '/api/kg' && m === 'GET') return getKg(env, String(url.searchParams.get('site') || me.site));
     if (p === '/api/kg/op' && m === 'POST') return kgOp(req, env, me);
     if (p === '/api/kg/log' && m === 'POST') return addKgLog(req, env, me);
@@ -943,6 +944,53 @@ const LOST_STATUS = ['found', 'handed', 'returned'];
 const LOST_MAX_PHOTO = 450 * 1024, LOST_MAX_THUMB = 40 * 1024;
 const lostPic = (v, max) => { const s = v == null ? '' : String(v); if (s && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s)) throw new HttpError(400, 'The photo must be a JPEG/PNG picture.'); if (s.length > max) throw new HttpError(413, 'The photo is too large.'); return s; };
 const lostWhen = (v) => { const s = String(v || '').slice(0, 16); if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) throw new HttpError(400, 'Enter the date and time found.'); return s; };
+/* ---------------- monthly report forms (Reports → Namaz, Arkaan, Thaal count, Menu, …) and the Menu Card's menus ----------------
+   One JSON per site, Misri Hijri month ("1448-06") and form. Everyone may read every site (the summary puts both side by side); a desk
+   writes only its own site. The menus of the Menu Card are kept per site and day. */
+const REPORT_FORMS = ['namaz', 'arkaan', 'madino', 'thaal', 'menu', 'majlis', 'miqaat', 'elaqaat', 'nonregular', 'challenges'];
+async function reportFormsRoute(p, m, url, req, env, me) {
+    if (p === '/api/report-forms' && m === 'GET') {
+        const month = String(url.searchParams.get('month') || '');
+        if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Choose the month.');
+        const want = url.searchParams.get('site') === 'all' ? Object.keys(SITES) : [lostRead(me, url.searchParams.get('site'))];
+        const { results } = await env.DB.prepare(`SELECT site, form, data, updated_at, updated_by FROM report_forms WHERE month = ? AND site IN (${want.map(() => '?').join(',')})`).bind(month, ...want).all();
+        const sites = {};
+        for (const s of want) sites[s] = { forms: {}, updated: {} };
+        for (const r of results) { try { sites[r.site].forms[r.form] = JSON.parse(r.data); } catch { } sites[r.site].updated[r.form] = { at: r.updated_at, by: r.updated_by }; }
+        return json({ month, sites });
+    }
+    if (p === '/api/report-forms' && m === 'PUT') {
+        const b = await body(req);
+        const site = lostRead(me, b.site); assertWrite(me, site);
+        const month = String(b.month || ''), form = String(b.form || '');
+        if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Choose the month.');
+        if (!REPORT_FORMS.includes(form)) throw new HttpError(400, 'Unknown form.');
+        const data = JSON.stringify(b.data && typeof b.data === 'object' ? b.data : {});
+        if (data.length > 300000) throw new HttpError(413, 'The form is too big.');
+        await env.DB.prepare('INSERT INTO report_forms (site, month, form, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site, month, form) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
+            .bind(site, month, form, data, now(), me.name).run();
+        return json({ ok: true, at: now(), by: me.name });
+    }
+    if (p === '/api/menus' && m === 'GET') {
+        const site = lostRead(me, url.searchParams.get('site'));
+        const from = String(url.searchParams.get('from') || ''), to = String(url.searchParams.get('to') || from);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new HttpError(400, 'Choose the dates.');
+        const { results } = await env.DB.prepare('SELECT day, lunch, dinner, updated_at, updated_by FROM menu_days WHERE site = ? AND day >= ? AND day <= ? ORDER BY day').bind(site, from, to).all();
+        return json({ days: results });
+    }
+    if (p === '/api/menus' && m === 'PUT') {
+        const b = await body(req);
+        const site = lostRead(me, b.site); assertWrite(me, site);
+        const day = String(b.day || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'Choose the date.');
+        const lunch = text(b.lunch, 2000), dinner = text(b.dinner, 2000);
+        if (!lunch && !dinner) await env.DB.prepare('DELETE FROM menu_days WHERE site = ? AND day = ?').bind(site, day).run();
+        else await env.DB.prepare('INSERT INTO menu_days (site, day, lunch, dinner, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site, day) DO UPDATE SET lunch = excluded.lunch, dinner = excluded.dinner, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
+            .bind(site, day, lunch, dinner, now(), me.name).run();
+        return json({ ok: true });
+    }
+    throw new HttpError(405, 'Not allowed.');
+}
 function lostRead(me, site) {
     const s = String(site || me.site);
     if (!SITES[s]) throw new HttpError(400, `Unknown site "${s}".`);

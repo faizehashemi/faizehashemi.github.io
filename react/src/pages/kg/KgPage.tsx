@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { cn } from '@/lib/utils';
-import { useCore, useGuard, useSite } from '@/pms/PmsContext';
+import { useCore, useGuard, useNav, useSite } from '@/pms/PmsContext';
 import { KgSummary } from './KgSummary';
 import { LOCATIONS, LS_FE1_BOOKMARK, LS_LOG, LS_PEOPLE, buildMessage, computeStats, drawHistogram, excelDoc, headerText, natural, nextBus, shortDate, sorter, whenTxt, ymd, type KgState, type LogEntry, type SortKey, type Tick } from './kg';
 
@@ -29,6 +29,7 @@ export default function KgPage() {
     const { cloud, settings } = useCore();
     const guard = useGuard();
     const { site, siteId } = useSite();
+    const nav = useNav();
     const { ask, dialog } = useConfirm();
     const writable = cloud.canWrite(siteId);
     const [state, setState] = useState<KgState>({ people: [], archived: [], bookmark: '', log: [] });
@@ -206,6 +207,7 @@ export default function KgPage() {
                     <div className="grid gap-1"><Label htmlFor="sessionTitle">Event</Label>
                         <Select value={session} onValueChange={setSession}><SelectTrigger id="sessionTitle" className="min-w-56"><SelectValue /></SelectTrigger><SelectContent>{sessions.map((s, i) => <SelectItem key={i} value={sessionLabel(s)}>{sessionLabel(s)}</SelectItem>)}</SelectContent></Select></div>
                     <div className="grid gap-1"><Label htmlFor="sessionDate">Date</Label><Input id="sessionDate" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+                    {siteId === 'makkah' && <Button className="self-end" variant="outline" asChild title="The monthly Fakkul Ehraam khidmat report (Reports → Arkaan), filled from this log"><a href={nav.href('mr-arkaan')}>🕋 Fakkul Ehraam report</a></Button>}
                     {siteId === 'makkah' && <Button className="self-end" variant="outline" title="Atraaf, Wada Sabaq, Raate Haram and Kaale Fajare Haram lists for this date — PDF, Word, Excel or a picture" onClick={() => setSummaryOpen(true)}>Export summary</Button>}
                 </div>
             </header>

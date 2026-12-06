@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useSlips } from '@/hooks/useSlips';
-import { useCore, useGuard, useLoadApp, useLoadCore, useSite } from '@/pms/PmsContext';
+import { useCore, useGuard, useLoadApp, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
+import { formsFor } from '@/pages/monthly/monthly';
+import { FONT, ensureFonts } from '@/pages/monthly/export';
 import { computeOccupancy, type BuildingIn } from '@/pages/occupancy/occupancy';
 import { hrmAttendanceDoc, hrmLeaveDoc, hrmRoomsDoc, hrmRosterDoc, hrmStaffDoc, hrmTasksDoc, type HrmData } from './hrm';
 import { REPORTS, daysOf, docHtml, kgDoc, laundryDoc, lostDoc, mawaidDoc, occupancyDoc, plus, softdevDoc, transportDoc, websiteDoc, ymd, type Doc, type ReportId } from './reports';
@@ -23,6 +25,8 @@ export default function ReportsPage() {
     const loadApp = useLoadApp();
     const { site, siteId } = useSite();
     const slips = useSlips();
+    const { href } = useNav();
+    useEffect(() => ensureFonts(), []);
     const builders = useQuery({ queryKey: ['buildings-force', siteId], queryFn: async () => R.buildingsOfSite(await guard(R.loadBuildings({ force: true })), siteId) as Row[] });
     const today = ymd(new Date());
     const [open, setOpen] = useState<ReportId | null>(null);
@@ -115,6 +119,14 @@ export default function ReportsPage() {
                         <span className="mt-auto pt-2 text-sm font-semibold" style={{ color: r.hue }}>Choose dates → PDF</span>
                     </button>))}
             </div>
+            <section className="grid gap-3">
+                <h2 className="font-serif text-2xl font-bold">Monthly report forms <span className="text-base font-normal text-muted-foreground">· by Misri Hijri month</span></h2>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    <a href={href('mr-summary')} className="flex items-center gap-3 rounded-2xl border bg-[#0b1020] p-4 text-[#f5d78e] shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"><span className="text-2xl" aria-hidden>📊</span><span><b className="font-serif text-lg">Monthly summary</b><span className="block text-xs text-[#fde7b0]/80">Each site and both combined</span></span></a>
+                    {formsFor(siteId).map(f => <a key={f.id} href={href(f.view)} className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg" style={{ borderLeft: `6px solid ${f.hue}` }}>
+                        <span className="text-2xl" aria-hidden>{f.icon}</span><span className="min-w-0"><b className="font-serif text-lg leading-tight">{f.title}</b><span dir="rtl" className="block truncate text-sm text-muted-foreground" style={{ fontFamily: FONT }}>{f.ar}</span></span></a>)}
+                </div>
+            </section>
             {err && !open && <p className="text-sm text-destructive">{err}</p>}
             <Dialog open={!!open} onOpenChange={o => { if (!o) setOpen(null); }}>
                 <DialogContent className="max-w-md">

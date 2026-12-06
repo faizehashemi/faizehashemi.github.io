@@ -604,3 +604,8 @@ CREATE INDEX IF NOT EXISTS access_otps_desk ON access_otps (desk_id, created_at)
 
 -- 2026-12-06: hours that differ on one weekday, every week ({"4":{"start":"20:00","end":"08:00"}})
 -- ALTER TABLE hr_staff ADD COLUMN week_hours TEXT;
+
+-- 2026-12-06: monthly report forms (Reports → one page per form), per site and Misri Hijri month ("1448-06"); data = the form's JSON
+CREATE TABLE IF NOT EXISTS report_forms (site TEXT NOT NULL, month TEXT NOT NULL, form TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT, updated_by TEXT, PRIMARY KEY (site, month, form));
+-- the Menu Card's menu of each day (kept on the server, for the Daily Menu report form)
+CREATE TABLE IF NOT EXISTS menu_days (site TEXT NOT NULL, day TEXT NOT NULL, lunch TEXT, dinner TEXT, updated_at TEXT, updated_by TEXT, PRIMARY KEY (site, day));

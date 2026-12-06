@@ -6,11 +6,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
-import { useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
+import { useCore, useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
 import { OUT_H, OUT_W, drawCard, loadAssets, menuLines, type Assets } from './menucard';
 
 // Menu Card (Mawaid): type the lunch and dinner menu, one dish per line — the card is drawn as you type. Download it or copy it to paste into WhatsApp.
-// Each date keeps its own menu (and date lines, if edited) in this browser (localStorage "pms_menu_card").
+// Each date keeps its own menu (and date lines, if edited) in this browser (localStorage "pms_menu_card"), and the menu is also saved on the
+// server for the site (/api/menus) — the Daily Menu report form (Reports) takes its lunch and dinner from there.
 
 const STORE = 'pms_menu_card';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -27,6 +28,8 @@ export default function MenuCardPage() {
     const { siteId } = useSite();
     const guard = useGuard();
     const loadCore = useLoadCore();
+    const { cloud } = useCore() as any;
+    const saved = useRef<{ date: string; lunch: string; dinner: string } | null>(null), saveTimer = useRef<any>(null), pendingPut = useRef<any>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const store = useRef<Store>(readStore());
     const [hijri, setHijriLib] = useState<any>(null);
@@ -55,6 +58,17 @@ export default function MenuCardPage() {
         const dr = store.current.drafts[date] || ({} as Draft), a = autoLines(date);
         setLunch(dr.lunch || ''); setDinner(dr.dinner || '');
         setGreg(dr.greg || a.greg); setHij(dr.hijri || a.hijri);
+        if (pendingPut.current) { clearTimeout(saveTimer.current); void cloud.request('PUT', '/api/menus', pendingPut.current).catch(() => { }); pendingPut.current = null; }   // the last date's menu, typed just before switching
+        saved.current = { date, lunch: dr.lunch || '', dinner: dr.dinner || '' };
+        // the server's menu for the date (typed on another desk), when this browser has none
+        let live = true;
+        guard(cloud.request('GET', `/api/menus?site=${siteId}&from=${date}&to=${date}`)).then((r: any) => {
+            const m = r?.days?.[0];
+            if (!live || !m) return;
+            saved.current = { date, lunch: m.lunch || '', dinner: m.dinner || '' };
+            if (!(dr.lunch || '').trim() && !(dr.dinner || '').trim()) { setLunch(m.lunch || ''); setDinner(m.dinner || ''); }
+        }).catch(() => { });
+        return () => { live = false; };
     }, [date, hijri]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // keep the draft (only edited date lines are kept) and the meal times
@@ -69,6 +83,19 @@ export default function MenuCardPage() {
         writeStore(s);
     }, [lunch, dinner, greg, hij, lunchTime, dinnerTime]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+    // the menu on the server, a moment after typing stops
+    useEffect(() => {
+        const s0 = saved.current;
+        if (!hijri || !s0 || s0.date !== date || (s0.lunch === lunch && s0.dinner === dinner)) return;
+        clearTimeout(saveTimer.current);
+        pendingPut.current = { site: siteId, day: date, lunch, dinner };
+        saveTimer.current = setTimeout(() => {
+            const b = pendingPut.current; pendingPut.current = null; if (!b) return;
+            saved.current = { date: b.day, lunch: b.lunch, dinner: b.dinner };
+            cloud.request('PUT', '/api/menus', b).catch(() => { saved.current = s0; });
+        }, 1200);
+    }, [lunch, dinner]);   // eslint-disable-line react-hooks/exhaustive-deps
+
     // draw as you type
     useEffect(() => {
         if (!assets || !canvas.current) return;
@@ -77,7 +104,7 @@ export default function MenuCardPage() {
     }, [assets, greg, hij, lunchTime, dinnerTime, lunch, dinner, siteId]);
     useEffect(() => {
         if (loadError) setMsg({ text: 'Could not load the card pictures or fonts — check the connection and open the page again.', bad: true });
-        else if (assets) setMsg({ text: menuLines(lunch).length || menuLines(dinner).length ? 'Your text is kept on this device for each date.' : 'Type the menu — one dish per line (Enter for a new line).' });
+        else if (assets) setMsg({ text: menuLines(lunch).length || menuLines(dinner).length ? 'Your menu is saved for each date (and goes into the Daily Menu report).' : 'Type the menu — one dish per line (Enter for a new line).' });
     }, [assets, loadError]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // the clipboard takes only PNG; files are JPEG (the photo background makes a PNG ~4 MB)

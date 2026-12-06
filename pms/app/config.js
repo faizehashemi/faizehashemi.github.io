@@ -29,7 +29,7 @@ export const DEFAULT_SITE = 'makkah';
 // The menu bar, router and page frame as React (react/src/shell) instead of core/nav.js + legacy-shell.js. On for everybody since 2026-11-02 (approved after staging);
 // one browser: localStorage pms_react_shell = 1 (on) / 0 (off); one visit: ?shell=react / ?shell=legacy in the address (see main.js).
 export const REACT_SHELL = true;
-export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','grouping','group-export','kg','mawaid','timeline','grid','checkins','transport','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
+export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','grouping','group-export','kg','mawaid','timeline','grid','checkins','transport','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
 
 // Every page. `key` is its default Alt+<key> shortcut (each browser can change them in Settings);
 // `hint` shows in the menus.
@@ -62,6 +62,18 @@ export const VIEWS = [
     { id: 'backups',      label: 'Backups',            title: 'Backups',               hint: 'Hourly database backups: health, download, and restore a slip as it was (admins)' },
     { id: 'hr',           label: 'HRM',                title: 'HRM',                   hint: 'Staff by department, face check-in, attendance, roster, leave and tasks' },
     { id: 'reports',      label: 'Reports',            title: 'Reports',               hint: 'Mawaid, occupancy, transport, website, development, KG and laundry reports as PDF' },
+    // Monthly report forms (Reports menu) — one page per form of the monthly report workbook, per Misri Hijri month; open to every login that may open Reports
+    { id: 'mr-summary', label: 'Monthly summary', title: 'Monthly Summary', hint: 'All the monthly report forms — each site and both together' },
+    { id: 'mr-namaz', label: 'Namaz (Tawalli)', title: 'Namaz', hint: 'تولي الصلوة في الحرم — who led each namaz, day by day' },
+    { id: 'mr-arkaan', label: 'Arkaan', title: 'Arkaan', hint: 'Makkah: Fakkul Ehraam khidmat (from KG) · Madina: Balagh / Ziyarat' },
+    { id: 'mr-madino', label: 'Arkaan — Madino', title: 'Arkaan Madino', hint: 'مدينو — names and group counts', sites: ['medina'] },
+    { id: 'mr-thaal', label: 'Thaal count', title: 'Thaal Count', hint: 'Breakfast, lunch and dinner thaals per day — from Mawaid, editable' },
+    { id: 'mr-menu', label: 'Daily menu', title: 'Daily Menu', hint: 'Breakfast, lunch and dinner menu per day — from the Menu Card, editable' },
+    { id: 'mr-majlis', label: 'Majlis / Darees / Shitabi', title: 'Majlis Darees', hint: 'Majlis, darees and shitabi counts per day' },
+    { id: 'mr-miqaat', label: 'Deeni Miqaat', title: 'Deeni Miqaat', hint: 'ديني ميقات — the miqaat and its amal per day' },
+    { id: 'mr-elaqaat', label: 'Elaqaat Amma', title: 'Elaqaat Amma', hint: 'علاقات عامة — agenda, people met and the result' },
+    { id: 'mr-nonregular', label: 'Non-regular work', title: 'Non-regular Work', hint: 'غير دائمي كامو — department, start, expected end, work this month' },
+    { id: 'mr-challenges', label: 'Challenges', title: 'Challenges', hint: 'تحديات — department, challenge and resolution' },
     { id: 'changelog',    label: 'Change log',         title: 'Change Log',            hint: 'Every deployed change, by feature or day by day' },
     { id: 'setup',        label: 'Setup',              title: 'Setup',                 hint: 'This desk, old data upload, desk logins' },
     { id: 'laundry',      label: 'Laundry POS',        title: 'Laundry POS',           hint: 'New bill, staff only, building linen, logs, pending cash' },
@@ -90,7 +102,7 @@ export const NAV = [
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },
     { id: 'accounts', label: 'Accounts',     views: ['pending-checkouts', 'building-hisaab', 'passport'] },
     { id: 'hr',      label: 'HRM',           views: ['hr'] },
-    { id: 'reports', label: 'Reports',       views: ['reports'] },
+    { id: 'reports', label: 'Reports',       views: ['reports', 'mr-summary', 'mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges'] },
     { id: 'data',   label: 'Data',           views: ['slip-search', 'ums', 'admin', 'setup', 'performance', 'backups', 'changelog'] },
 ];
 
