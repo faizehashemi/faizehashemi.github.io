@@ -12,7 +12,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { useCore, useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
 import { DEPTS, ROLES, TASKS, type LibRole, type LibTask } from './library';
 import { namesOf, startArabic } from './arabic';
-import { FLAG, STATUS, addDays, annualTaken, dayLine, daysBetween, dow, hm, hoursText, offDays, rosterOf, saudiNow, setGrace, shiftOf, usualHours, type DayLine, type Hours, type Roster, type Row, type Shift } from './hr';
+import { FLAG, STATUS, addDays, annualTaken, dayLine, daysBetween, dow, hm, hoursText, offDays, rosterOf, usualOn, weekHours, saudiNow, setGrace, shiftOf, usualHours, type DayLine, type Hours, type Roster, type Row, type Shift } from './hr';
 
 // Main menu → HR: staff, faces and PINs, the check-in link, today at a glance, attendance and timesheets, the weekly roster, leave, the day's tasks,
 // job roles with their duties, working hours and the workplace circle. Server: worker.js hrRoute; the public check-in page: pms/hr/index.html.
@@ -233,7 +233,10 @@ function StaffForm({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
             <label className="grid gap-1 text-xs font-semibold">Job role<select className={sel} value={f.role_id ?? ''} onChange={e => set('role_id', Number(e.target.value) || null)}><option value="">—</option>{c.roles.map(r => <option key={r.id} value={r.id}>{r.title}</option>)}</select></label>
             <div className="grid gap-1 text-xs font-semibold sm:col-span-2">Usual working hours<span className="flex flex-wrap items-center gap-2">From <Input type="time" className="w-32" value={f.work_start ?? ''} onChange={e => set('work_start', e.target.value)} /> To <Input type="time" className="w-32" value={f.work_end ?? ''} onChange={e => set('work_end', e.target.value)} />
                 <span className="font-normal text-muted-foreground">Days off:</span>{DOW.map((d, i) => { const on = offDays(f).includes(i); return <button key={d} type="button" onClick={() => set('off_days', on ? offDays(f).filter(x => x !== i) : [...offDays(f), i])} className={cn('rounded border px-2 py-1 text-xs', on && 'border-red-400 bg-red-50 font-bold text-red-800')}>{d}</button>; })}</span>
-                <span className="font-normal text-muted-foreground">Ends after midnight? Just put the earlier time in To (e.g. 22:00 → 06:00). Change single days on the Roster.</span></div>
+                <span className="font-normal text-muted-foreground">Ends after midnight? Just put the earlier time in To (e.g. 22:00 → 06:00). Change single dates on the Roster.</span>
+                <span className="mt-1 font-semibold">Different hours on a weekday, every week <span className="font-normal text-muted-foreground">(e.g. the night shift every Thursday). A night shift goes on the day it starts — its IN.</span></span>
+                <span className="flex flex-wrap gap-1.5">{DOW.map((d, i) => { const w = weekHours(f), on = !!w[i]; return <button key={d} type="button" disabled={offDays(f).includes(i)} title={offDays(f).includes(i) ? 'A day off' : ''} onClick={() => { const n = { ...w }; if (on) delete n[i]; else n[i] = { start: f.work_start || '20:00', end: f.work_end || '08:00' }; set('week_hours', n); }} className={cn('rounded border px-2 py-1 text-xs disabled:opacity-40', on && 'border-indigo-400 bg-indigo-50 font-bold text-indigo-900')}>{d}</button>; })}</span>
+                {Object.entries(weekHours(f)).map(([i, h]) => <span key={i} className="flex flex-wrap items-center gap-2 font-normal"><b className="w-10">{DOW[Number(i)]}</b>From <Input type="time" className="w-32" value={h.start} onChange={e => set('week_hours', { ...weekHours(f), [i]: { ...h, start: e.target.value } })} /> To <Input type="time" className="w-32" value={h.end} onChange={e => set('week_hours', { ...weekHours(f), [i]: { ...h, end: e.target.value } })} /></span>)}</div>
             <label className="hidden">Usual shift<select className={sel} value={f.shift_id ?? ''} onChange={e => set('shift_id', Number(e.target.value) || null)}><option value="">—</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}–{x.end}</option>)}</select></label>
             {field('Department', 'dept', { list: 'hrm-depts' })}{field('Sub-department (the original one, kept)', 'sub_dept')}<datalist id="hrm-depts">{[...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean).map((d: string) => <option key={d} value={d} />)}</datalist>{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}
             <label className="grid gap-1 text-xs font-semibold sm:col-span-2">Notes<Textarea value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
@@ -412,7 +415,7 @@ function Roster(c: Ctx) {
     const [start, setStart] = useState(() => { const t = c.today; return addDays(t, -dow(t)); });
     const days = daysBetween(start, addDays(start, 6));
     const [edits, setEdits] = useState<Map<string, Hours | undefined>>(new Map()), [msg, setMsg] = useState('');
-    const usual = (d: string, s: Row): Hours => { const u = usualHours(s); return u && !offDays(s).includes(dow(d)) ? u : null; };
+    const usual = (d: string, s: Row): Hours => usualOn(s, d);
     const cur = (d: string, s: Row): Hours => { const k = `${d}|${s.id}`; if (edits.has(k)) { const v = edits.get(k); return v === undefined ? usual(d, s) : v; } return c.roster.has(k) ? c.roster.get(k) ?? null : usual(d, s); };
     const changed = (d: string, s: Row) => edits.has(`${d}|${s.id}`) ? edits.get(`${d}|${s.id}`) !== undefined : c.roster.has(`${d}|${s.id}`);
     const put = (d: string, s: Row, v: Hours | undefined) => setEdits(m => new Map(m).set(`${d}|${s.id}`, v));

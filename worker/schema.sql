@@ -525,7 +525,7 @@ CREATE TABLE IF NOT EXISTS arrival_sheets (
 CREATE TABLE IF NOT EXISTS hr_staff (
     id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, name_local TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emp_no TEXT NOT NULL DEFAULT '',
     role_id INTEGER, dept TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', face TEXT, pin_hash TEXT, wage REAL NOT NULL DEFAULT 0, shift_id INTEGER,
-    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT, sub_dept TEXT, name_ar TEXT
+    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT, sub_dept TEXT, name_ar TEXT, week_hours TEXT
 );
 CREATE INDEX IF NOT EXISTS hr_staff_site ON hr_staff(site, pin_hash);
 CREATE TABLE IF NOT EXISTS hr_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, "end" TEXT NOT NULL, break_min INTEGER NOT NULL DEFAULT 0, grace_min INTEGER NOT NULL DEFAULT 10, days TEXT NOT NULL DEFAULT '[]', color TEXT NOT NULL DEFAULT '#2563eb');
@@ -601,3 +601,6 @@ CREATE TABLE IF NOT EXISTS hr_mail_sent (key TEXT PRIMARY KEY, at TEXT NOT NULL)
 -- 2026-12-06: access changes need a code e-mailed to the approver (one code per save)
 CREATE TABLE IF NOT EXISTS access_otps (id INTEGER PRIMARY KEY AUTOINCREMENT, desk_id INTEGER NOT NULL, action TEXT NOT NULL, what TEXT NOT NULL, code_hash TEXT NOT NULL, created_at INTEGER NOT NULL, used_at INTEGER, tries INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS access_otps_desk ON access_otps (desk_id, created_at);
+
+-- 2026-12-06: hours that differ on one weekday, every week ({"4":{"start":"20:00","end":"08:00"}})
+-- ALTER TABLE hr_staff ADD COLUMN week_hours TEXT;

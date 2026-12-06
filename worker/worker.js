@@ -1136,6 +1136,17 @@ async function hrIds(env, P, site) {
     return new Set(results.filter(x => P.inDept(x.dept)).map(x => x.id));
 }
 const HR_LANGS = ['bn', 'en', 'ur', 'ar'];
+/** hours that differ on one weekday, every week: { "4": { start: "20:00", end: "08:00" } } (0 = Sunday … 6 = Saturday) */
+const hrWeek = (v) => { const o = {}; if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, h] of Object.entries(v)) if (/^[0-6]$/.test(k) && h && hrHm(h.start) && hrHm(h.end)) o[k] = { start: hrHm(h.start), end: hrHm(h.end) }; return JSON.stringify(o); };
+const hrWeekOf = (s) => { try { return JSON.parse(s.week_hours || '{}') || {}; } catch { return {}; } };
+/** a person's hours on a day without a roster entry: none on a day off, else that weekday's own hours, else the usual From – To */
+function hrUsualOn(s, day) {
+    const w = new Date(day + 'T12:00:00Z').getUTCDay();
+    let off = []; try { off = Array.isArray(s.off_days) ? s.off_days : JSON.parse(s.off_days || '[]'); } catch { }
+    if (off.includes(w)) return null;
+    const x = hrWeekOf(s)[w]; if (x && x.start && x.end) return x;
+    return s.work_start && s.work_end ? { start: s.work_start, end: s.work_end } : null;
+}
 const hrOff = (v) => JSON.stringify([...new Set((Array.isArray(v) ? v : []).map(Number).filter(x => x >= 0 && x <= 6))]);
 const HR_DEFAULT = { makkah: { geo: { lat: 21.3984375, lng: 39.8654375, radius: 200, code: '9VX8+95 Makkah' } } };
 const HR_LEAVE_TYPES = ['annual', 'sick', 'emergency', 'unpaid', 'other'];
@@ -1159,7 +1170,7 @@ const okDesc = (d) => Array.isArray(d) && d.length === 128 && d.every(x => typeo
 /** the descriptors a phone sent: descriptors: [[128], …] (up to max) or descriptor: [128] */
 const descsOf = (b, max = 3) => (Array.isArray(b.descriptors) ? b.descriptors : b.descriptor ? [b.descriptor] : []).filter(okDesc).slice(0, max).map(d => d.map(x => Math.round(x * 1e5) / 1e5));
 const rowToHrStaff = (r) => ({ id: r.id, site: r.site, name: r.name, name_local: r.name_local, phone: r.phone, emp_no: r.emp_no, role_id: r.role_id, dept: r.dept, photo: r.photo, has_face: !!(r.face || r.face_n), face_n: r.face_n ?? faceSet(r.face).length, app_seen: r.app_seen || null,
-    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', sub_dept: r.sub_dept || '', name_ar: r.name_ar || '', work_start: r.work_start || '', work_end: r.work_end || '', off_days: (() => { try { return JSON.parse(r.off_days || '[]'); } catch { return []; } })(), email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
+    has_pin: !!r.pin_hash, device_pin: r.device_pin || '', sub_dept: r.sub_dept || '', name_ar: r.name_ar || '', week_hours: hrWeekOf(r), work_start: r.work_start || '', work_end: r.work_end || '', off_days: (() => { try { return JSON.parse(r.off_days || '[]'); } catch { return []; } })(), email: r.email || '', iqama_no: r.iqama_no || '', iqama_expiry: r.iqama_expiry || '', entry_date: r.entry_date || '', exit_date: r.exit_date || '',
     has_iqama_photo: !!(r.has_iqama_photo || r.iqama_photo), lang: r.lang || '', bio_at: r.bio_at || null, wage: r.wage, shift_id: r.shift_id, active: !!r.active, joined_on: r.joined_on, nationality: r.nationality, notes: r.notes, updated_at: r.updated_at });
 async function hrAll(env, site, me = null) {
     const all = await hrAllRaw(env, site);
@@ -1172,7 +1183,7 @@ async function hrAll(env, site, me = null) {
 async function hrAllRaw(env, site) {
     const [st, sh, ro] = await env.DB.batch([
         env.DB.prepare(`SELECT id, site, name, name_local, phone, emp_no, role_id, dept, photo, pin_hash, device_pin, wage, shift_id, active, joined_on, nationality, notes, updated_at,
-            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, work_start, work_end, off_days, sub_dept, name_ar, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
+            email, iqama_no, iqama_expiry, entry_date, exit_date, lang, bio_at, work_start, work_end, off_days, week_hours, sub_dept, name_ar, (iqama_photo IS NOT NULL AND iqama_photo != '') AS has_iqama_photo,
             CASE WHEN face IS NULL THEN 0 WHEN json_type(face, '$[0]') = 'array' THEN json_array_length(face) ELSE 1 END AS face_n,
             (SELECT MAX(last_seen) FROM hr_app_devices a WHERE a.staff_id = hr_staff.id) AS app_seen FROM hr_staff WHERE site = ? AND deleted = 0 ORDER BY active DESC, name`).bind(site),
         env.DB.prepare('SELECT * FROM hr_shifts WHERE site = ? ORDER BY start').bind(site),
@@ -1277,7 +1288,7 @@ async function hrRoute(p, m, url, req, env, me) {
         const r = await env.DB.prepare(`INSERT INTO hr_staff (site, name, name_local, phone, emp_no, role_id, dept, photo, wage, shift_id, active, joined_on, nationality, notes, created_at, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`).bind(site, name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), hrPic(b.photo, 120e3),
             Number(b.wage) || 0, Number(b.shift_id) || null, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), now()).run();
-        await env.DB.prepare('UPDATE hr_staff SET work_start = ?, work_end = ?, off_days = ?, sub_dept = ? WHERE id = ?').bind(hrHm(b.work_start) || null, hrHm(b.work_end) || null, hrOff(b.off_days), text(b.sub_dept, 60) || null, r.meta.last_row_id).run();
+        await env.DB.prepare('UPDATE hr_staff SET work_start = ?, work_end = ?, off_days = ?, week_hours = ?, sub_dept = ? WHERE id = ?').bind(hrHm(b.work_start) || null, hrHm(b.work_end) || null, hrOff(b.off_days), hrWeek(b.week_hours), text(b.sub_dept, 60) || null, r.meta.last_row_id).run();
         await auditStmt(env, me, 'hr-staff', null, `${site}: added ${name}`).run();
         return json({ id: r.meta.last_row_id, ...(await hrAll(env, site, me)) }, 201);
     }
@@ -1316,9 +1327,9 @@ async function hrRoute(p, m, url, req, env, me) {
             if (!P.inDept(b.dept)) throw new HttpError(403, `You manage only: ${P.depts.join(', ')}.`);
             // biodata: changed here only by a login that may see it (others leave it as it is)
             const bio = P.has('bio.view') ? hrBio(b, s) : hrBio({}, s);
-            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, work_start = ?, work_end = ?, off_days = ?, sub_dept = ?, name_ar = ? WHERE id = ?')
+            await env.DB.prepare('UPDATE hr_staff SET email = ?, iqama_no = ?, iqama_expiry = ?, iqama_photo = ?, entry_date = ?, exit_date = ?, lang = ?, work_start = ?, work_end = ?, off_days = ?, week_hours = ?, sub_dept = ?, name_ar = ? WHERE id = ?')
                 .bind(bio.email, bio.iqama_no, bio.iqama_expiry, bio.iqama_photo, bio.entry_date, bio.exit_date, HR_LANGS.includes(b.lang) ? b.lang : (b.lang === '' ? null : s.lang),
-                    b.work_start === undefined ? s.work_start : hrHm(b.work_start) || null, b.work_end === undefined ? s.work_end : hrHm(b.work_end) || null, b.off_days === undefined ? s.off_days : hrOff(b.off_days), b.sub_dept === undefined ? s.sub_dept : text(b.sub_dept, 60) || null, b.name_ar === undefined ? s.name_ar : text(b.name_ar, 120) || null, s.id).run();
+                    b.work_start === undefined ? s.work_start : hrHm(b.work_start) || null, b.work_end === undefined ? s.work_end : hrHm(b.work_end) || null, b.off_days === undefined ? s.off_days : hrOff(b.off_days), b.week_hours === undefined ? s.week_hours : hrWeek(b.week_hours), b.sub_dept === undefined ? s.sub_dept : text(b.sub_dept, 60) || null, b.name_ar === undefined ? s.name_ar : text(b.name_ar, 120) || null, s.id).run();
             await env.DB.batch([env.DB.prepare(`UPDATE hr_staff SET name = ?, name_local = ?, phone = ?, emp_no = ?, role_id = ?, dept = ?, photo = ?, wage = ?, shift_id = ?, active = ?, joined_on = ?, nationality = ?, notes = ?, updated_at = ? WHERE id = ?`)
                 .bind(text(b.name, 80) || s.name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), b.photo === undefined ? s.photo : hrPic(b.photo, 120e3), Number(b.wage) || 0,
                     Number(b.shift_id) || null, b.active === false ? 0 : 1, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), s.id),
@@ -1389,6 +1400,10 @@ async function hrRoute(p, m, url, req, env, me) {
             : env.DB.prepare('INSERT INTO hr_schedule (site, day, staff_id, shift_id, start, "end") VALUES (?, ?, ?, NULL, ?, ?) ON CONFLICT(site, day, staff_id) DO UPDATE SET shift_id = NULL, start = excluded.start, "end" = excluded."end"')
                 .bind(site, e.day, Number(e.staff_id), e.off ? null : hrHm(e.start) || null, e.off ? null : hrHm(e.end) || null));
         for (let i = 0; i < stmts.length; i += 80) await env.DB.batch(stmts.slice(i, i + 80));
+        if (list.length) {   // the punches of the people and days changed follow the new hours at once (from the day before: a night shift reaches into the next day)
+            const ds = list.map(e => e.day).sort(), from = new Date(Date.parse(ds[0] + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
+            await hrReplan(env, site, [...new Set(list.map(e => Number(e.staff_id)))], from, ds[ds.length - 1]).catch(e => console.error('replan', e && e.message));
+        }
         return json({ ok: true, n: list.length });
     }
     // ---- attendance ----
@@ -1570,24 +1585,54 @@ async function iclock(p, m, url, req, env) {
  * first half of those hours, an OUT in the second half. So one forgotten punch can never flip every later in / out (it did with plain
  * in-out-in-out until 2026-12-03). null when the person has no hours: then the old in / out alternation decides.
  */
-async function hrPunchPlan(env, r, at) {
-    const D = at.slice(0, 10), Y = new Date(Date.parse(D + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
-    const { results } = await env.DB.prepare('SELECT day, start, "end" FROM hr_schedule WHERE staff_id = ? AND day IN (?, ?)').bind(r.staff_id, Y, D).all();
-    const hoursOn = (d) => { const e = results.find(x => x.day === d); if (e && e.start && e.end) return e; return r.work_start && r.work_end ? { start: r.work_start, end: r.work_end } : null; };
+/** A machine punch → IN or OUT, and the roster day it belongs to. Policy: a shift belongs to the day it STARTS (its IN) — a night shift 20:00 → 08:00
+ *  put on the roster on 3 Dec runs 3 Dec 20:00 to 4 Dec 08:00, and both its punches count for 3 Dec.
+ *  The shifts that could hold the punch are yesterday's, today's and tomorrow's (roster first, else the person's usual hours, nothing on a day off):
+ *  · a shift the person is in (an IN with no OUT yet) and that has run at least an hour takes the punch as its OUT — so 08:03 after a night IN
+ *    closes the night, even when the usual day shift also starts at 08:00;
+ *  · otherwise the shift whose start (for an IN) or end (for an OUT) is nearest; a tie goes to the IN. */
+async function hrPunchPlan(env, r, at, prev) {
+    const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+    const D = at.slice(0, 10), base = Date.parse(D + 'T12:00:00Z'), days = [day(base - 864e5), D, day(base + 864e5)];
+    const { results } = await env.DB.prepare('SELECT day, start, "end" FROM hr_schedule WHERE staff_id = ? AND day IN (?, ?, ?)').bind(r.staff_id, ...days).all();
+    const hoursOn = (d) => {
+        const e = results.find(x => x.day === d);
+        if (e) return e.start && e.end ? e : null;   // the roster: its hours, or a day off
+        return hrUsualOn(r, d);
+    };
     const t = Date.parse(at + ':00Z');
-    for (const d of [D, Y]) {
-        const h = hoursOn(d); if (!h) continue;
-        const S = Date.parse(`${d}T${h.start}:00Z`); let E = Date.parse(`${d}T${h.end}:00Z`); if (E <= S) E += 864e5;
-        if (t >= S - 4 * 3600e3 && t <= E + 6 * 3600e3) return { kind: t < (S + E) / 2 ? 'in' : 'out', day: d, start: h.start, end: h.end };
+    const shifts = days.map(d => { const h = hoursOn(d); if (!h) return null; const S = Date.parse(`${d}T${h.start}:00Z`); let E = Date.parse(`${d}T${h.end}:00Z`); if (E <= S) E += 864e5; return { d, h, S, E }; })
+        .filter(x => x && t >= x.S - 4 * 3600e3 && t <= x.E + 6 * 3600e3);
+    const res = (x, kind) => ({ kind, day: x.d, start: x.h.start, end: x.h.end });
+    const open = prev && prev.kind === 'in' && shifts.find(x => x.d === prev.day && t >= x.S + 3600e3 && Date.parse(prev.at + ':00Z') >= x.S - 4 * 3600e3);
+    if (open) return res(open, 'out');
+    let best = null;
+    for (const x of shifts) {
+        const kind = t < (x.S + x.E) / 2 ? 'in' : 'out', dist = Math.abs(t - (kind === 'in' ? x.S : x.E));
+        if (!best || dist < best.dist || (dist === best.dist && kind === 'in' && best.kind === 'out')) best = { x, kind, dist };
     }
-    return null;
+    return best ? res(best.x, best.kind) : null;
 }
-async function hrDevApply(env, sn, limit = 150) {
+/** One person's machine punches worked out again for some days (after their roster or hours changed): their machine rows from `from` to the day after
+ *  `to` are taken off and the punches go through hrPunchPlan again. Punches someone deleted on purpose (att_id 0) stay deleted. No e-mails. */
+async function hrReplan(env, site, staffIds, from, to) {
+    if (!staffIds.length) return;
+    const end = new Date(Date.parse(to + 'T12:00:00Z') + 2 * 864e5).toISOString().slice(0, 10);
+    const q = staffIds.map(() => '?').join(',');
+    const { results } = await env.DB.prepare(`SELECT id FROM hr_attendance WHERE source = 'machine' AND staff_id IN (${q}) AND at >= ? AND at < ?`).bind(...staffIds, from, end).all();
+    const ids = results.map(x => x.id);
+    for (let i = 0; i < ids.length; i += 80) {
+        const part = ids.slice(i, i + 80), qq = part.map(() => '?').join(',');
+        await env.DB.batch([env.DB.prepare(`UPDATE hr_device_log SET att_id = NULL WHERE att_id IN (${qq})`).bind(...part), env.DB.prepare(`DELETE FROM hr_attendance WHERE id IN (${qq})`).bind(...part)]);
+    }
+    await hrDevApplySite(env, site, true);
+}
+async function hrDevApply(env, sn, limit = 150, quiet = false) {
     const dev = await env.DB.prepare('SELECT * FROM hr_devices WHERE sn = ?').bind(sn).first();
     if (!dev || !dev.site) return 0;
     const st = await hrSettings(env, dev.site);
     const dup = Math.max(0, Math.min(240, Number(st.dupMin ?? 15)));   // HRM → Settings: a repeat punch within this many minutes is not counted
-    const { results } = await env.DB.prepare(`SELECT l.pin, l.at, l.status, l.verify, s.id AS staff_id, s.work_start, s.work_end FROM hr_device_log l JOIN hr_staff s ON s.site = ? AND s.device_pin = l.pin AND s.deleted = 0
+    const { results } = await env.DB.prepare(`SELECT l.pin, l.at, l.status, l.verify, s.id AS staff_id, s.work_start, s.work_end, s.off_days, s.week_hours FROM hr_device_log l JOIN hr_staff s ON s.site = ? AND s.device_pin = l.pin AND s.deleted = 0
         WHERE l.sn = ? AND l.att_id IS NULL AND l.at >= ? ORDER BY l.at LIMIT ?`).bind(dev.site, sn, dev.from_day || '0000', limit).all();
     for (const r of results) {
         const at = r.at.slice(0, 16).replace(' ', 'T');
@@ -1595,20 +1640,20 @@ async function hrDevApply(env, sn, limit = 150) {
         const gap = prev ? (Date.parse(at + ':00Z') - Date.parse(prev.at + ':00Z')) / 60000 : 1e9;
         let attId = 0;
         if (gap >= dup) {
-            const plan = await hrPunchPlan(env, r, at);
+            const plan = await hrPunchPlan(env, r, at, prev);
             const open = !!prev && prev.kind === 'in' && gap < 14 * 60;
             const kind = plan ? plan.kind : [1, 2, 5].includes(r.status) || open ? 'out' : 'in';
             const day = plan ? plan.day : kind === 'out' && open ? prev.day : at.slice(0, 10);
             const ins = await env.DB.prepare(`INSERT INTO hr_attendance (site, staff_id, kind, at, day, selfie, device, source, flags, note) VALUES (?, ?, ?, ?, ?, '', ?, 'machine', ?, '')`)
                 .bind(dev.site, r.staff_id, kind, at, day, dev.name || sn, DEV_VERIFY[r.verify] || '').run();
             attId = ins.meta.last_row_id;
-            await hrMailPunch(env, dev.site, r, kind, at, day, plan).catch(e => console.error('mail punch', e && e.message));
+            if (!quiet) await hrMailPunch(env, dev.site, r, kind, at, day, plan).catch(e => console.error('mail punch', e && e.message));
         }
         await env.DB.prepare('UPDATE hr_device_log SET att_id = ? WHERE sn = ? AND pin = ? AND at = ?').bind(attId, sn, r.pin, r.at).run();
     }
     return results.length;
 }
-async function hrDevApplySite(env, site) { const { results } = await env.DB.prepare('SELECT sn FROM hr_devices WHERE site = ?').bind(site).all(); for (const d of results) await hrDevApply(env, d.sn, 400); }
+async function hrDevApplySite(env, site, quiet = false) { const { results } = await env.DB.prepare('SELECT sn FROM hr_devices WHERE site = ?').bind(site).all(); for (const d of results) for (let i = 0; i < 4; i++) if (!(await hrDevApply(env, d.sn, 400, quiet))) break; }
 async function hrDevices(env, site) {
     const [dv, us, lg, cm] = await env.DB.batch([
         env.DB.prepare('SELECT sn, site, name, last_seen, ip, info, from_day, created_at FROM hr_devices WHERE site = ? OR site IS NULL ORDER BY site IS NULL, name').bind(site),
@@ -1628,9 +1673,9 @@ async function hrDevRoute(p, m, url, req, env, me) {
         const site = dev.site || hrSite(me, b.site); await W(site);
         if (mm[2] && m === 'POST' && b.action === 'rebuild') {   // work out every punch again with the current rules (hours, duplicate window)
             await env.DB.batch([env.DB.prepare(`DELETE FROM hr_attendance WHERE site = ? AND source = 'machine' AND device = ?`).bind(site, dev.name || dev.sn),
-                env.DB.prepare('UPDATE hr_device_log SET att_id = NULL WHERE sn = ?').bind(dev.sn),
+                env.DB.prepare('UPDATE hr_device_log SET att_id = NULL WHERE sn = ? AND att_id IS NOT NULL AND att_id != 0').bind(dev.sn),
                 auditStmt(env, me, 'hr-device', null, `${site}: punches of ${dev.name || dev.sn} worked out again with the current rules`)]);
-            let n = 0; for (let i = 0; i < 3; i++) { const k = await hrDevApply(env, dev.sn, 120); n += k; if (!k) break; }
+            let n = 0; for (let i = 0; i < 3; i++) { const k = await hrDevApply(env, dev.sn, 120, true); n += k; if (!k) break; }
             const left = await env.DB.prepare('SELECT COUNT(*) AS n FROM hr_device_log WHERE sn = ? AND att_id IS NULL AND at >= ?').bind(dev.sn, dev.from_day || '0000').first();
             return json({ ...(await hrDevices(env, site)), done: n, left: left.n });
         }
@@ -1801,7 +1846,7 @@ async function hrMailCron(env) {
     for (const site of Object.keys(SITES)) {
         const st = await hrSettings(env, site), cfg = mailCfg(st);
         if (!cfg.on) continue;
-        const { results: staff } = await env.DB.prepare('SELECT id, name, email, work_start, work_end, off_days, iqama_expiry FROM hr_staff WHERE site = ? AND deleted = 0 AND active = 1').bind(site).all();
+        const { results: staff } = await env.DB.prepare('SELECT id, name, email, work_start, work_end, off_days, week_hours, iqama_expiry FROM hr_staff WHERE site = ? AND deleted = 0 AND active = 1').bind(site).all();
         if (!staff.length) continue;
         const [sc, pu, lv, sent] = await env.DB.batch([
             env.DB.prepare('SELECT staff_id, start, "end" FROM hr_schedule WHERE site = ? AND day = ?').bind(site, today),
@@ -1814,7 +1859,7 @@ async function hrMailCron(env) {
         for (const s of staff) {
             const e = sc.results.find(x => x.staff_id === s.id);
             let off = []; try { off = JSON.parse(s.off_days || '[]'); } catch { }
-            const h = e ? (e.start && e.end ? e : null) : (s.work_start && s.work_end && !off.includes(dow) ? { start: s.work_start, end: s.work_end } : null);
+            const h = e ? (e.start && e.end ? e : null) : hrUsualOn(s, today);
             const k = `absent|${site}|${s.id}|${today}`;
             if (cfg.absent !== false && h && !came.has(s.id) && !away.has(s.id) && !done.has(k) && nowT >= Date.parse(`${today}T${h.start}:00Z`) + (cfg.absentAfter || 120) * 60000) {
                 await mailQueue(env, site, st, 'absent', s, `❌ Absent today — ${today}`, [`${s.name}`, `No check-in today (${today}) for the hours ${h.start}–${h.end}.`, 'If you are on leave or this is a mistake, please tell HR.']);
@@ -2103,7 +2148,7 @@ async function hrStats(env, site, s) {
     const mins = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
     const dow = (d) => new Date(d + 'T12:00:00Z').getUTCDay();
     // the day's hours: the roster's (null = off), else the usual hours unless a day off
-    const shiftOf = (d) => { const h = roster.has(d) ? roster.get(d) : (s.work_start && s.work_end && !off.includes(dow(d)) ? { start: s.work_start, end: s.work_end } : null); return h ? { ...h, break_min: 0, grace_min: grace } : null; };
+    const shiftOf = (d) => { const h = roster.has(d) ? roster.get(d) : hrUsualOn(s, d); return h ? { ...h, break_min: 0, grace_min: grace } : null; };
     const onLeave = (d) => lv.results.some(l => l.status === 'approved' && l.from_day <= d && l.to_day >= d);
     const days = []; for (let d = month; d <= today; d = new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)) days.push(d);
     let worked = 0, present = 0, late = 0, lateMin = 0, absent = 0, ot = 0, leaveDays = 0;
