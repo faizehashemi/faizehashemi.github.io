@@ -1334,6 +1334,12 @@ async function hrRoute(p, m, url, req, env, me) {
                 .bind(text(b.name, 80) || s.name, text(b.name_local, 80), text(b.phone, 30), text(b.emp_no, 30), Number(b.role_id) || null, text(b.dept, 60), b.photo === undefined ? s.photo : hrPic(b.photo, 120e3), Number(b.wage) || 0,
                     Number(b.shift_id) || null, b.active === false ? 0 : 1, hrDay(b.joined_on) || null, text(b.nationality, 40), text(b.notes, 500), now(), s.id),
                 auditStmt(env, me, 'hr-staff', null, `${s.site}: ${s.name} updated${b.active === false && s.active ? ' (made inactive)' : ''}`)]);
+            // hours, weekday hours or days off changed → this person's punches of the last 7 days follow the new hours at once (dated roster entries still win)
+            const hoursNow = await env.DB.prepare('SELECT work_start, work_end, off_days, week_hours FROM hr_staff WHERE id = ?').bind(s.id).first();
+            if (['work_start', 'work_end', 'off_days', 'week_hours'].some(k => String(hoursNow?.[k] ?? '') !== String(s[k] ?? ''))) {
+                const today = riyadhNow().slice(0, 10), from = new Date(Date.parse(today + 'T12:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
+                await hrReplan(env, s.site, [s.id], from, today).catch(e => console.error('replan', e && e.message));
+            }
             return json(await hrAll(env, s.site, me));
         }
         if (m === 'DELETE') {   // removed from HRM: off the lists, the check-in, the machine links and the app; attendance and tasks stay in the history
