@@ -1232,7 +1232,7 @@ async function hrRoute(p, m, url, req, env, me) {
     if (p === '/api/hr/mail-test' && m === 'POST') {   // HRM → Settings → "Send a test e-mail"
         const b = await body(req); const site = hrSite(me, b.site); await need(site, 'settings');
         const to = String(b.to || '').trim(); if (!emailOk(to)) throw new HttpError(400, 'Type an e-mail address.');
-        try { await smtpSend(env, { to, subject: '✅ PMS HRM — test e-mail', text: `This is a test from the PMS HRM (${SITES[site]}). E-mail works.`, html: `<p style="font:15px Arial">This is a test from the PMS HRM (${mailEsc(SITES[site])}). <b>E-mail works.</b></p>` }); }
+        try { await smtpSend(env, { to, subject: MAIL_SUBJECT, text: `This is a test from the PMS HRM (${SITES[site]}). E-mail works.`, html: `<p style="font:15px Arial">This is a test from the PMS HRM (${mailEsc(SITES[site])}). <b>E-mail works.</b></p>` }); }
         catch (e) { throw new HttpError(400, `Could not send: ${e.message}`); }
         return json({ ok: true });
     }
@@ -1459,9 +1459,9 @@ async function hrRoute(p, m, url, req, env, me) {
             const b = await body(req); const status = ['approved', 'rejected', 'pending', 'cancelled'].includes(b.status) ? b.status : l.status;
             await env.DB.batch([env.DB.prepare('UPDATE hr_leaves SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?').bind(status, me.id, now(), l.id), auditStmt(env, me, 'hr-leave', null, `${l.site}: ${l.type} leave of ${l.name} ${l.from_day}→${l.to_day} ${status}`)]);
             if (status === 'approved' || status === 'rejected') {
-                const who = await env.DB.prepare('SELECT id, name, email FROM hr_staff WHERE id = ?').bind(l.staff_id).first();
-                await mailQueue(env, l.site, await hrSettings(env, l.site), 'leave', who, `${status === 'approved' ? '✅ Leave approved' : '❌ Leave not approved'} — ${l.from_day}${l.to_day !== l.from_day ? ' to ' + l.to_day : ''}`,
-                    [`${l.name}`, `Your ${l.type} leave from ${l.from_day} to ${l.to_day} (${l.days} day${l.days === 1 ? '' : 's'}) was ${status === 'approved' ? 'approved' : 'not approved'} by ${me.name}.`]).catch(() => { });
+                const who = await env.DB.prepare('SELECT id, name, email, lang, name_ar FROM hr_staff WHERE id = ?').bind(l.staff_id).first();
+                await mailQueue(env, l.site, await hrSettings(env, l.site), 'leave', who, { ok: status === 'approved', type: l.type, from: l.from_day, to: l.to_day, days: l.days, by: me.name,
+                    range: l.from_day + (l.to_day !== l.from_day ? ' → ' + l.to_day : '') }).catch(() => { });
             }
             return json({ ok: true });
         }
@@ -1487,8 +1487,8 @@ async function hrRoute(p, m, url, req, env, me) {
             ['high', 'normal', 'low'].includes(b.priority) ? b.priority : 'normal', b.need_photo ? 1 : 0, JSON.stringify(checklist), me.id, now())));
         if (staff.length) {
             const st = await hrSettings(env, site);
-            const { results: ppl } = await env.DB.prepare(`SELECT id, name, email FROM hr_staff WHERE id IN (${staff.map(() => '?').join(',')})`).bind(...staff).all();
-            for (const pp of ppl) await mailQueue(env, site, st, 'task', pp, `📋 New task: ${title}`, [`${pp.name}`, `${title}${b.title_local ? ' — ' + text(b.title_local, 120) : ''}`, `Day: ${days.join(', ')}${hrHm(b.due) ? ' · by ' + hrHm(b.due) : ''}${text(b.place, 80) ? ' · ' + text(b.place, 80) : ''}`, ...(checklist.length ? ['Steps: ' + checklist.join(' · ')] : [])]).catch(() => { });
+            const { results: ppl } = await env.DB.prepare(`SELECT id, name, email, lang, name_ar FROM hr_staff WHERE id IN (${staff.map(() => '?').join(',')})`).bind(...staff).all();
+            for (const pp of ppl) await mailQueue(env, site, st, 'task', pp, { title, local: text(b.title_local, 120), days: days.join(', '), due: hrHm(b.due), place: text(b.place, 80), steps: checklist.join(' · ') }).catch(() => { });
         }
         return json({ ok: true, n: days.length }, 201);
     }
@@ -1767,19 +1767,83 @@ const mailCfg = (st) => ({ ...MAIL_DEFAULT, ...(st.mail || {}) });
 const emailOk = (e) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(e || '').trim());
 const b64u = (str) => { const b = new TextEncoder().encode(str); let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
 const hmFmt = (m) => `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, '0')} min`;
-/** one e-mail into the outbox: to the person (if they have an address) and the HR copies */
-async function mailQueue(env, site, st, kind, staff, subject, lines) {
+/* The e-mails in the person's own language (Staff ✏️ → Language, else HRM → Settings → language of the page / app): Arabic, Bengali, Urdu or
+   English; a mail in another language than English also carries the English below it (for the HR copies). Every mail has the same subject. */
+const MAIL_SUBJECT = 'Mohammedi Makan Human Resources Management System';
+const MAIL_HM = { en: (h, m) => `${h} h ${m} min`, ar: (h, m) => `${h} ساعة ${m} دقيقة`, bn: (h, m) => `${h} ঘণ্টা ${m} মিনিট`, ur: (h, m) => `${h} گھنٹے ${m} منٹ` };
+const MAIL_LEAVE = {
+    en: { annual: 'annual', sick: 'sick', emergency: 'emergency', unpaid: 'unpaid', other: 'other' },
+    ar: { annual: 'سنوية', sick: 'مرضية', emergency: 'طارئة', unpaid: 'بدون راتب', other: 'أخرى' },
+    bn: { annual: 'বার্ষিক', sick: 'অসুস্থতার', emergency: 'জরুরি', unpaid: 'বিনা বেতনের', other: 'অন্যান্য' },
+    ur: { annual: 'سالانہ', sick: 'بیماری کی', emergency: 'ہنگامی', unpaid: 'بغیر تنخواہ', other: 'دیگر' },
+};
+const MAIL_FOOT = {
+    en: 'Sent by the Mohammedi Makan Human Resources Management System. Please do not reply to this e-mail.',
+    ar: 'أُرسلت من نظام إدارة الموارد البشرية — محمدي مكان. يرجى عدم الرد على هذه الرسالة.',
+    bn: 'মোহাম্মদী মাকান মানব সম্পদ ব্যবস্থাপনা সিস্টেম থেকে পাঠানো। এই ই-মেইলের উত্তর দেবেন না।',
+    ur: 'محمدی مکان ہیومن ریسورسز مینجمنٹ سسٹم کی طرف سے بھیجا گیا۔ براہ کرم اس ای میل کا جواب نہ دیں۔',
+};
+/** kind → language → (values) → { title, lines } */
+const MAIL_T = {
+    checkin: {
+        en: v => ({ title: v.late ? `⏰ Check-in ${v.time} — ${v.late} min late` : `✅ Check-in ${v.time} — on time`, lines: [`Checked in at ${v.time} on ${v.date} (punching machine).`, v.hours && `Working hours: ${v.hours}.`, v.late ? `Late by ${v.late} minutes.` : 'On time.'] }),
+        ar: v => ({ title: v.late ? `⏰ تسجيل الحضور ${v.time} — تأخير ${v.late} دقيقة` : `✅ تسجيل الحضور ${v.time} — في الموعد`, lines: [`تم تسجيل حضورك الساعة ${v.time} بتاريخ ${v.date} (جهاز البصمة).`, v.hours && `ساعات العمل: ${v.hours}.`, v.late ? `تأخرت ${v.late} دقيقة.` : 'في الموعد.'] }),
+        bn: v => ({ title: v.late ? `⏰ চেক-ইন ${v.time} — ${v.late} মিনিট দেরি` : `✅ চেক-ইন ${v.time} — সময়মতো`, lines: [`আপনি ${v.date} তারিখে ${v.time}-এ চেক-ইন করেছেন (পাঞ্চিং মেশিন)।`, v.hours && `কাজের সময়: ${v.hours}।`, v.late ? `${v.late} মিনিট দেরি হয়েছে।` : 'সময়মতো।'] }),
+        ur: v => ({ title: v.late ? `⏰ حاضری ${v.time} — ${v.late} منٹ تاخیر` : `✅ حاضری ${v.time} — وقت پر`, lines: [`آپ نے ${v.date} کو ${v.time} بجے حاضری لگائی (پنچنگ مشین)۔`, v.hours && `کام کے اوقات: ${v.hours}۔`, v.late ? `${v.late} منٹ کی تاخیر۔` : 'وقت پر۔'] }),
+    },
+    checkout: {
+        en: v => ({ title: `🏁 Check-out ${v.time}${v.worked != null ? ` — worked ${v.hm}` : ''}`, lines: [`Checked out at ${v.time} for ${v.date} (punching machine).`, v.worked != null ? `Checked in at ${v.inTime} — worked ${v.hm}.` : 'No check-in was found for this day.'] }),
+        ar: v => ({ title: `🏁 تسجيل الانصراف ${v.time}${v.worked != null ? ` — مدة العمل ${v.hm}` : ''}`, lines: [`تم تسجيل انصرافك الساعة ${v.time} ليوم ${v.date} (جهاز البصمة).`, v.worked != null ? `الحضور الساعة ${v.inTime} — مدة العمل ${v.hm}.` : 'لم يُسجَّل حضور لهذا اليوم.'] }),
+        bn: v => ({ title: `🏁 চেক-আউট ${v.time}${v.worked != null ? ` — কাজ ${v.hm}` : ''}`, lines: [`${v.date} তারিখের জন্য ${v.time}-এ চেক-আউট করেছেন (পাঞ্চিং মেশিন)।`, v.worked != null ? `চেক-ইন ${v.inTime} — মোট কাজ ${v.hm}।` : 'এই দিনের কোনো চেক-ইন পাওয়া যায়নি।'] }),
+        ur: v => ({ title: `🏁 روانگی ${v.time}${v.worked != null ? ` — کام ${v.hm}` : ''}`, lines: [`آپ نے ${v.date} کے لیے ${v.time} بجے روانگی لگائی (پنچنگ مشین)۔`, v.worked != null ? `حاضری ${v.inTime} بجے — کل کام ${v.hm}۔` : 'اس دن کی کوئی حاضری نہیں ملی۔'] }),
+    },
+    absent: {
+        en: v => ({ title: `❌ Absent today — ${v.date}`, lines: [`No check-in today (${v.date}) for the hours ${v.hours}.`, 'If you are on leave or this is a mistake, please tell HR.'] }),
+        ar: v => ({ title: `❌ غياب اليوم — ${v.date}`, lines: [`لم يُسجَّل حضورك اليوم (${v.date}) لساعات العمل ${v.hours}.`, 'إذا كنت في إجازة أو كان هذا خطأ، يرجى إبلاغ الموارد البشرية.'] }),
+        bn: v => ({ title: `❌ আজ অনুপস্থিত — ${v.date}`, lines: [`আজ (${v.date}) ${v.hours} সময়ের জন্য কোনো চেক-ইন হয়নি।`, 'আপনি ছুটিতে থাকলে বা এটি ভুল হলে HR-কে জানান।'] }),
+        ur: v => ({ title: `❌ آج غیر حاضر — ${v.date}`, lines: [`آج (${v.date}) ${v.hours} کے اوقات کے لیے کوئی حاضری نہیں لگی۔`, 'اگر آپ چھٹی پر ہیں یا یہ غلطی ہے تو HR کو بتائیں۔'] }),
+    },
+    leave: {
+        en: v => ({ title: `${v.ok ? '✅ Leave approved' : '❌ Leave not approved'} — ${v.range}`, lines: [`Your ${MAIL_LEAVE.en[v.type] || v.type} leave from ${v.from} to ${v.to} (${v.days} day${v.days === 1 ? '' : 's'}) was ${v.ok ? 'approved' : 'not approved'} by ${v.by}.`] }),
+        ar: v => ({ title: `${v.ok ? '✅ تمت الموافقة على الإجازة' : '❌ لم تتم الموافقة على الإجازة'} — ${v.range}`, lines: [`طلب إجازتك (${MAIL_LEAVE.ar[v.type] || v.type}) من ${v.from} إلى ${v.to} (${v.days} يوم) ${v.ok ? 'تمت الموافقة عليه' : 'لم تتم الموافقة عليه'} من ${v.by}.`] }),
+        bn: v => ({ title: `${v.ok ? '✅ ছুটি মঞ্জুর' : '❌ ছুটি মঞ্জুর হয়নি'} — ${v.range}`, lines: [`${v.from} থেকে ${v.to} (${v.days} দিন) আপনার ${MAIL_LEAVE.bn[v.type] || v.type} ছুটি ${v.by} ${v.ok ? 'মঞ্জুর করেছেন' : 'মঞ্জুর করেননি'}।`] }),
+        ur: v => ({ title: `${v.ok ? '✅ چھٹی منظور' : '❌ چھٹی منظور نہیں'} — ${v.range}`, lines: [`${v.from} سے ${v.to} تک (${v.days} دن) آپ کی ${MAIL_LEAVE.ur[v.type] || v.type} چھٹی ${v.by} نے ${v.ok ? 'منظور کر لی' : 'منظور نہیں کی'}۔`] }),
+    },
+    task: {
+        en: v => ({ title: `📋 New task: ${v.title}`, lines: [`${v.title}${v.local ? ' — ' + v.local : ''}`, `Day: ${v.days}${v.due ? ' · by ' + v.due : ''}${v.place ? ' · ' + v.place : ''}`, v.steps && `Steps: ${v.steps}`] }),
+        ar: v => ({ title: `📋 مهمة جديدة: ${v.title}`, lines: [`${v.title}${v.local ? ' — ' + v.local : ''}`, `اليوم: ${v.days}${v.due ? ' · قبل ' + v.due : ''}${v.place ? ' · ' + v.place : ''}`, v.steps && `الخطوات: ${v.steps}`] }),
+        bn: v => ({ title: `📋 নতুন কাজ: ${v.title}`, lines: [`${v.title}${v.local ? ' — ' + v.local : ''}`, `দিন: ${v.days}${v.due ? ' · ' + v.due + '-এর মধ্যে' : ''}${v.place ? ' · ' + v.place : ''}`, v.steps && `ধাপ: ${v.steps}`] }),
+        ur: v => ({ title: `📋 نیا کام: ${v.title}`, lines: [`${v.title}${v.local ? ' — ' + v.local : ''}`, `دن: ${v.days}${v.due ? ' · ' + v.due + ' تک' : ''}${v.place ? ' · ' + v.place : ''}`, v.steps && `مراحل: ${v.steps}`] }),
+    },
+    iqama: {
+        en: v => ({ title: `🪪 Iqama expires in ${v.days} day${v.days === 1 ? '' : 's'}`, lines: [`Your Iqama expires on ${v.expiry} (${v.days} days).`, 'Please arrange the renewal with HR.'] }),
+        ar: v => ({ title: `🪪 تنتهي الإقامة خلال ${v.days} يوم`, lines: [`تنتهي إقامتك بتاريخ ${v.expiry} (بعد ${v.days} يوم).`, 'يرجى ترتيب التجديد مع الموارد البشرية.'] }),
+        bn: v => ({ title: `🪪 ${v.days} দিনের মধ্যে ইকামার মেয়াদ শেষ`, lines: [`আপনার ইকামার মেয়াদ ${v.expiry} তারিখে শেষ হবে (${v.days} দিন)।`, 'নবায়নের জন্য HR-এর সাথে যোগাযোগ করুন।'] }),
+        ur: v => ({ title: `🪪 اقامہ ${v.days} دن میں ختم`, lines: [`آپ کا اقامہ ${v.expiry} کو ختم ہو رہا ہے (${v.days} دن)۔`, 'براہ کرم تجدید کے لیے HR سے رابطہ کریں۔'] }),
+    },
+};
+const mailLangOf = (staff, st) => (['en', 'ar', 'bn', 'ur'].includes(staff?.lang) ? staff.lang : ['en', 'ar', 'bn', 'ur'].includes(st?.lang) ? st.lang : 'en');
+/** one e-mail into the outbox: to the person (if they have an address) and the HR copies — in the person's language (+ English) */
+async function mailQueue(env, site, st, kind, staff, vals) {
     const cfg = mailCfg(st);
     if (!cfg.on || cfg[kind] === false) return;
     const to = emailOk(staff?.email) ? String(staff.email).trim() : '';
     const cc = (cfg.cc || []).filter(emailOk);
     if (!to && !cc.length) return;
-    const text = lines.join('\n');
-    const html = `<div style="font:15px/1.5 Segoe UI,Arial,sans-serif;color:#1f2937;max-width:560px"><div style="background:#0b1020;color:#f5d78e;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700">PMS · HRM · ${mailEsc(SITES[site] || site)}</div>
-        <div style="border:1px solid #eadfcd;border-top:0;padding:16px 18px;border-radius:0 0 12px 12px;background:#fffdf8"><h2 style="margin:0 0 10px;font-size:19px">${mailEsc(subject)}</h2>${lines.map(l => `<p style="margin:4px 0">${mailEsc(l)}</p>`).join('')}
-        <p style="margin-top:16px;font-size:12px;color:#6b7280">Sent by the PMS HRM of ${mailEsc(SITES[site] || site)}. Please do not reply to this e-mail.</p></div></div>`;
+    const lang = mailLangOf(staff, st);
+    const name = (lang === 'ar' && staff?.name_ar) || staff?.name || '';
+    const hm = (m) => (m == null ? '' : MAIL_HM[lang](Math.floor(m / 60), String(Math.round(m % 60)).padStart(2, '0')));
+    const hmEn = (m) => (m == null ? '' : MAIL_HM.en(Math.floor(m / 60), String(Math.round(m % 60)).padStart(2, '0')));
+    const one = (lg) => { const r = MAIL_T[kind][lg]({ ...vals, hm: lg === 'en' ? hmEn(vals.worked) : hm(vals.worked) }); return { title: r.title, lines: r.lines.filter(Boolean) }; };
+    const main = one(lang), en = lang === 'en' ? null : one('en');
+    const block = (m, lg, nm) => { const r = lg === 'ar' || lg === 'ur'; return `<div dir="${r ? 'rtl' : 'ltr'}" lang="${lg}" style="text-align:${r ? 'right' : 'left'};font-family:${lg === 'ur' ? "'Noto Nastaliq Urdu','Jameel Noori Nastaleeq',Tahoma,Arial,sans-serif" : lg === 'bn' ? "'Noto Sans Bengali','Nirmala UI',Vrinda,Arial,sans-serif" : "'Segoe UI',Tahoma,Arial,sans-serif"}">
+        <p style="margin:0 0 4px;font-weight:700">${mailEsc(nm)}</p><h2 style="margin:0 0 10px;font-size:19px">${mailEsc(m.title)}</h2>${m.lines.map(l => `<p style="margin:4px 0">${mailEsc(l)}</p>`).join('')}
+        <p style="margin-top:14px;font-size:12px;color:#6b7280">${mailEsc(MAIL_FOOT[lg])}</p></div>`; };
+    const html = `<div style="font:15px/1.6 'Segoe UI',Arial,sans-serif;color:#1f2937;max-width:560px"><div style="background:#0b1020;color:#f5d78e;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700">${mailEsc(MAIL_SUBJECT)} · ${mailEsc(SITES[site] || site)}</div>
+        <div style="border:1px solid #eadfcd;border-top:0;padding:16px 18px;border-radius:0 0 12px 12px;background:#fffdf8">${block(main, lang, name)}${en ? `<hr style="border:0;border-top:1px dashed #d9c49d;margin:16px 0">${block(en, 'en', staff?.name || '')}` : ''}</div></div>`;
+    const text = [name, main.title, ...main.lines, ...(en ? ['', '— English —', staff?.name || '', en.title, ...en.lines] : [])].join('\n');
     await env.DB.prepare('INSERT INTO hr_mail_outbox (site, staff_id, kind, to_addr, cc, subject, html, text, created_at, tries) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)')
-        .bind(site, staff?.id || null, kind, to, cc.join(','), subject.slice(0, 200), html, text, now()).run();
+        .bind(site, staff?.id || null, kind, to, cc.join(','), (en || main).title.slice(0, 200), html, text, now()).run();
     MAIL_KICK.on = true;
 }
 /** SMTP: send one message (Gmail, implicit TLS on 465, AUTH LOGIN with the app password) */
@@ -1824,7 +1888,7 @@ async function mailFlush(env, limit = 15) {
     for (const m of results) {
         const claim = await env.DB.prepare('UPDATE hr_mail_outbox SET tries = tries + 1 WHERE id = ? AND sent_at IS NULL AND tries = ?').bind(m.id, m.tries).run();
         if (!claim.meta.changes) continue;   // another run has it
-        try { await smtpSend(env, { to: m.to_addr, cc: m.cc, subject: m.subject, html: m.html, text: m.text }); await env.DB.prepare('UPDATE hr_mail_outbox SET sent_at = ?, error = NULL WHERE id = ?').bind(now(), m.id).run(); }
+        try { await smtpSend(env, { to: m.to_addr, cc: m.cc, subject: MAIL_SUBJECT, html: m.html, text: m.text }); await env.DB.prepare('UPDATE hr_mail_outbox SET sent_at = ?, error = NULL WHERE id = ?').bind(now(), m.id).run(); }
         catch (e) { await env.DB.prepare('UPDATE hr_mail_outbox SET error = ? WHERE id = ?').bind(String(e && e.message || e).slice(0, 300), m.id).run(); }
     }
     return results.length;
@@ -1834,19 +1898,17 @@ async function hrMailPunch(env, site, r, kind, at, day, plan) {
     const st = await hrSettings(env, site), cfg = mailCfg(st);
     if (!cfg.on || cfg[kind === 'in' ? 'checkin' : 'checkout'] === false) return;
     if (Math.abs(Date.parse(riyadhNow().slice(0, 16) + ':00Z') - Date.parse(at + ':00Z')) > 3 * 3600e3) return;   // a punch from hours ago (the machine catching up) — no mail
-    const s = await env.DB.prepare('SELECT id, name, email FROM hr_staff WHERE id = ?').bind(r.staff_id).first();
+    const s = await env.DB.prepare('SELECT id, name, email, lang, name_ar FROM hr_staff WHERE id = ?').bind(r.staff_id).first();
     if (!s || (!emailOk(s.email) && !(cfg.cc || []).length)) return;
     const time = at.slice(11, 16), date = day;
     if (kind === 'in') {
         let late = 0, hours = '';
         if (plan && plan.start) { hours = `${plan.start}–${plan.end}`; const S = Date.parse(`${plan.day}T${plan.start}:00Z`), T = Date.parse(at + ':00Z'); const m = Math.round((T - S) / 60000); if (m > (st.graceMin ?? 10)) late = m; }
-        await mailQueue(env, site, st, 'checkin', s, late ? `⏰ Check-in ${time} — ${late} min late` : `✅ Check-in ${time} — on time`,
-            [`${s.name}`, `Checked in at ${time} on ${date} (punching machine).`, ...(hours ? [`Working hours: ${hours}.`] : []), late ? `Late by ${late} minutes.` : 'On time.']);
+        await mailQueue(env, site, st, 'checkin', s, { time, date, hours, late });
     } else {
         const first = await env.DB.prepare(`SELECT at FROM hr_attendance WHERE staff_id = ? AND day = ? AND kind = 'in' ORDER BY at LIMIT 1`).bind(s.id, day).first();
         const worked = first ? Math.max(0, Math.round((Date.parse(at + ':00Z') - Date.parse(first.at + ':00Z')) / 60000)) : null;
-        await mailQueue(env, site, st, 'checkout', s, `🏁 Check-out ${time}${worked != null ? ` — worked ${hmFmt(worked)}` : ''}`,
-            [`${s.name}`, `Checked out at ${time} for ${date} (punching machine).`, worked != null ? `Checked in at ${first.at.slice(11, 16)} — worked ${hmFmt(worked)}.` : 'No check-in was found for this day.']);
+        await mailQueue(env, site, st, 'checkout', s, { time, date, worked, inTime: first ? first.at.slice(11, 16) : '' });
     }
 }
 /** the scheduled run: absent today (no check-in some time after the From time), Iqama expiring in 30 / 7 days — each once */
@@ -1855,7 +1917,7 @@ async function hrMailCron(env) {
     for (const site of Object.keys(SITES)) {
         const st = await hrSettings(env, site), cfg = mailCfg(st);
         if (!cfg.on) continue;
-        const { results: staff } = await env.DB.prepare('SELECT id, name, email, work_start, work_end, off_days, week_hours, iqama_expiry FROM hr_staff WHERE site = ? AND deleted = 0 AND active = 1').bind(site).all();
+        const { results: staff } = await env.DB.prepare('SELECT id, name, email, lang, name_ar, work_start, work_end, off_days, week_hours, iqama_expiry FROM hr_staff WHERE site = ? AND deleted = 0 AND active = 1').bind(site).all();
         if (!staff.length) continue;
         const [sc, pu, lv, sent] = await env.DB.batch([
             env.DB.prepare('SELECT staff_id, start, "end" FROM hr_schedule WHERE site = ? AND day = ?').bind(site, today),
@@ -1871,14 +1933,14 @@ async function hrMailCron(env) {
             const h = e ? (e.start && e.end ? e : null) : hrUsualOn(s, today);
             const k = `absent|${site}|${s.id}|${today}`;
             if (cfg.absent !== false && h && !came.has(s.id) && !away.has(s.id) && !done.has(k) && nowT >= Date.parse(`${today}T${h.start}:00Z`) + (cfg.absentAfter || 120) * 60000) {
-                await mailQueue(env, site, st, 'absent', s, `❌ Absent today — ${today}`, [`${s.name}`, `No check-in today (${today}) for the hours ${h.start}–${h.end}.`, 'If you are on leave or this is a mistake, please tell HR.']);
+                await mailQueue(env, site, st, 'absent', s, { date: today, hours: `${h.start}–${h.end}` });
                 await env.DB.prepare('INSERT OR IGNORE INTO hr_mail_sent (key, at) VALUES (?, ?)').bind(k, now()).run();
             }
             if (cfg.iqama !== false && s.iqama_expiry) {
                 const days = Math.round((Date.parse(s.iqama_expiry + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 864e5);
                 const step = days <= 7 ? 7 : days <= 30 ? 30 : 0, k2 = `iqama|${site}|${s.id}|${s.iqama_expiry}|${step}`;
                 if (step && days >= 0 && !done.has(k2)) {
-                    await mailQueue(env, site, st, 'iqama', s, `🪪 Iqama expires in ${days} day${days === 1 ? '' : 's'}`, [`${s.name}`, `Your Iqama expires on ${s.iqama_expiry} (${days} days).`, 'Please arrange the renewal with HR.']);
+                    await mailQueue(env, site, st, 'iqama', s, { days, expiry: s.iqama_expiry });
                     await env.DB.prepare('INSERT OR IGNORE INTO hr_mail_sent (key, at) VALUES (?, ?)').bind(k2, now()).run();
                 }
             }
