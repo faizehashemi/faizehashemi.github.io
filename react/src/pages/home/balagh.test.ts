@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { dayNumbers } from './home';
-// @ts-expect-error plain JS module
 import { cardsOf, layoutSlip, DEFAULT_LAYOUT } from '@core/slip-print.js';
 
 const stay = { departuresOf: () => [], presentAt: () => false, paxAt: () => ({ total: 0 }), isDelayed: () => false };
