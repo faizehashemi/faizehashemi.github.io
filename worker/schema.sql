@@ -597,3 +597,7 @@ CREATE TABLE IF NOT EXISTS hr_mail_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT,
     subject TEXT NOT NULL, html TEXT NOT NULL, text TEXT NOT NULL, created_at TEXT NOT NULL, sent_at TEXT, tries INTEGER NOT NULL DEFAULT 0, error TEXT);
 CREATE INDEX IF NOT EXISTS hr_mail_outbox_wait ON hr_mail_outbox (sent_at, tries);
 CREATE TABLE IF NOT EXISTS hr_mail_sent (key TEXT PRIMARY KEY, at TEXT NOT NULL);
+
+-- 2026-12-06: access changes need a code e-mailed to the approver (one code per save)
+CREATE TABLE IF NOT EXISTS access_otps (id INTEGER PRIMARY KEY AUTOINCREMENT, desk_id INTEGER NOT NULL, action TEXT NOT NULL, what TEXT NOT NULL, code_hash TEXT NOT NULL, created_at INTEGER NOT NULL, used_at INTEGER, tries INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS access_otps_desk ON access_otps (desk_id, created_at);

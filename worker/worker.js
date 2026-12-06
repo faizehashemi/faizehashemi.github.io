@@ -89,7 +89,7 @@ function corsHeaders(request, env) {
     return ok ? {
         'Access-Control-Allow-Origin': origin,
         'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+        'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Access-OTP',
         'Access-Control-Max-Age': '86400',
         'Vary': 'Origin',
     } : { 'Vary': 'Origin' };
@@ -611,10 +611,11 @@ async function route(req, env) {
     if (mm && m === 'DELETE') return deleteBuilding(url, env, me, Number(mm[1]));
 
     if (p === '/api/desks' && m === 'GET') { requireDeskManager(me); return listDesks(env, me); }
-    if (p === '/api/desks' && m === 'POST') { requireDeskManager(me); return createDesk(req, env, me); }
+    if (p === '/api/access-otp' && m === 'POST') return accessOtpSend(req, env, me);
+    if (p === '/api/desks' && m === 'POST') { requireDeskManager(me); await accessOtpCheck(req, env, me, m, p); return createDesk(req, env, me); }
     mm = p.match(/^\/api\/desks\/(\d+)$/);
-    if (mm && m === 'PATCH') { requireDeskManager(me); return updateDesk(req, env, me, Number(mm[1])); }
-    if (mm && m === 'DELETE') { requireDeskManager(me); return deleteDesk(env, me, Number(mm[1])); }
+    if (mm && m === 'PATCH') { requireDeskManager(me); await accessOtpCheck(req, env, me, m, p); return updateDesk(req, env, me, Number(mm[1])); }
+    if (mm && m === 'DELETE') { requireDeskManager(me); await accessOtpCheck(req, env, me, m, p); return deleteDesk(env, me, Number(mm[1])); }
     if (p === '/api/audit' && m === 'GET') { requireAdmin(me); return listAudit(url, env); }
     if (p.startsWith('/api/backups')) { requireAdmin(me); const r = await backupRoute(p, m, url, req, env, me); if (r) return r; }
 
@@ -712,6 +713,57 @@ async function authenticate(req, env) {
     return checkSession(env, await sessionStmt(env, tokenHash).first(), tokenHash);
 }
 
+/* ============ Access OTP: every save that changes who may do what (PMS logins — create, role, site, pages, password, disable, delete — and
+   HRM access) needs a fresh 6-digit code e-mailed to the approver (Worker secret ACCESS_OTP_TO; sent with the HRM mail account). One code = one
+   save: it is tied to the login asking, to that exact action (method + path), lasts 10 minutes and allows 5 tries. ============ */
+const OTP_TTL = 10 * 60e3;
+async function accessOtpSend(req, env, me) {
+    const b = await body(req);
+    const method = String(b.method || '').toUpperCase(), path = String(b.path || '').split('?')[0];
+    if (!/^(POST|PUT|PATCH|DELETE)$/.test(method) || !/^\/api\/(desks(\/\d+)?|hr\/access)$/.test(path)) throw new HttpError(400, 'Not an access change.');
+    const to = String(env.ACCESS_OTP_TO || '').trim();
+    if (!emailOk(to)) throw new HttpError(503, 'The approver e-mail for access changes is not set up (Worker secret ACCESS_OTP_TO).');
+    const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM access_otps WHERE desk_id = ? AND created_at > ?').bind(me.id, Date.now() - OTP_TTL).first();
+    if ((recent?.n || 0) >= 6) throw new HttpError(429, 'Too many codes asked for — wait a few minutes.');
+    // what is being changed, in words, for the approver
+    const x = b.body && typeof b.body === 'object' ? b.body : {};
+    let target = '';
+    const dm = /^\/api\/desks\/(\d+)$/.exec(path);
+    if (dm) { const d = await env.DB.prepare('SELECT name, site, role, site_only FROM desks WHERE id = ?').bind(Number(dm[1])).first(); target = d ? `${d.name} (${d.site}, now ${roleOf(d)})` : `login #${dm[1]}`; }
+    if (path === '/api/hr/access') { const d = await env.DB.prepare('SELECT name FROM desks WHERE id = ?').bind(Number(x.desk_id)).first(); target = d ? `HRM access of ${d.name}` : 'HRM access'; }
+    const action = path === '/api/desks' ? `Create login "${String(x.name || '').slice(0, 40)}" (${x.site || '?'}, ${x.role || 'desk'})`
+        : path === '/api/hr/access' ? `${target} → ${x.role || 'default'}${Array.isArray(x.depts) && x.depts.length ? ` (${x.depts.slice(0, 10).join(', ')})` : ''}${x.site ? ` · ${x.site}` : ''}`
+        : method === 'DELETE' ? `Delete login ${target}`
+        : `Change login ${target}: ${[x.role !== undefined && `role → ${x.role}`, x.site !== undefined && `site → ${x.site}`, x.disabled !== undefined && (x.disabled ? 'disable' : 'enable'), x.password !== undefined && 'new password', x.pages !== undefined && (x.pages === null ? 'all pages' : `pages → ${(x.pages || []).join(', ')}`)].filter(Boolean).join('; ') || 'details'}`;
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0');
+    const r = await env.DB.prepare('INSERT INTO access_otps (desk_id, action, what, code_hash, created_at, tries) VALUES (?, ?, ?, ?, ?, 0)')
+        .bind(me.id, `${method} ${path}`, action.slice(0, 500), await sha256(`${code}|${me.id}|${method} ${path}`), Date.now()).run();
+    const when = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 16).replace('T', ' ');
+    try {
+        await smtpSend(env, { to, subject: `🔐 PMS access change code: ${code}`,
+            text: `${me.name} wants to make this change in the PMS:\n\n${action}\n\nCode: ${code}\n\nAsked ${when} (Saudi time). The code works once, for this change only, for 10 minutes. If you did not expect this, do not share the code.`,
+            html: `<div style="font:15px/1.5 Segoe UI,Arial,sans-serif;color:#1f2937;max-width:560px"><div style="background:#0b1020;color:#f5d78e;padding:14px 18px;border-radius:12px 12px 0 0;font-weight:700">PMS · access change</div>
+                <div style="border:1px solid #eadfcd;border-top:0;padding:16px 18px;border-radius:0 0 12px 12px;background:#fffdf8"><p style="margin:0 0 8px"><b>${mailEsc(me.name)}</b> wants to make this change:</p>
+                <p style="margin:0 0 14px;padding:10px 12px;background:#fff4dc;border-radius:8px">${mailEsc(action)}</p><p style="margin:0">Code</p><p style="font-size:34px;font-weight:800;letter-spacing:8px;margin:4px 0 12px">${code}</p>
+                <p style="font-size:12px;color:#6b7280;margin:0">Asked ${when} (Saudi time). Works once, for this change only, for 10 minutes. If you did not expect this, do not share the code.</p></div></div>` });
+    } catch (e) { throw new HttpError(502, `Could not send the code: ${e.message}`); }
+    await auditStmt(env, me, 'access-otp', null, `code sent for: ${action.slice(0, 300)}`).run();
+    return json({ id: r.meta.last_row_id, to: to.replace(/^(.{2}).*(@.*)$/, '$1•••$2'), action });
+}
+/** the save goes ahead only with a fresh code for this login and this action (header X-Access-OTP: "<id>:<code>"); it is used up at once */
+async function accessOtpCheck(req, env, me, method, path) {
+    const h = String(req.headers.get('X-Access-OTP') || ''), mt = /^(\d+):(\d{6})$/.exec(h);
+    const need = () => { const e = new HttpError(428, 'This change needs a code from the approver\'s e-mail.'); e.extra = { otp_required: true }; return e; };
+    if (!mt) throw need();
+    const o = await env.DB.prepare('SELECT * FROM access_otps WHERE id = ?').bind(Number(mt[1])).first();
+    if (!o || o.desk_id !== me.id || o.action !== `${method} ${path}` || o.used_at || Date.now() - o.created_at > OTP_TTL || o.tries >= 5) throw need();
+    if (o.code_hash !== await sha256(`${mt[2]}|${me.id}|${method} ${path}`)) {
+        await env.DB.prepare('UPDATE access_otps SET tries = tries + 1 WHERE id = ?').bind(o.id).run();
+        const e = new HttpError(428, o.tries + 1 >= 5 ? 'Wrong code too many times — ask for a new one.' : 'Wrong code — check the e-mail and try again.'); e.extra = { otp_required: true, wrong: true, id: o.id }; throw e;
+    }
+    const u = await env.DB.prepare('UPDATE access_otps SET used_at = ? WHERE id = ? AND used_at IS NULL').bind(Date.now(), o.id).run();
+    if (!u.meta.changes) throw need();
+}
 function requireDeskManager(me) {
     if (me.role !== 'admin' && me.role !== 'siteadmin') throw new HttpError(403, 'Only an admin can do this.');
 }
@@ -1187,6 +1239,7 @@ async function hrRoute(p, m, url, req, env, me) {
     }
     if (p === '/api/hr/access' && m === 'PUT') {
         const b = await body(req); const site = hrSite(me, b.site); await need(site, 'access');
+        await accessOtpCheck(req, env, me, m, p);
         const desk = await env.DB.prepare('SELECT id, name, role, site FROM desks WHERE id = ?').bind(Number(b.desk_id)).first(); if (!desk) throw new HttpError(400, 'Choose the login.');
         if (b.role === 'default' || !b.role) await env.DB.prepare('DELETE FROM hr_access WHERE site = ? AND desk_id = ?').bind(site, desk.id).run();
         else {

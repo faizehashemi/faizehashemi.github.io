@@ -78,8 +78,30 @@ export async function start() {
     const SQL = await loadSqlJs();
     const db = new SQL.Database();
     db.run(await (await fetch('/worker/schema.sql', { cache: 'no-store' })).text());
-    const worker = (await import('/worker/worker.js?t=' + Date.now())).default;
+    // worker.js imports cloudflare:sockets (SMTP) — not in a browser: a stand-in that records what would be sent (window.__mails)
+    const src = (await (await fetch('/worker/worker.js', { cache: 'no-store' })).text())
+        .replace(/^import \{ connect \} from 'cloudflare:sockets';.*$/m, 'const connect = (...a) => globalThis.__smtpConnect(...a);');
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const worker = (await import(url)).default;
     const env = { DB: new D1(db), BACKUPS: makeKv(), SIGNAGE_MEDIA: makeKv(), ALLOWED_ORIGINS: location.origin };
+    globalThis.__mails = [];
+    globalThis.__smtpConnect = () => {   // a stand-in SMTP server: the replies smtpSend() waits for, in order; the message is kept in window.__mails
+        const NL = String.fromCharCode(13, 10), enc = new TextEncoder(), dec = new TextDecoder();
+        const replies = ['220 hi']; let step = 0, inData = false, msg = '';
+        const readable = new ReadableStream({ pull(c) { return new Promise(r => { const tick = () => { if (replies.length) { c.enqueue(enc.encode(replies.shift() + NL)); r(); } else setTimeout(tick, 5); }; tick(); }); } });
+        const writable = new WritableStream({ write(chunk) {
+            const t = dec.decode(chunk);
+            if (inData) { msg += t; inData = false; globalThis.__mails.push(msg); replies.push('250 queued'); return; }
+            const cmd = t.trim().split(' ')[0].toUpperCase(); step++;
+            if (cmd === 'AUTH') { step = 100; replies.push('334 user'); return; }
+            if (step === 101) { replies.push('334 pass'); return; }
+            if (step === 102) { replies.push('235 ok'); return; }
+            if (cmd === 'DATA') { inData = true; replies.push('354 go'); return; }
+            replies.push(cmd === 'QUIT' ? '221 bye' : '250 ok');
+        } });
+        return { readable, writable, close() {} };
+    };
+    Object.assign(env, { SMTP_USER: 'pms@test.local', SMTP_PASS: 'x', ACCESS_OTP_TO: 'approver@test.local' });
     const call = (path, init = {}) => worker.fetch(new Request('https://pms-api.test' + path, { ...init, headers: { Origin: location.origin, ...(init.headers || {}) } }), env);
     current = { db, env, worker, call };
     return {

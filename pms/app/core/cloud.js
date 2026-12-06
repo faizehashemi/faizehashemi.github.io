@@ -84,14 +84,36 @@ export function canWrite(siteId) {
 export const state = { lastSync: null, online: true };
 const emit = (name, detail) => window.dispatchEvent(new CustomEvent(name, { detail }));
 
-export async function request(method, path, body) {
+export async function request(method, path, body, headers) {
+    try { return await rawRequest(method, path, body, headers); }
+    catch (e) {
+        // a change to logins / roles / access: the approver's e-mailed code first (core/access-otp.js), then the same save again with it
+        if (!(e instanceof ApiError) || e.status !== 428 || !e.extra?.otp_required || headers || typeof document === 'undefined') throw e;
+        const { askAccessCode } = await import('./access-otp.js');
+        let failed = null;
+        const got = await askAccessCode({
+            send: () => rawRequest('POST', '/api/access-otp', { method, path, body }),
+            verify: async (code) => {
+                try { return { ok: true, value: { data: await rawRequest(method, path, body, { 'X-Access-OTP': code }) } }; }
+                catch (x) {
+                    if (x instanceof ApiError && x.status === 428) return { message: x.message, expired: !x.extra?.wrong || /too many/i.test(x.message) };
+                    failed = x; return { ok: true, value: { failed: true } };
+                }
+            },
+        });
+        if (!got) throw new ApiError(428, 'Not saved — the approval code was not entered.', { otp_cancelled: true });
+        if (got.failed) throw failed;
+        return got.data;
+    }
+}
+async function rawRequest(method, path, body, headers) {
     const s = getSession();
     let res;
     const t0 = performance.now();
     try {
         res = await fetch(apiBase() + path, {
             method,
-            headers: { 'Content-Type': 'application/json', ...(s ? { Authorization: 'Bearer ' + s.token } : {}) },
+            headers: { 'Content-Type': 'application/json', ...(s ? { Authorization: 'Bearer ' + s.token } : {}), ...(headers || {}) },
             body: body === undefined ? undefined : JSON.stringify(body),
             cache: 'no-store',
         });
