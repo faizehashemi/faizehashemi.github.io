@@ -216,7 +216,7 @@ export function openRoomPicker(o) {
                 return `<button type="button" class="rp-tile ${state} ${selected === k ? 'sel' : ''}" data-room="${esc(k)}"
                     title="${esc(r.room_no)}: ${r.known === 'removed' ? 'not an active room in Rooms & Buildings — take it off this slip' : `${r.free} of ${r.cap} beds free for the whole stay`}${r.events.length ? ` · shared with ${r.events.map(e => 'SH ' + e.sh).join(', ')}` : ''}">
                     <span class="rp-no">${esc(r.room_no)}${r.type ? `<em>${esc(r.type[0].toUpperCase())}</em>` : ''}</span>
-                    <span class="rp-free">${r.known === 'removed' ? `${a ? `${SIDES[a.side][0]} ${a.beds} · ` : ''}removed` : a ? `${a.gl ? 'GL · ' : ''}${SIDES[a.side][0]} ${a.beds}${a.excl ? ' · Exclusive' : ` · ${left} left`}${wrongSide(r, a.side) ? ' · ⚠ wrong side' : ''}` : `${r.free}/${r.cap} free`}</span>
+                    <span class="rp-free">${r.known === 'removed' ? `${a ? `${SIDES[a.side][0]} ${a.beds} · ` : ''}removed` : a ? `${a.gl ? 'GL · ' : ''}${SIDES[a.side][0]} ${a.beds}${a.excl ? ' · Exclusive' : ` · ${left} left`}${wrongSide(r, a.side) ? ' · ⚠ wrong side' : ''}` : (o.occupiedStyle ? `${r.cap - r.free} occupied · ${r.free} free` : `${r.free}/${r.cap} free`)}</span>
                     ${bar(r)}
                 </button>`;
             }).join('')}</div></div>`).join('') || `<p class="rp-muted">${rooms.size ? 'No room matches. Untick “Only rooms with space” to see full rooms.' : `No rooms known for ${esc(bld)}. Add them in Rooms & Buildings.`}</p>`;

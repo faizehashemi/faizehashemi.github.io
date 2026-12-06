@@ -2421,6 +2421,11 @@ const SETTINGS = {
             && ['morning_from', 'split', 'night_to'].every(k => HHMM(v[k])) && v.split < v.night_to,
         msg: 'Fakkul Ehraam windows: three times HH:MM, and Night must end after it starts.',
     },
+    // Home → Balagh counts (Madina): gents arriving before gents_by → that evening's Balagh, ladies before ladies_by → that night's; later ones the next day
+    balagh_windows: {
+        check: (v) => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && HHMM(v.gents_by) && HHMM(v.ladies_by),
+        msg: 'Balagh times: two times HH:MM.',
+    },
     // Delayed departures: a room row marked "unknown" is held until today + this many days (the desk can change it)
     delay_hold_days: { check: (v) => Number.isInteger(v) && v >= 1 && v <= 120, msg: 'Hold for unknown departures: 1–120 days.' },
     // SH number prefixes the Slip page accepts before the digits, e.g. ["S", "E", "ES"] (S44030, E44030, ES44030)
@@ -2451,7 +2456,7 @@ const SETTINGS = {
 
 // Settings are global, and a site can have its own value for the SITE_SETTINGS keys, stored under "<site>/<key>". A login of a site gets its site's values
 // (its own where set, else the global ones); an owner admin gets the global ones, or those of the site it asks for (?site=).
-const SITE_SETTINGS = ['slip_layout', 'arrival_commute_hours', 'arrival_other_hours', 'departure_lead_hours', 'makkah_medina_dep_hours', 'transfer_checkin_time', 'transfer_checkout_time', 'laundry_info', 'kg_sessions', 'fe_windows', 'delay_hold_days', 'sh_prefixes', 'gl_colors', 'bus_limits'];
+const SITE_SETTINGS = ['slip_layout', 'arrival_commute_hours', 'arrival_other_hours', 'departure_lead_hours', 'makkah_medina_dep_hours', 'transfer_checkin_time', 'transfer_checkout_time', 'laundry_info', 'kg_sessions', 'fe_windows', 'balagh_windows', 'delay_hold_days', 'sh_prefixes', 'gl_colors', 'bus_limits'];
 async function getSettings(env, me, siteArg) {
     const site = me.role === 'admin' ? (SITES[siteArg] ? siteArg : null) : me.site;
     const { results } = await env.DB.prepare(

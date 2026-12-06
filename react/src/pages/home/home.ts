@@ -2,6 +2,7 @@
 // now (today) or at 12:00. Check-ins and check-outs use the Check-ins page's "today" (03:00 → 03:00).
 type Slip = Record<string, any>;
 type Fe = { morning_from: string; split: string; night_to: string };
+export type Bw = { gents_by: string; ladies_by: string };
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -19,7 +20,7 @@ export const PRAISE = [
 /** the same line every time on one day for one person, different tomorrow */
 export const dayPick = <T,>(list: T[], salt: string): T => { let h = 0; for (const c of `${ymd(new Date())}|${salt}`) h = (h * 31 + c.charCodeAt(0)) >>> 0; return list[h % list.length]; };
 
-export function dayNumbers(day: string, here: Slip[], all: Slip[], siteId: string, feWin: Fe, stay: any, meals: any) {
+export function dayNumbers(day: string, here: Slip[], all: Slip[], siteId: string, feWin: Fe, stay: any, meals: any, bw: Bw = { gents_by: '13:00', ladies_by: '20:00' }) {
     const isToday = day === ymd(new Date());
     const t = isToday ? new Date() : new Date(`${day}T12:00`);
     const from = new Date(`${day}T03:00`), to = new Date(+from + 864e5);
@@ -38,8 +39,15 @@ export function dayNumbers(day: string, here: Slip[], all: Slip[], siteId: strin
     const fromMadina = (r: Slip) => /^S/i.test(String(r.sh_no ?? '').trim());
     const { morning_from: mf, split: sp, night_to: nt } = feWin;
     const fe = { morning: arrivals(at(mf, -1), at(sp)), night: arrivals(at(sp), at(nt)), madina: arrivals(at(sp), at(nt), fromMadina) };
+    // Balagh (Madina): gents who reach Madina before gents_by go to that evening's Balagh (gents only), ladies before ladies_by to that night's (ladies only);
+    // whoever comes later goes the next day — so a day's slot holds the arrivals from that time the day before up to that time
+    const madina = all.filter(r => r.site === 'medina');
+    const slot = (by: string, side: 'gents' | 'ladies') => { const f = at(by, -1), tt = at(by); return { from: f, to: tt, items: madina
+        .filter(r => { const ci = parseDT(r.checkin_date, r.checkin_time); return !!ci && ci >= f && ci < tt; }).map(r => ({ r, pax: num(r[side]) })).filter(x => x.pax > 0) }; };
+    const balagh = { gents: slot(bw.gents_by, 'gents'), ladies: slot(bw.ladies_by, 'ladies') };
     const pax = (rows: Slip[]) => rows.reduce((s, r) => s + guests(r), 0);
     return {
+        balagh, balaghPax: { gents: balagh.gents.items.reduce((s, x) => s + x.pax, 0), ladies: balagh.ladies.items.reduce((s, x) => s + x.pax, 0) },
         day, isToday, t, ins, outs, inPax: pax(ins), outPax: outEv.reduce((s, e) => s + e.pax, 0), mk, mkPax: mk.reduce((s, r) => s + stay.paxAt(r, +t).total, 0), fe,
         fePax: Object.fromEntries(Object.entries(fe).map(([k, w]) => [k, w.items.reduce((s, x) => s + x.pax, 0)])) as Record<'morning' | 'night' | 'madina', number>,
         meals: meals.mealThalsFor(here, day), mealsWho: meals.mealGuestsFor(here, day),

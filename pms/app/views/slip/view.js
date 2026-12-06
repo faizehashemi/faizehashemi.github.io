@@ -840,7 +840,7 @@ export default async function mount(ctx) {
         const here = (r) => !r.building || normB(r.building) === normB(building);
         openRoomPicker({
             builderHref: ctx.href('builder'),
-            building, host: ctx.root, onlyFree: getPrefs().pickerOnlyFree,
+            building, host: ctx.root, onlyFree: getPrefs().pickerOnlyFree, occupiedStyle: getPrefs().pickerOccupied ?? ctx.siteId === 'medina',
             checkin: { date: $('checkin_date').value, time: $('checkin_time').value },
             checkout: { date: $('checkout_date').value, time: $('checkout_time').value },
             slips: DB_CACHE, buildings: BUILDINGS, excludeId: CURRENT_ID,

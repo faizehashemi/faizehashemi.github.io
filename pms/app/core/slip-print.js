@@ -143,14 +143,17 @@ export const SLIP_FIELDS = {
     ladies: ['LADIES', (r) => r.ladies],
     children: ['CHILDREN', (r) => r.children],
     infants: ['INFANTS', (r) => r.infants],
+    // key cards handed to the group: gents + ladies (children and infants usually get none)
+    cards: ['CARDS GIVEN', (r) => cardsOf(r)],
     arrival: ['ARRIVAL', (r) => { const a = r.ums?.arrival; return a ? `${ymdToDMY(a.date)} ${a.time || ''} ${a.flight || ''}`.trim() : '-'; }],
     departure: ['DEPARTURE', (r) => { const d = r.ums?.departure; return d ? `${ymdToDMY(d.date)} ${d.time || ''} ${d.flight || ''}`.trim() : '-'; }],
 };
+export const cardsOf = (r) => (Math.max(0, parseInt(r.gents, 10) || 0) + Math.max(0, parseInt(r.ladies, 10) || 0));
 const HL = (color) => ({ color, bold: true, size: 13.5 });
 export const DEFAULT_LAYOUT = {
     title: 'ACCOMODATION DETAILS', titleSize: 14, size: 11,
-    rows: [['tour'], ['leader'], ['checkin'], ['checkout'], ['building'], ['from', 'to'], ['mode_from', 'mode_to'], ['sh', 'total'], ['gents', 'ladies'], ['children', 'infants']],
-    fields: { checkin: HL('#0a8a3a'), checkout: HL('#0a8a3a'), sh: HL('#c8102e'), total: HL('#1a3fc4') },
+    rows: [['tour'], ['leader'], ['checkin'], ['checkout'], ['building'], ['from', 'to'], ['mode_from', 'mode_to'], ['sh', 'total'], ['gents', 'ladies'], ['children', 'infants'], ['cards']],
+    fields: { checkin: HL('#0a8a3a'), checkout: HL('#0a8a3a'), sh: HL('#c8102e'), total: HL('#1a3fc4'), cards: HL('#7a4b00') },
     rooms: { show: true, gentsTitle: 'GENTS', ladiesTitle: 'LADIES', roomLabel: 'Room No', bedsLabel: 'Assigned Beds', color: '#c8102e', bold: true, size: 15 },
     notes: true, adminBox: true, note: 'This slip is required during Hisaab / Passport collection / Key card submission and Checkout.',
 };
@@ -180,7 +183,9 @@ export function layoutSlip(rec, rows, opts, L) {
     const lab = (id) => esc((F[id] && F[id].label) || SLIP_FIELDS[id]?.[0] || id);
     const val = (id) => { const f = SLIP_FIELDS[id]; return f ? f[1](rec) : ''; };
     const td = (id, extra = '') => `<td${extra}${cssOf(F[id], base)}>${esc(val(id) ?? '')}</td>`;
-    const body = (L.rows || []).filter(r => r && r.length && SLIP_FIELDS[r[0]]).map(r => {
+    let rowsL = L.rows || [];
+    if (!rowsL.some(r => r && r.includes('cards'))) { const i = rowsL.findIndex(r => r && (r.includes('children') || r.includes('infants'))); rowsL = [...rowsL]; rowsL.splice(i < 0 ? rowsL.length : i + 1, 0, ['cards']); }
+    const body = rowsL.filter(r => r && r.length && SLIP_FIELDS[r[0]]).map(r => {
         const [a, b] = r;
         if (!b || !SLIP_FIELDS[b]) {
             if (SLIP_FIELDS[a][2] === 'dt') { const [d, t] = val(a); return `<tr><th>${lab(a)}</th><td${cssOf(F[a], base)}>${esc(d)}</td><td>${esc(t)}</td><td></td></tr>`; }

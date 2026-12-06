@@ -7,7 +7,7 @@ export const LAYOUTS = [
     { id: 'landscape', label: 'A4 landscape' },
 ];
 
-export type SheetCard = { group: string; leader: string; phone?: string; transporter?: string; pax: number; sh: string; part: boolean; rooms: [string, number][]; busWord: string; busNo: string };
+export type SheetCard = { group: string; leader: string; phone?: string; transporter?: string; pax: number; sh: string; part: boolean; rooms: [string, number][]; busWord: string; busNo: string; dest?: string };
 
 const COLS = 8;
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -50,8 +50,9 @@ export function cardsSheet({ day, layout, site, cards }: { day: string; layout: 
         tr.rn td { font-size: 17pt; } tr.rc td { font-size: 12pt; }
         td.gap { background: #fff; }
         tr.rn td.bw { background: #d9d9d9; font-size: 15pt; } tr.rc td.bn { background: #d9d9d9; font-size: 18pt; }
+        h2.dest { font: 800 15pt Arial, sans-serif; margin: 2mm 0 2mm; padding-bottom: 1mm; border-bottom: 2px solid #000; break-after: avoid; page-break-after: avoid; }
         p.none { font: 400 11pt Arial, sans-serif; }
         @media screen { body { padding: 8mm; background: #eee; } .page { background: #fff; padding: 8mm; max-width: ${landscape ? 297 : 210}mm; margin: 0 auto; } }
-    </style></head><body><div class="page">${cards.map(c => block(c, day)).join('') || '<p class="none">No group leaves on this day.</p>'}</div>
+    </style></head><body><div class="page">${cards.map((c, i) => (c.dest && c.dest !== cards[i - 1]?.dest ? `<h2 class="dest">${esc(c.dest)}</h2>` : '') + block(c, day)).join('') || '<p class="none">No group leaves on this day.</p>'}</div>
     <script>window.addEventListener('load', () => setTimeout(() => window.print(), 250));</script></body></html>`;
 }

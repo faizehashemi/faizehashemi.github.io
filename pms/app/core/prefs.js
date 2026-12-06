@@ -55,6 +55,7 @@ export const DEFAULT_PREFS = {
     slipCheckoutTime: '',
     slipAutoLoadSh: true,      // load the slip when an SH is typed into an empty form
     pickerOnlyFree: true,      // Pick rooms…: hide full rooms at first
+    pickerOccupied: null,      // Pick rooms…: "5 occupied · 1 free" instead of "1/6 free" (null = on for Medina logins, off for the others)
     reactPages: [],            // pages this login sees as React (canary, see react-bridge.js); empty = the standard pages
     slipFromTo: false,         // From / To on the slip (where the group comes from and goes to) — hidden unless switched on
     time24: false,             // Slip page times as 24-hour (default: 12-hour)

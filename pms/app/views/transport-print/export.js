@@ -149,7 +149,13 @@ export async function exportSummary(day, groups, site, opts = {}) {
                 x.font = { bold: true, size: 10.5, color: [0, 1, 3, 6].includes(i) ? RED : BLACK };
             });
             r++;
-            for (const row2 of z.rows) {
+            for (const [ri, row2] of z.rows.entries()) {
+                for (const v of (z.vehicles || []).filter(v => v.first === ri)) {   // vehicle by vehicle
+                    wz.mergeCells(r, 1, r, Z); const x = wz.getCell(r, 1); x.value = `${v.label} — ${v.pax} PAX`;
+                    x.font = { bold: true, size: 12 }; x.fill = fill('FFFFF2CC'); x.alignment = { vertical: 'middle', horizontal: 'left' };
+                    for (let c = 1; c <= Z; c++) wz.getCell(r, c).border = box(medium);
+                    wz.getRow(r).height = 22; r++;
+                }
                 const name = row2.leader ? { richText: [{ text: row2.operator, font: { bold: true, color: RED, size: 10 } }, { text: `\n( ${row2.leader} )`, font: { bold: true, size: 10 } }] } : { richText: [{ text: row2.operator, font: { bold: true, color: RED, size: 10 } }] };
                 [row2.sn, row2.ref, name, row2.adults, row2.c, row2.inf, row2.pax, row2.hotel, ...(RM ? [row2.rooms] : [])].forEach((v, i) => {
                     const x = wz.getCell(r, i + 1); x.value = v; x.border = box(medium);

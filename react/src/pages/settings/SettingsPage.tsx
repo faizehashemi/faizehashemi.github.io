@@ -241,6 +241,7 @@ export default function SettingsPage() {
                         <Opt title="Check-out time for a new slip"><Input type="time" className="w-32" value={p.slipCheckoutTime || ''} onChange={e => save({ slipCheckoutTime: e.target.value })} /><button type="button" className="text-sm text-primary underline" onClick={() => save({ slipCheckoutTime: '' })}>clear</button></Opt>
                         <Opt title="Load the slip when an SH is typed into an empty form">{sw('slipAutoLoadSh')}</Opt>
                         <Opt title="Pick rooms…: hide full rooms at first">{sw('pickerOnlyFree')}</Opt>
+                        <Opt title="Pick rooms…: show beds as “5 occupied · 1 free”" hint="Instead of “1/6 free” on each room. On by default for Medina logins."><Switch checked={!!(p.pickerOccupied ?? me?.site === 'medina')} onCheckedChange={v => save({ pickerOccupied: v })} /></Opt>
                         <Opt title="From / To on the slip" hint="Adds “From” and “To” to every slip — where the group or self comes from and goes to (Madina Airport, Jeddah Airport, Makkah, Medina, by car, by bus, by train). Off: the fields are hidden (anything already saved is kept).">{sw('slipFromTo')}</Opt>
                         <Opt title="24-hour times" hint="Off (default): times are shown am / pm. On: the Slip page's time fields and times use 24 hours (15:00).">{sw('time24')}</Opt></>)}
 

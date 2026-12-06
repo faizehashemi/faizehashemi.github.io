@@ -299,7 +299,7 @@ export default function SlipPage() {
         const cur = { gents: collectRows(gents, delay.on, form), ladies: collectRows(ladies, delay.on, form) };
         const here = (r: Row) => !r.building || (stay as any).normB(r.building) === (stay as any).normB(building);
         mods!.picker.openRoomPicker({
-            builderHref: href('builder'), building, host: rootRef.current, onlyFree: prefs.pickerOnlyFree,
+            builderHref: href('builder'), building, host: rootRef.current, onlyFree: prefs.pickerOnlyFree, occupiedStyle: prefs.pickerOccupied ?? siteId === 'medina',
             checkin: { date: form.checkin_date, time: form.checkin_time }, checkout: { date: form.checkout_date, time: form.checkout_time },
             slips: all, buildings: fresh, excludeId: idRef.current, historyCap: (room: string) => hist.get(`${building}|${cleanRoom(room)}`) ?? null,
             current: { gents: cur.gents.filter(here), ladies: cur.ladies.filter(here) },

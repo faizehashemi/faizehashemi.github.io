@@ -78,6 +78,7 @@ export default function SetupPage() {
                         <ScopeBar scope={scope} setScope={setScope} owner={isAdmin} label={label} sites={cfg.SITES} set={set} />
                         <Kg key={scope} set={set} isAdmin={canSettings} reload={reload} />
                         <Fe key={scope} set={set} isAdmin={canSettings} reload={reload} />
+                        <Balagh key={'b' + scope} set={set} isAdmin={canSettings} reload={reload} />
                         <GlColors key={scope} set={set} isAdmin={canSettings} reload={reload} label={label} />
                     </TabsContent>
                 </ScopeCtx.Provider>
@@ -172,6 +173,16 @@ function Fe({ set, isAdmin, reload }: CardProps) {
     return <Shell title={<>Fakkul Ehraam windows <span className="text-sm font-normal text-muted-foreground">— the counts on the Home page, every desk</span></>} sub={<>Which Makkah check-ins count as <b>Morning</b> and as <b>Night</b>. <b>Night · from Madina</b> is the Night window's groups whose SH starts with S.</>}>
         <div className="flex flex-wrap gap-4">{f(<>Morning from <small>(the day before)</small></>, 'morning_from')}{f('Morning ends / Night starts', 'split')}{f('Night ends', 'night_to')}</div>
         {isAdmin ? <div className="flex items-center gap-3"><Button disabled={busy} onClick={() => { if (Object.values(w).some(v => !/^\d{2}:\d{2}$/.test(String(v || '')))) { setMsg('Fill in all three times.'); return; } if (w.split >= w.night_to) { setMsg('Night must end after it starts.'); return; } void run({ fe_windows: { morning_from: w.morning_from, split: w.split, night_to: w.night_to } }, 'Saved — the Home page counts use these on every desk.'); }}>Save windows</Button><Msg>{msg}</Msg></div> : <Msg>Only an admin can change these.</Msg>}</Shell>;
+}
+
+function Balagh({ set, isAdmin, reload }: CardProps) {
+    const { settings } = useCore(); const st = settings as any;
+    const [w, setW] = useState<Row>({ ...st.DEFAULTS.balagh_windows, ...(set.settings.balagh_windows || {}) });
+    const { msg, setMsg, busy, run } = useSaver(reload);
+    const f = (label: ReactNode, k: string) => <div className="grid gap-1"><Label>{label}</Label><Input type="time" className="w-32" disabled={!isAdmin} value={w[k]} onChange={e => setW(x => ({ ...x, [k]: e.target.value }))} /></div>;
+    return <Shell title={<>Balagh times <span className="text-sm font-normal text-muted-foreground">— Madina, the counts on the Home page</span></>} sub={<>Gents who reach Madina before the first time go to that <b>evening's</b> Balagh (gents only); ladies before the second time to that <b>night's</b> (ladies only). Later arrivals go the next day.</>}>
+        <div className="flex flex-wrap gap-4">{f('Gents: arrived before', 'gents_by')}{f('Ladies: arrived before', 'ladies_by')}</div>
+        {isAdmin ? <div className="flex items-center gap-3"><Button disabled={busy} onClick={() => { if (Object.values(w).some(v => !/^\d{2}:\d{2}$/.test(String(v || '')))) { setMsg('Fill in both times.'); return; } void run({ balagh_windows: { gents_by: w.gents_by, ladies_by: w.ladies_by } }, 'Saved — the Madina Home page counts use these.'); }}>Save times</Button><Msg>{msg}</Msg></div> : <Msg>Only an admin can change these.</Msg>}</Shell>;
 }
 
 function Delay({ set, isAdmin, reload }: CardProps) {

@@ -131,7 +131,7 @@ export const ITINERARY_CSS = `
 .itin .row span { display: block; font-size: 8.5pt; color: #8a7a5c; text-transform: uppercase; letter-spacing: .08em; }
 .itin .row b { font-size: 11pt; font-weight: 800; color: #1f1a12; }
 .itin .note { font-size: 10pt; color: #3d3226; margin-top: 1mm; }
-.itin .pax { display: grid; grid-template-columns: repeat(5, 1fr); background: #fbf4e0; border-radius: 3mm; overflow: hidden; }
+.itin .pax { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-flow: column; grid-auto-columns: 1fr; background: #fbf4e0; border-radius: 3mm; overflow: hidden; }
 .itin .pax div { padding: 2.2mm 2mm; text-align: center; }
 .itin .pax div + div { border-left: 1px solid #f0e2b6; }
 .itin .pax span { display: block; font-size: 8.5pt; color: #8a7a5c; text-transform: uppercase; letter-spacing: .08em; }
@@ -178,7 +178,7 @@ export function itineraryHTML(trip) {
     ${fly('Departure', trip.departure, 'Flight', `${trip.depFrom ? `<div><span>Leaving</span><b>${esc(trip.depFrom)}</b></div>` : ''}${trip.departure?.port ? `<div><span>Airport</span><b>${esc(trip.departure.port)}</b></div>` : ''}`)}
   </div>
   <h2>Pax</h2>
-  <div class="pax"><div><span>Gents</span><b>${p.gents}</b></div><div><span>Ladies</span><b>${p.ladies}</b></div><div><span>Children</span><b>${p.children}</b></div><div><span>Infants</span><b>${p.infants}</b></div><div class="tot"><span>Total</span><b>${p.total}</b></div></div>
+  <div class="pax"><div><span>Gents</span><b>${p.gents}</b></div><div><span>Ladies</span><b>${p.ladies}</b></div><div><span>Children</span><b>${p.children}</b></div><div><span>Infants</span><b>${p.infants}</b></div><div class="tot"><span>Total</span><b>${p.total}</b></div>${trip.site === 'medina' ? `<div class="crd"><span>Cards given</span><b>${p.gents + p.ladies}</b></div>` : ''}</div>
   ${instructions(trip.site, trip.wada)}
   <div class="foot">${trip.hasMakkah ? 'Makkah Atraaf Ziyarat time will be informed later.<br>' : ''}<b>Please complete your checkout / Lawazim formalities at least 24 hours before your checkout date &amp; time.</b><br>Lawazim to be paid in Saudi Arabian Riyals only (cash or credit card).</div>
 </div></section>`;

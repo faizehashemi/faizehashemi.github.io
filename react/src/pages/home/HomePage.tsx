@@ -41,6 +41,7 @@ export default function HomePage() {
     const [mods, setMods] = useState<{ cal?: any; inh?: any; grp?: any; tr?: any; occ?: any; dc?: any; meals: any; hijri: any } | null>(null);   // meals + hijri first, the rest a moment later
     const [viewDay, setViewDay] = useState(ymd(new Date()));
     const [feWin, setFeWin] = useState<Row>(st.DEFAULTS.fe_windows);
+    const [bw, setBw] = useState<Row>(st.DEFAULTS.balagh_windows);
     const [here, setHere] = useState<Row[]>([]), [all, setAll] = useState<Row[]>([]);
     const [trGroups, setTrGroups] = useState<Row[] | null>(null), [trHasList, setTrHasList] = useState(false);
     const [dl, setDl] = useState<Record<string, { r: Row; pax: number; rooms?: string[] }[]> | null>(null);
@@ -71,7 +72,7 @@ export default function HomePage() {
     const loadAll = useCallback(async () => {
         // the numbers come from this browser's copy of the slips: shown at once. The Fakkul Ehraam windows (settings) and Rooms & Buildings come
         // from the server afterwards — they only adjust what is already drawn
-        void guard<any>(st.loadSettings()).then(s => { if (s) setFeWin((w: Row) => ({ ...w, ...(s.settings.fe_windows || {}) })); }, () => { /* defaults */ });
+        void guard<any>(st.loadSettings()).then(s => { if (s) { setFeWin((w: Row) => ({ ...w, ...(s.settings.fe_windows || {}) })); setBw((w: Row) => ({ ...w, ...(s.settings.balagh_windows || {}) })); } }, () => { /* defaults */ });
         void guard(rooms.loadBuildings({ force: true })).catch(() => null);
         const [h, a] = await Promise.all([db.all() as Promise<Row[]>, guard<Row[]>(cloud.mirrorAll())]);
         setHere(h); setAll(a.filter(r => !r.deleted));
@@ -84,7 +85,7 @@ export default function HomePage() {
     }, []);   // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { void loadTransport().catch(e => console.warn('home transport', e)); }, [loadTransport, tick]);
 
-    const N = useMemo(() => (mods ? dayNumbers(viewDay, here, all.length ? all : here, siteId, feWin as any, stay, mods.meals) : null), [mods, viewDay, here, all, feWin]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const N = useMemo(() => (mods ? dayNumbers(viewDay, here, all.length ? all : here, siteId, feWin as any, stay, mods.meals, bw as any) : null), [mods, viewDay, here, all, feWin, bw]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // delayed departures
     useEffect(() => {
@@ -144,7 +145,7 @@ export default function HomePage() {
         const days: string[] = [];
         for (let d = a; d <= b && days.length < 92; d = shift(d, 1)) days.push(d);
         const h = (await db.all()) as Row[], al = (await guard<Row[]>(cloud.mirrorAll())).filter(r => !r.deleted);
-        setSummary({ rows: days.map(d => dayNumbers(d, h, al, siteId, feWin as any, stay, mods!.meals)), cut: days.length === 92 && days[91] < b });
+        setSummary({ rows: days.map(d => dayNumbers(d, h, al, siteId, feWin as any, stay, mods!.meals, bw as any)), cut: days.length === 92 && days[91] < b });
     }
 
     if (!mods || !N) return <><style>{css}</style><div className="hm"><p className="hm-sub" style={{ padding: 16 }}>Loading…</p></div></>;
@@ -192,12 +193,17 @@ export default function HomePage() {
                     </div>
                 </section>
 
-                <section className="hm-mega fe" aria-labelledby="hmFeTitle">
+                {siteId === 'medina' ? <section className="hm-mega fe" aria-labelledby="hmBlTitle">
+                    <div className="hm-head"><h2 id="hmBlTitle">📜 Balagh counts{N.isToday ? '' : ` · ${label}`}</h2><span className="hm-sub">Arrivals in Madina · gents before {bw.gents_by} → evening, ladies before {bw.ladies_by} → night, the rest the next day · tap a card for the groups</span></div>
+                    <div className="hm-stats">{([['fm', 'gents', '🧔', 'Evening · Gents', 'Balagh · Evening, gents', 'gents'], ['fn', 'ladies', '🧕', 'Night · Ladies', 'Balagh · Night, ladies', 'ladies']] as const).map(([cls, key, ico, lbl, title, pl]) => (
+                        <button key={key} type="button" className={`hm-stat ${cls}`} onClick={() => { const w = N.balagh[key]; list('medina', title, `arrivals ${hm(w.from)} → ${hm(w.to)}`, w.items, pl); }}>
+                            <span className="hm-ico" aria-hidden="true">{ico}</span><b>{N.balaghPax[key]}</b><span className="hm-lbl">{lbl}</span><small>{N.balagh[key].items.length} group{N.balagh[key].items.length === 1 ? '' : 's'}</small></button>))}</div>
+                </section> : <section className="hm-mega fe" aria-labelledby="hmFeTitle">
                     <div className="hm-head"><h2 id="hmFeTitle">🕋 Fakkul Ehraam counts{N.isToday ? '' : ` · ${label}`}</h2><span className="hm-sub">Arrivals in Makkah · tap a card for the groups</span></div>
                     <div className="hm-stats">{feTiles.map(([cls, key, ico, lbl, when, title]) => (
                         <button key={key} type="button" className={`hm-stat ${cls}`} onClick={() => { const w = N.fe[key]; list('makkah', title, `arrivals ${hm(w.from)} → ${hm(w.to)}`, w.items); }}>
                             <span className="hm-ico" aria-hidden="true">{ico}</span><b>{N.fePax[key]}</b><span className="hm-lbl">{lbl}</span></button>))}</div>
-                </section>
+                </section>}
 
                 <section className="hm-mega dl" aria-labelledby="hmDlTitle" hidden={!dl && !dlWas ? true : !dl}>
                     <div className="hm-head"><h2 id="hmDlTitle">✈️ Delayed departures</h2>{cloud.canOpen('departures', desk) && <a className="hm-more" href={href('departures')}>Open Delayed departures →</a>}</div>
@@ -241,13 +247,13 @@ export default function HomePage() {
                             <DialogHeader><DialogTitle>Summary · {rows[0].day} → {rows.at(-1)!.day}</DialogTitle></DialogHeader>
                             <p className="text-sm text-muted-foreground">{rows.length} day{rows.length === 1 ? '' : 's'} · {site.label} · {sumOf(rows, r => r.inPax)} arriving, {sumOf(rows, r => r.outPax)} leaving · {CITY} busiest {peak} guests{summary.cut ? ' · first 92 days only' : ''}</p>
                             <div className="overflow-x-auto"><table className="w-full text-sm">
-                                <thead><tr className="border-b text-left"><th>Day</th><th>Check-ins</th><th>Check-outs</th><th>In {CITY}<br /><small>12:00 · now</small></th><th>FE Morning</th><th>FE Night</th><th>FE from Madina</th><th>Breakfast<br /><small>thaals</small></th><th>Lunch<br /><small>thaals</small></th><th>Dinner<br /><small>thaals</small></th></tr></thead>
+                                <thead><tr className="border-b text-left"><th>Day</th><th>Check-ins</th><th>Check-outs</th><th>In {CITY}<br /><small>12:00 · now</small></th>{siteId === 'medina' ? <><th>Balagh<br /><small>evening · gents</small></th><th>Balagh<br /><small>night · ladies</small></th></> : <><th>FE Morning</th><th>FE Night</th><th>FE from Madina</th></>}<th>Breakfast<br /><small>thaals</small></th><th>Lunch<br /><small>thaals</small></th><th>Dinner<br /><small>thaals</small></th></tr></thead>
                                 <tbody>{rows.map(r => <tr key={r.day} className="cursor-pointer border-b hover:bg-accent/50" title={`Show ${r.day} on the cards`} onClick={() => { setSummary(null); setViewDay(r.day); document.getElementById('hmTt')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>
                                     <td><b>{new Date(`${r.day}T12:00`).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })}</b><br /><small>{new Date(`${r.day}T12:00`).toLocaleDateString(undefined, { weekday: 'long' })}</small></td>
                                     <td><b>{r.inPax}</b>{g(r.ins.length)}</td><td><b>{r.outPax}</b>{g(r.outs.length)}</td><td><b>{r.mkPax}</b>{g(r.mk.length)}</td>
-                                    <td><b>{r.fePax.morning}</b>{g(r.fe.morning.items.length)}</td><td><b>{r.fePax.night}</b>{g(r.fe.night.items.length)}</td><td><b>{r.fePax.madina}</b>{g(r.fe.madina.items.length)}</td>
+                                    {siteId === 'medina' ? <><td><b>{r.balaghPax.gents}</b>{g(r.balagh.gents.items.length)}</td><td><b>{r.balaghPax.ladies}</b>{g(r.balagh.ladies.items.length)}</td></> : <><td><b>{r.fePax.morning}</b>{g(r.fe.morning.items.length)}</td><td><b>{r.fePax.night}</b>{g(r.fe.night.items.length)}</td><td><b>{r.fePax.madina}</b>{g(r.fe.madina.items.length)}</td></>}
                                     <td>{meal(r, 'breakfast')}</td><td>{meal(r, 'lunch')}</td><td>{meal(r, 'dinner')}</td></tr>)}</tbody>
-                                <tfoot><tr className="font-bold"><td>Total</td><td>{sumOf(rows, r => r.inPax)}</td><td>{sumOf(rows, r => r.outPax)}</td><td>peak {peak}</td><td>{sumOf(rows, r => r.fePax.morning)}</td><td>{sumOf(rows, r => r.fePax.night)}</td><td>{sumOf(rows, r => r.fePax.madina)}</td>
+                                <tfoot><tr className="font-bold"><td>Total</td><td>{sumOf(rows, r => r.inPax)}</td><td>{sumOf(rows, r => r.outPax)}</td><td>peak {peak}</td>{siteId === 'medina' ? <><td>{sumOf(rows, r => r.balaghPax.gents)}</td><td>{sumOf(rows, r => r.balaghPax.ladies)}</td></> : <><td>{sumOf(rows, r => r.fePax.morning)}</td><td>{sumOf(rows, r => r.fePax.night)}</td><td>{sumOf(rows, r => r.fePax.madina)}</td></>}
                                     <td>{sumOf(rows, r => r.meals?.breakfast || 0)}</td><td>{sumOf(rows, r => r.meals?.lunch || 0)}</td><td>{sumOf(rows, r => r.meals?.dinner || 0)}</td></tr></tfoot></table></div></>; })()}
                 </DialogContent>
             </Dialog>

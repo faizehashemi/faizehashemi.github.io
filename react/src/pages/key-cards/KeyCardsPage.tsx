@@ -151,7 +151,11 @@ export default function KeyCardsPage() {
     const list = groups.filter(g => (bld === 'all' || (g.slip.building || '') === bld)
         && (!find.trim() || [g.slip.tour_name, g.slip.group_leader, g.slip.sh_no, ...g.rooms.map(r => r[0])].some(x => String(x || '').toLowerCase().includes(find.trim().toLowerCase())))
         && (!onlyOut || stats(g).out > 0))
-        .sort((a, b) => firstBus(a) - firstBus(b) || a.at - b.at);   // bus number order, on the page and on paper (a group with no bus yet last)
+        .sort((a, b) => (classic ? firstBus(a) - firstBus(b) || a.at - b.at : a.at - b.at || firstBus(a) - firstBus(b)));   // Makkah: bus number order; Madina: earliest departure first
+    // Madina: the groups under their destination (the slip's To, else the bus route), each destination earliest departure first, the destinations by their first departure
+    const destKey = (s: Slip) => { const r = (buses.get((ums as any).baseSh(s.sh_no)) || [])[0]?.to || ''; return destOf(s, r) || String(s.to_place || '').trim().toUpperCase() || 'NO DESTINATION YET'; };
+    const sections = classic ? [] : [...list.reduce((m, g) => { const k = destKey(g.slip); (m.get(k) ?? m.set(k, []).get(k)!).push(g); return m; }, new Map<string, Group[]>())].map(([dest, groups]) => ({ dest, groups }));
+    if (!classic) list.splice(0, list.length, ...sections.flatMap(x => x.groups));   // the printed sheet follows the same order
     const all = list.map(stats);
     const issued = all.reduce((n, x) => n + x.issued, 0), got = all.reduce((n, x) => n + x.got, 0), out = all.reduce((n, x) => n + x.out, 0);
     const done = all.filter(x => x.issued && !x.out).length;
@@ -162,6 +166,60 @@ export default function KeyCardsPage() {
         ['Groups complete', `${done} / ${list.length}`, '', done === list.length && list.length ? 'ok' : ''],
     ];
 
+    const renderCard = (g: Group) => {
+                    const s = g.slip, st = stats(g), complete = st.out === 0 && st.issued > 0;
+        return (
+            <article key={`${s.id}-${g.at}`} className={cn('break-inside-avoid overflow-hidden rounded border-[1.5px] border-foreground bg-white', complete && 'border-ok shadow-[0_0_0_2px_rgba(31,111,67,.25)] print:shadow-none')}>
+                <div className={cn('border-b bg-muted px-3 py-1 text-xs font-bold', classic && 'border-b-[1.5px] border-foreground bg-white py-1.5 text-center text-[15px] font-extrabold')}>Departure Date: {dmy(day)}</div>
+                <div className={cn('px-3 py-2 font-bold', classic && 'border-b-[1.5px] border-foreground py-1.5 text-center text-[15px]')}>
+                    {s.tour_name || '—'}{s.group_leader ? ` (${s.group_leader})` : ''} {g.pax}pax
+                    {busOf(s) && <span className="my-1 inline-block max-w-full rounded border border-foreground/40 bg-accent/40 px-1.5 text-sm leading-snug">🚌 {busOf(s)}</span>}
+                    {(glPhone(s) || busNoOf(s)?.transporter) && <small className="block text-xs font-normal">{glPhone(s) && <>📞 GL {glPhone(s)}</>}{glPhone(s) && busNoOf(s)?.transporter ? ' · ' : ''}{busNoOf(s)?.transporter && <>Transporter: {busNoOf(s)!.transporter}</>}</small>}
+                    <small className="block text-xs font-normal text-muted-foreground">SH {s.sh_no || '—'} · {s.building || 'no building'} · leaves {hm(g.at)}{g.part ? ' · only these rooms leave today' : ''}</small>
+                </div>
+                {classic ? (
+                    <div className="grid grid-cols-4 sm:grid-cols-8">
+                        {g.rooms.map(([room, iss]) => {
+                            const n = back(g, room);
+                            const cls = n === 0 ? '' : n > iss ? 'bg-bad-soft' : n === iss ? 'bg-ok-soft' : 'bg-warn-soft';
+                            const tone = n === 0 ? '' : n > iss ? 'text-destructive' : n === iss ? 'text-ok' : 'text-warn';
+                            return (
+                                <div key={room} className={cn('min-w-0 border-b border-r border-[#c9bda3] px-0.5 pb-1.5 pt-1 text-center', cls)}>
+                                    <div className="text-base font-extrabold">{room}</div>
+                                    <div className="mt-0.5 border-t border-[#c9bda3] pt-0.5 text-base" title="cards given">{iss}</div>
+                                    <div className="mt-1 flex items-center justify-center gap-0.5">
+                                        <button type="button" className="h-[26px] w-6 rounded-md border bg-white p-0 text-[15px] font-extrabold leading-none text-[#7a5410] disabled:opacity-40" disabled={!writable || n <= 0} aria-label={`One card less in room ${room}`} onClick={() => setReturned(s.id, room, n - 1)}>−</button>
+                                        <b className={cn('min-w-[22px] text-[15px] tabular-nums', tone)} title="cards back">{n}</b>
+                                        <button type="button" className="h-[26px] w-6 rounded-md border bg-white p-0 text-[15px] font-extrabold leading-none text-[#7a5410] disabled:opacity-40" disabled={!writable || n >= MAX} aria-label={`One card more in room ${room}`} onClick={() => setReturned(s.id, room, n + 1)}>+</button>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                ) : <div className="grid gap-1 px-3 pb-2">
+                    {g.rooms.map(([room, iss]) => {
+                        const n = back(g, room);
+                        const cls = n === 0 ? '' : n > iss ? 'bg-bad-soft' : n === iss ? 'bg-ok-soft' : 'bg-warn-soft';
+                        return (
+                            <label key={room} className={cn('flex cursor-pointer items-center gap-2.5 rounded-md border px-2 py-1.5', cls, !writable && 'cursor-default')}>
+                                {/* ticked = this room's cards are all back; a part count saved earlier stays visible as "n back" until the box is pressed */}
+                                <Checkbox className="size-6" disabled={!writable} aria-label={`Cards of room ${room} back`} checked={n >= iss ? true : n > 0 ? 'indeterminate' : false} onCheckedChange={() => setReturned(s.id, room, n >= iss ? 0 : iss)} />
+                                <span className="w-16 font-bold">{room}</span>
+                                <span className="text-sm text-muted-foreground">{iss} card{iss === 1 ? '' : 's'}</span>
+                                {n > 0 && n !== iss && <span className="ml-auto text-xs font-semibold">{n} back</span>}
+                            </label>
+                        );
+                    })}
+                </div>}
+                <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-3 py-2 text-sm">
+                    <span className={cn('whitespace-nowrap font-semibold', complete ? 'text-ok' : st.got ? 'text-warn' : '')}>{st.got} / {st.issued} cards back{st.out ? ` · ${st.out} still out` : ' ✓'}</span>
+                    <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-border print:hidden"><i className={cn('block h-full', complete ? 'bg-ok' : 'bg-gold')} style={{ width: `${st.issued ? Math.min(100, Math.round(st.got / st.issued * 100)) : 0}%` }} /></span>
+                    <Button variant="outline" size="sm" className="print:hidden" disabled={!writable || !st.out} onClick={() => g.rooms.forEach(([room, iss]) => setReturned(s.id, room, Math.max(iss, ret.get(key(s.id, room)) || 0)))}>All back</Button>
+                    <Button variant="outline" size="sm" className="print:hidden" disabled={!writable || !st.got} onClick={() => void clearGroup(g)}>Clear</Button>
+                </div>
+            </article>
+        );
+    };
     async function clearGroup(g: Group) {
         if (!await ask({ title: 'Clear cards?', confirmLabel: 'Clear', body: `Clear the cards recorded back for ${g.slip.tour_name || 'this group'}?` })) return;
         g.rooms.forEach(([room]) => setReturned(g.slip.id, room, 0));
@@ -189,7 +247,7 @@ export default function KeyCardsPage() {
                         const w = window.open('', '_blank');
                         if (!w) { say('The browser blocked the print page — allow pop-ups for this site and try again.', true); return; }
                         w.document.open();
-                        const cards = list.map(g => ({ group: g.slip.tour_name || '', leader: String(g.slip.group_leader || '').trim(), phone: glPhone(g.slip), transporter: busNoOf(g.slip)?.transporter || '', pax: g.pax, sh: String(g.slip.sh_no || '—'), part: g.part, rooms: g.rooms, busWord: busNoOf(g.slip)?.word || 'BUS', busNo: (busNoOf(g.slip)?.nos || []).join(', ') }));
+                        const cards = list.map(g => ({ group: g.slip.tour_name || '', leader: String(g.slip.group_leader || '').trim(), phone: glPhone(g.slip), transporter: busNoOf(g.slip)?.transporter || '', pax: g.pax, sh: String(g.slip.sh_no || '—'), part: g.part, rooms: g.rooms, busWord: busNoOf(g.slip)?.word || 'BUS', busNo: (busNoOf(g.slip)?.nos || []).join(', '), dest: classic ? '' : destKey(g.slip) }));
                         w.document.write(cardsSheet({ day: dmy(day).replace(/\//g, '-'), layout, site: site.label, cards })); w.document.close();
                     }}><Printer className="size-4" />Print</Button>
                 </div>
@@ -208,60 +266,11 @@ export default function KeyCardsPage() {
             </section>
 
             <section className={cn('grid items-start gap-3 print:grid-cols-2 print:gap-2', classic ? 'grid-cols-[repeat(auto-fill,minmax(min(100%,560px),1fr))]' : 'sm:grid-cols-2 xl:grid-cols-3')}>
-                {list.length ? list.map(g => {
-                    const s = g.slip, st = stats(g), complete = st.out === 0 && st.issued > 0;
-                    return (
-                        <article key={`${s.id}-${g.at}`} className={cn('break-inside-avoid overflow-hidden rounded border-[1.5px] border-foreground bg-white', complete && 'border-ok shadow-[0_0_0_2px_rgba(31,111,67,.25)] print:shadow-none')}>
-                            <div className={cn('border-b bg-muted px-3 py-1 text-xs font-bold', classic && 'border-b-[1.5px] border-foreground bg-white py-1.5 text-center text-[15px] font-extrabold')}>Departure Date: {dmy(day)}</div>
-                            <div className={cn('px-3 py-2 font-bold', classic && 'border-b-[1.5px] border-foreground py-1.5 text-center text-[15px]')}>
-                                {s.tour_name || '—'}{s.group_leader ? ` (${s.group_leader})` : ''} {g.pax}pax
-                                {busOf(s) && <span className="my-1 inline-block max-w-full rounded border border-foreground/40 bg-accent/40 px-1.5 text-sm leading-snug">🚌 {busOf(s)}</span>}
-                                {(glPhone(s) || busNoOf(s)?.transporter) && <small className="block text-xs font-normal">{glPhone(s) && <>📞 GL {glPhone(s)}</>}{glPhone(s) && busNoOf(s)?.transporter ? ' · ' : ''}{busNoOf(s)?.transporter && <>Transporter: {busNoOf(s)!.transporter}</>}</small>}
-                                <small className="block text-xs font-normal text-muted-foreground">SH {s.sh_no || '—'} · {s.building || 'no building'} · leaves {hm(g.at)}{g.part ? ' · only these rooms leave today' : ''}</small>
-                            </div>
-                            {classic ? (
-                                <div className="grid grid-cols-4 sm:grid-cols-8">
-                                    {g.rooms.map(([room, iss]) => {
-                                        const n = back(g, room);
-                                        const cls = n === 0 ? '' : n > iss ? 'bg-bad-soft' : n === iss ? 'bg-ok-soft' : 'bg-warn-soft';
-                                        const tone = n === 0 ? '' : n > iss ? 'text-destructive' : n === iss ? 'text-ok' : 'text-warn';
-                                        return (
-                                            <div key={room} className={cn('min-w-0 border-b border-r border-[#c9bda3] px-0.5 pb-1.5 pt-1 text-center', cls)}>
-                                                <div className="text-base font-extrabold">{room}</div>
-                                                <div className="mt-0.5 border-t border-[#c9bda3] pt-0.5 text-base" title="cards given">{iss}</div>
-                                                <div className="mt-1 flex items-center justify-center gap-0.5">
-                                                    <button type="button" className="h-[26px] w-6 rounded-md border bg-white p-0 text-[15px] font-extrabold leading-none text-[#7a5410] disabled:opacity-40" disabled={!writable || n <= 0} aria-label={`One card less in room ${room}`} onClick={() => setReturned(s.id, room, n - 1)}>−</button>
-                                                    <b className={cn('min-w-[22px] text-[15px] tabular-nums', tone)} title="cards back">{n}</b>
-                                                    <button type="button" className="h-[26px] w-6 rounded-md border bg-white p-0 text-[15px] font-extrabold leading-none text-[#7a5410] disabled:opacity-40" disabled={!writable || n >= MAX} aria-label={`One card more in room ${room}`} onClick={() => setReturned(s.id, room, n + 1)}>+</button>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            ) : <div className="grid gap-1 px-3 pb-2">
-                                {g.rooms.map(([room, iss]) => {
-                                    const n = back(g, room);
-                                    const cls = n === 0 ? '' : n > iss ? 'bg-bad-soft' : n === iss ? 'bg-ok-soft' : 'bg-warn-soft';
-                                    return (
-                                        <label key={room} className={cn('flex cursor-pointer items-center gap-2.5 rounded-md border px-2 py-1.5', cls, !writable && 'cursor-default')}>
-                                            {/* ticked = this room's cards are all back; a part count saved earlier stays visible as "n back" until the box is pressed */}
-                                            <Checkbox className="size-6" disabled={!writable} aria-label={`Cards of room ${room} back`} checked={n >= iss ? true : n > 0 ? 'indeterminate' : false} onCheckedChange={() => setReturned(s.id, room, n >= iss ? 0 : iss)} />
-                                            <span className="w-16 font-bold">{room}</span>
-                                            <span className="text-sm text-muted-foreground">{iss} card{iss === 1 ? '' : 's'}</span>
-                                            {n > 0 && n !== iss && <span className="ml-auto text-xs font-semibold">{n} back</span>}
-                                        </label>
-                                    );
-                                })}
-                            </div>}
-                            <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-3 py-2 text-sm">
-                                <span className={cn('whitespace-nowrap font-semibold', complete ? 'text-ok' : st.got ? 'text-warn' : '')}>{st.got} / {st.issued} cards back{st.out ? ` · ${st.out} still out` : ' ✓'}</span>
-                                <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-border print:hidden"><i className={cn('block h-full', complete ? 'bg-ok' : 'bg-gold')} style={{ width: `${st.issued ? Math.min(100, Math.round(st.got / st.issued * 100)) : 0}%` }} /></span>
-                                <Button variant="outline" size="sm" className="print:hidden" disabled={!writable || !st.out} onClick={() => g.rooms.forEach(([room, iss]) => setReturned(s.id, room, Math.max(iss, ret.get(key(s.id, room)) || 0)))}>All back</Button>
-                                <Button variant="outline" size="sm" className="print:hidden" disabled={!writable || !st.got} onClick={() => void clearGroup(g)}>Clear</Button>
-                            </div>
-                        </article>
-                    );
-                }) : <p className="col-span-full p-6 text-center text-muted-foreground">{slips.isLoading ? 'Loading…' : groups.length ? 'No group matches the filters.' : `No group with assigned rooms leaves on ${dmy(day)}.`}</p>}
+                {list.length ? (classic ? list.map(renderCard) : sections.map(sec => (
+                    <div key={sec.dest} className="col-span-full grid gap-2">
+                        <h2 className="flex flex-wrap items-baseline gap-2 border-b-2 border-primary/40 pb-1 text-lg font-bold text-primary">🧭 {sec.dest}<span className="text-sm font-normal text-muted-foreground">{sec.groups.length} group{sec.groups.length === 1 ? '' : 's'} · {sec.groups.reduce((n, g) => n + stats(g).issued, 0)} cards · first leaves {hm(sec.groups[0].at)}</span></h2>
+                        <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3 print:grid-cols-2 print:gap-2">{sec.groups.map(renderCard)}</div>
+                    </div>))) : <p className="col-span-full p-6 text-center text-muted-foreground">{slips.isLoading ? 'Loading…' : groups.length ? 'No group matches the filters.' : `No group with assigned rooms leaves on ${dmy(day)}.`}</p>}
             </section>
             {dialog}
         </div>

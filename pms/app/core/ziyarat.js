@@ -7,7 +7,7 @@
 // Trip fields: part 'gents' | 'ladies'; m (gents adults) or f (ladies adults), c (children), inf (infants);
 // split_orig (the gents trip's numbers and time before the split, for "Undo split").
 
-import { normRoute, time12 } from './transport.js';
+import { normRoute, time12, vehicleWord, vehicleNo } from './transport.js';
 
 export const ZIYARAT_ROUTE = 'MADINA-MADINA ZIYARAT';
 // by the route only: Ziyarat trips are sometimes kept on the Makkah desk's day too, and could not be split there (2026-11-02)
@@ -201,6 +201,10 @@ export function ziyaratTables(day, group) {
     }
     const tables = [...parts.values()].sort((a, b) => a.at.localeCompare(b.at) || a.part.localeCompare(b.part)).map(({ part, at, buses }) => {
         const G = part === 'gents';
+        // vehicle by vehicle (bus number order): each bus's groups under a "BUS 3 — 45 PAX" line
+        const busNo = (b) => { const x = parseInt(b.bus, 10); return Number.isFinite(x) ? x : 1e9; };
+        buses = [...buses].sort((a, b) => busNo(a) - busNo(b));
+        const vehOf = (b) => { const w = vehicleWord(b.vehicle, b.vlabel), no = b.vehicle === 'other' ? (b.bus ?? '') : vehicleNo(b.bus, b.vehicle === 'car' ? 'bus' : b.vehicle, b.vlabel); return `${w} ${no || '—'}`.trim(); };
         const list = buses.flatMap(b => b.rows.map(r => ({ r, b }))).filter(({ r }) => (r.pax || 0) > 0);
         const adults = (r) => G ? (r.m || 0) : (r.f || 0);
         const sum = (f) => list.reduce((s, x) => s + f(x.r), 0);
@@ -208,7 +212,8 @@ export function ziyaratTables(day, group) {
         const per = (l) => l.map(b => b.pax).join(' / ') || '00';
         return {
             G, part, at, title: `MADINA ZIYARAT ${G ? 'GENTS' : 'LADIES'}-${t12(at)} ${shortDate(day)}`,
-            rows: list.map(({ r, b }, i) => ({ sn: i + 1, ref: r.ref || '', operator: r.operator || '', leader: r.leader || '', adults: adults(r) || '', c: r.c || '', inf: r.inf || '', pax: r.pax || 0, hotel: r.building || b.building || '', rooms: (Array.isArray(r.rooms) ? r.rooms.join(', ') : String(r.rooms || '')) })),
+            vehicles: buses.map(b => ({ label: vehOf(b), pax: b.rows.reduce((s, r) => s + (r.pax || 0), 0), first: list.findIndex(x => x.b === b) })).filter(v => v.first >= 0),
+            rows: list.map(({ r, b }, i) => ({ sn: i + 1, veh: vehOf(b), ref: r.ref || '', operator: r.operator || '', leader: r.leader || '', adults: adults(r) || '', c: r.c || '', inf: r.inf || '', pax: r.pax || 0, hotel: r.building || b.building || '', rooms: (Array.isArray(r.rooms) ? r.rooms.join(', ') : String(r.rooms || '')) })),
             perBus: per(big), bigN: pad(big.length), coasters: pad(small.length), perCoaster: per(small),
             total: { label: `TOTAL PAX. ${G ? 'GENTS' : 'LADIES'}`, adults: sum(adults), c: sum(r => r.c || 0), inf: sum(r => r.inf || 0), pax: sum(r => r.pax || 0) },
         };
@@ -228,7 +233,7 @@ export function ziyaratSummary(day, group, opts = {}) {
             <tr class="zy-title"><th colspan="${R ? 9 : 8}">${head}</th></tr>
             <tr class="zy-cols"><th class="zy-red">S N</th><th class="zy-red">S H NO.</th><th>GRUP-NAME</th><th class="zy-red">${G ? 'GENTS' : 'LADIES'}</th><th>${G ? 'G-C' : 'L-C'}</th><th>IFN</th><th class="zy-red">T-P</th><th>HOTEL-NAME</th>${R ? '<th>ROOM NO</th>' : ''}</tr>
           </thead>
-          <tbody>${z.rows.map((r) => `<tr>
+          <tbody>${z.rows.map((r, i) => `${(z.vehicles || []).filter(v => v.first === i).map(v => `<tr class="zy-veh"><td colspan="${R ? 9 : 8}" style="text-align:left;background:#fff2cc;font-weight:900;font-size:12pt">🚌 ${esc(v.label)} — ${v.pax} PAX</td></tr>`).join('')}<tr>
             <td>${r.sn}</td><td>${esc(r.ref)}</td>
             <td class="zy-name">${r.operator ? `<span class="zy-red">${esc(r.operator)}</span>` : ''}${r.leader ? `<br>( ${esc(r.leader)} )` : ''}</td>
             <td>${r.adults}</td><td>${r.c}</td><td>${r.inf}</td><td class="zy-tp">${r.pax}</td><td>${esc(r.hotel)}</td>${R ? `<td>${esc(r.rooms)}</td>` : ''}</tr>`).join('')}</tbody>
