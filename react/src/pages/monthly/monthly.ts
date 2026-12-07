@@ -43,12 +43,15 @@ export function formsFor(siteId: string): FormDef[] {
             cols: [n('b', 'Breakfast'), n('l', 'Lunch'), n('d', 'Dinner')], metrics: [{ key: 'b', label: 'Breakfast thaals' }, { key: 'l', label: 'Lunch thaals' }, { key: 'd', label: 'Dinner thaals' }, { key: 'all', label: 'All thaals' }] },
         { id: 'menu', view: 'mr-menu', title: 'Daily menu', ar: 'موائد / جمن - Daily Menu', icon: '📜', hue: '#a16207', shape: 'day', auto: 'Lunch and dinner from the Menu Card. Type over it to change.',
             cols: [l('b', 'Breakfast'), l('l', 'Lunch'), l('d', 'Dinner')], metrics: [{ key: 'days', label: 'Days with a menu' }] },
-        { id: 'majlis', view: 'mr-majlis', title: 'Majlis / Darees / Shitabi', ar: 'مجلس / دريس / شتابي تهئي اهني ككنتي', icon: '📖', hue: '#7c3aed', shape: 'day',
-            cols: [n('majlis', 'Majlis'), n('darees', 'Darees'), n('shitabi', 'Shitabi')], metrics: [{ key: 'majlis', label: 'Majlis' }, { key: 'darees', label: 'Darees' }, { key: 'shitabi', label: 'Shitabi' }] },
+        mk   // Makkah has no Shitabi
+            ? { id: 'majlis', view: 'mr-majlis', title: 'Majlis / Darees', ar: 'مجلس / دريس تهئي اهني ككنتي', icon: '📖', hue: '#7c3aed', shape: 'day',
+                cols: [n('majlis', 'Majlis'), n('darees', 'Darees')], metrics: [{ key: 'majlis', label: 'Majlis' }, { key: 'darees', label: 'Darees' }] }
+            : { id: 'majlis', view: 'mr-majlis', title: 'Majlis / Darees / Shitabi', ar: 'مجلس / دريس / شتابي تهئي اهني ككنتي', icon: '📖', hue: '#7c3aed', shape: 'day',
+                cols: [n('majlis', 'Majlis'), n('darees', 'Darees'), n('shitabi', 'Shitabi')], metrics: [{ key: 'majlis', label: 'Majlis' }, { key: 'darees', label: 'Darees' }, { key: 'shitabi', label: 'Shitabi' }] },
         { id: 'miqaat', view: 'mr-miqaat', title: 'Deeni Miqaat', ar: 'ديني ميقات', icon: '🌙', hue: '#1d4ed8', shape: 'day',
             cols: [t('miqaat', 'Miqaat'), l('amal', 'عمل (Amal)')], metrics: [{ key: 'days', label: 'Miqaat days' }] },
         { id: 'elaqaat', view: 'mr-elaqaat', title: 'Elaqaat Amma', ar: 'علاقات عامة', icon: '🤝', hue: '#be123c', shape: 'list', blankRows: 4,
-            cols: [t('date', 'Date'), l('agenda', 'Agenda'), l('people', 'اشخاص (People, one per line)'), l('result', 'نتيجة (Result)')], metrics: [{ key: 'meetings', label: 'Meetings' }, { key: 'people', label: 'People met' }] },
+            cols: [l('agenda', 'Agenda'), l('people', 'اشخاص (People, one per line)'), l('result', 'نتيجة (Result)')], metrics: [{ key: 'meetings', label: 'Meetings' }, { key: 'people', label: 'People met' }] },
         { id: 'nonregular', view: 'mr-nonregular', title: 'Non-regular work', ar: 'غير دائمي كامو', icon: '🛠️', hue: '#0369a1', shape: 'list', blankRows: 10,
             cols: [t('dept', 'Department'), t('start', 'Work started on'), t('end', 'Expected end date'), l('work', 'Work done this month')], metrics: [{ key: 'works', label: 'Works' }] },
         { id: 'challenges', view: 'mr-challenges', title: 'Challenges', ar: 'تحديات', icon: '⚠️', hue: '#c2410c', shape: 'list', blankRows: 6,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { formsFor } from './monthly';
-import { dayOf, formOf, mergeInto, monthOf, parseSheet, siteOf } from './importer';
+import { dayOf, formOf, mergeInto, monthOf, parseSheet, siteOf, tidyMenu } from './importer';
 
 const iso = (d: number) => `2026-11-${String(21 + d).padStart(2, '0')}`;   // day 1 = 22 Nov (only for the tests)
 const isoToDay = (s: string) => { for (let d = 1; d <= 30; d++) if (iso(d) === s) return d; return null; };
@@ -63,7 +63,12 @@ describe('monthly report forms ← Excel', () => {
         const t2 = parseSheet({ name: 'ThaalCount_Makkah', rows: [['تهال'], [], ['Date', 'Breakfast', 'Lunch', 'Dinner'], ['30', '5']] }, { ...opt, nDays: 29 });
         expect(t2.note).toEqual(['1 date not in this month — skipped.']);
         const e = parseSheet({ name: 'ElaqaatAmmat_Makkah', rows: [['علاقات عامة'], [], ['Date', 'Agenda', 'اشخاص', 'نتيجة'], ['1', 'Visit', 'P1', 'Good'], [E, E, 'P2', E], ['2'], ['3']] }, opt);
-        expect(e.data.items).toEqual([{ date: '1', agenda: 'Visit', people: 'P1\nP2', result: 'Good' }]);
+        expect(e.data.items).toEqual([{ agenda: 'Visit', people: 'P1\nP2', result: 'Good' }]);
+    });
+    it('tidies a menu typed in capitals', () => {
+        expect(tidyMenu("ICE CREAM - MUTTON BHUNA - HUMOOS/SHATTA - VEG. KOHLAPURI - MALA'S SHARBAT.")).toBe("Ice Cream\nMutton Bhuna\nHumoos/Shatta\nVeg. Kohlapuri\nMala's Sharbat");
+        expect(tidyMenu('PAYA\nHARIROE')).toBe('Paya\nHariroe');
+        expect(tidyMenu('Egg Curry/ Bread\nTea & Toast')).toBe('Egg Curry/ Bread\nTea & Toast');
     });
     it('puts what was read over what is saved', () => {
         const thaal = formsFor('makkah').find(f => f.id === 'thaal')!;

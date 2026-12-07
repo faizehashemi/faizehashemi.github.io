@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useSlips } from '@/hooks/useSlips';
 import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
-import { FONT, downloadPdf, downloadXlsx, ensureFonts, formSheet, previewHtml, summarySheet, type Sheet } from './export';
+import { FONT, coverSheet, downloadPdf, downloadXlsx, ensureFonts, formSheet, previewHtml, summarySheet, type Sheet } from './export';
 import { mergeInto, monthOf, parseSheet, splitTagged, type Grid, type Parsed } from './importer';
 import { pdfGrids, type PdfBox, type PdfPage, type PdfText } from './pdfgrid';
 import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, formOfView, formsFor, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
@@ -480,10 +480,10 @@ function SummaryPage() {
         if (!res || !info) return [];
         const ids = [...new Map([...formsFor('makkah'), ...formsFor('medina')].map(f => [f.id, f])).keys()];
         return ids.map(id => {
-            const per = SITE_LIST.map(s => { const def = formsFor(s.id).find(f => f.id === id); if (!def) return null; const a = s.id === siteId && id === 'thaal' && auto ? auto : res.auto[s.id]?.[id]; return { def, v: summarize(def, formData(s.id, id), a, info.n) }; });
+            const per = SITE_LIST.map(s => { const def = formsFor(s.id).find(f => f.id === id); if (!def) return null; const a = s.id === siteId && id === 'thaal' && auto ? auto : res.auto[s.id]?.[id]; const all = summarize(def, formData(s.id, id), a, info.n); return { def, v: Object.fromEntries(def.metrics.map(m => [m.key, all[m.key] ?? 0])) as Record<string, number> }; });
             const def = (per.find(p => p && p.def.id === id && siteId && p) || per.find(Boolean))!.def;
             const own = formsFor(siteId).find(f => f.id === id) || def;
-            return { id, def: own, per, metrics: (per.find(Boolean)!.def.metrics) };
+            return { id, def: own, per, metrics: [...new Map(per.flatMap(p => (p ? p.def.metrics : [])).map(m => [m.key, m])).values()] };   // Shitabi is Madina only
         });
     }, [res, auto, fe, info, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -491,17 +491,19 @@ function SummaryPage() {
         <div className="mx-auto grid max-w-[1500px] gap-4 px-3 pb-12 pt-4 sm:px-5" style={{ fontFamily: FONT }}>
             <Header def={{ title: 'Monthly summary', ar: 'الخلاصة الشهرية', icon: '📊', hue: '#7c5a1c' }} site={site.label} />
             {info && <MonthBar info={info} set={set}><ImportExcel siteId={siteId} info={info} onDone={(y, m) => { if (y === info.y && m === info.m) setReload(x => x + 1); else set(y, m); }} /><Downloads disabled={!res} title={`Monthly summary · ${info.label}`} sheets={() => {
-                const sum = summarySheet(info, SITE_LIST, rows.map(r => ({ title: r.id === 'arkaan' ? 'Arkaan' : r.def.title, ar: r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar, metrics: r.metrics.map(m => ({ label: m.label, v: r.per.map(p => (p ? p.v[m.key] ?? 0 : null)) })) })));
-                // Excel: the summary, then every form of both sites (as in the monthly report workbook)
-                const all = [sum, ...SITE_LIST.flatMap(st => formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id])))];
-                return { file: `Monthly report ${info.label}`, pdf: [sum], xlsx: all };
+                const sum = summarySheet(info, SITE_LIST, rows.map(r => ({ title: r.id === 'arkaan' ? 'Arkaan' : r.def.title, ar: r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar, metrics: r.metrics.map(m => ({ label: m.label, v: r.per.map(p => (p && m.key in p.v ? p.v[m.key] : null)) })) })));
+                // the whole report: a front page, the summary, then each site's front page and every one of its forms
+                const all = [coverSheet(info, SITE_LIST.map(s => s.id), ['Summary', ...SITE_LIST.map(s => `${s.label} — ${formsFor(s.id).length} forms`)]), sum,
+                    ...SITE_LIST.flatMap(st => [coverSheet(info, [st.id], formsFor(st.id).map(d => d.title)),
+                        ...formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id]))])];
+                return { file: `Monthly report ${info.label}`, pdf: all, xlsx: all };
             }} /></MonthBar>}
             {err && <p className="text-sm text-destructive">{err}</p>}
             {!res ? <p className="text-muted-foreground">Loading…</p> : (
                 <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                     <table className="w-full text-sm">
                         <thead className="bg-[#0b1020] text-[#f5d78e]"><tr><th className="px-3 py-2 text-left">Form</th><th className="px-3 py-2 text-left">Figure</th>{SITE_LIST.map(s => <th key={s.id} className="px-3 py-2 text-right">{s.label}</th>)}<th className="px-3 py-2 text-right">Combined</th></tr></thead>
-                        <tbody>{rows.map(r => r.metrics.map((m, i) => { const v = r.per.map(p => (p ? p.v[m.key] ?? 0 : null)); return <tr key={r.id + m.key} className={cn(i === 0 && 'border-t-2')}>
+                        <tbody>{rows.map(r => r.metrics.map((m, i) => { const v = r.per.map(p => (p && m.key in p.v ? p.v[m.key] : null)); return <tr key={r.id + m.key} className={cn(i === 0 && 'border-t-2')}>
                             {i === 0 && <th rowSpan={r.metrics.length} className="px-3 py-2 text-left align-top">
                                 {formsFor(siteId).some(f => f.id === r.id) ? <a className="hover:underline" href={href(r.def.view)}>{r.def.icon} {r.id === 'arkaan' ? 'Arkaan' : r.def.title}</a> : <span>{r.def.icon} {r.def.title}</span>}
                                 <div dir="rtl" className="text-right text-base font-normal text-muted-foreground">{r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar}</div></th>}

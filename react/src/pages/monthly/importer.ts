@@ -120,6 +120,13 @@ export function dayOf(v: string, isoToDay: (iso: string) => number | null, nDays
     return null;
 }
 
+/** a menu as the Makkah report writes it: one dish a line, Title Case (a menu typed in CAPITALS joined by " - " is opened up) */
+export function tidyMenu(v: string): string {
+    const L = String(v).replace(/[^A-Za-z]/g, ''), caps = !!L && (L.match(/[a-z]/g) || []).length / L.length < 0.1;   // capitals (a stray small letter allowed)
+    return String(v).split(/\n|\s+-\s+/).map(x => x.trim().replace(/\.+$/, '').trim()).filter(Boolean)
+        .map(x => (caps ? x.toLowerCase().replace(/(^|[\s/(&,-])([a-z])/g, (_: string, a: string, b: string) => a + b.toUpperCase()) : x)).join('\n');
+}
+
 const join = (a: string | undefined, b: string) => (filled(a) ? `${a}\n${b}` : b);
 
 /** read one sheet into a form's data for the month */
@@ -217,6 +224,7 @@ export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay
         out.data.gc = {};
         for (const [k, rows] of Object.entries(days)) { const n = (rows as Row[]).reduce((a, r) => a + (Number(r.groups) || 0), 0); if (n) out.data.gc[k] = String(n); for (const r of rows as Row[]) delete r.groups; }
     }
+    if (form === 'menu') for (const r of Object.values(days) as Row[]) for (const k of Object.keys(r)) r[k] = tidyMenu(r[k]);
     if (skipped) out.note.push(`${skipped} date${skipped > 1 ? 's' : ''} not in this month — skipped.`);
     out.data.days = days;
     out.count = Object.keys(days).length;
