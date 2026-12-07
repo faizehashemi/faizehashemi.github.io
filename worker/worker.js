@@ -1431,7 +1431,7 @@ async function hrRoute(p, m, url, req, env, me) {
             lang: HR_LANGS.includes(b.lang) ? b.lang : (cur.lang || 'bn'),
             roomDepts: Array.isArray(b.roomDepts) ? b.roomDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.roomDepts || ['Housekeeping']),
             bioNudge: b.bioNudge === undefined ? cur.bioNudge !== false : !!b.bioNudge,
-            graceMin: b.graceMin === undefined ? (cur.graceMin ?? 10) : Math.max(0, Math.min(120, Math.round(Number(b.graceMin) || 0))),
+            graceMin: b.graceMin === undefined ? (cur.graceMin ?? 15) : Math.max(0, Math.min(120, Math.round(Number(b.graceMin) || 0))),
             dupMin: b.dupMin === undefined ? (cur.dupMin ?? 15) : Math.max(0, Math.min(240, Math.round(Number(b.dupMin) || 0))),
             requestDepts: Array.isArray(b.requestDepts) ? b.requestDepts.map(x => text(x, 60)).filter(Boolean).slice(0, 40) : (cur.requestDepts || ['Housekeeping']),
             mail: b.mail && typeof b.mail === 'object' ? { ...MAIL_DEFAULT, ...Object.fromEntries(Object.keys(MAIL_DEFAULT).filter(k => k in b.mail).map(k => [k, k === 'cc' ? (Array.isArray(b.mail.cc) ? b.mail.cc.map(x => String(x).trim()).filter(emailOk).slice(0, 20) : []) : k === 'absentAfter' ? Math.max(15, Math.min(720, Number(b.mail.absentAfter) || 120)) : !!b.mail[k]])) } : (cur.mail || MAIL_DEFAULT) };
@@ -1834,22 +1834,28 @@ const MAIL_FOOT = {
 /** kind → language → (values) → { title, lines } */
 const MAIL_T = {
     checkin: {
-        en: v => ({ title: v.late ? `⏰ Check-in ${v.time} — ${v.late} min late` : `✅ Check-in ${v.time} — on time`, lines: [`Checked in at ${v.time} on ${v.date} (punching machine).`, v.hours && `Working hours: ${v.hours}.`, v.late ? `Late by ${v.late} minutes.` : 'On time.'] }),
-        ar: v => ({ title: v.late ? `⏰ تسجيل الحضور ${v.time} — تأخير ${v.late} دقيقة` : `✅ تسجيل الحضور ${v.time} — في الموعد`, lines: [`تم تسجيل حضورك الساعة ${v.time} بتاريخ ${v.date} (جهاز البصمة).`, v.hours && `ساعات العمل: ${v.hours}.`, v.late ? `تأخرت ${v.late} دقيقة.` : 'في الموعد.'] }),
-        bn: v => ({ title: v.late ? `⏰ চেক-ইন ${v.time} — ${v.late} মিনিট দেরি` : `✅ চেক-ইন ${v.time} — সময়মতো`, lines: [`আপনি ${v.date} তারিখে ${v.time}-এ চেক-ইন করেছেন (পাঞ্চিং মেশিন)।`, v.hours && `কাজের সময়: ${v.hours}।`, v.late ? `${v.late} মিনিট দেরি হয়েছে।` : 'সময়মতো।'] }),
-        ur: v => ({ title: v.late ? `⏰ حاضری ${v.time} — ${v.late} منٹ تاخیر` : `✅ حاضری ${v.time} — وقت پر`, lines: [`آپ نے ${v.date} کو ${v.time} بجے حاضری لگائی (پنچنگ مشین)۔`, v.hours && `کام کے اوقات: ${v.hours}۔`, v.late ? `${v.late} منٹ کی تاخیر۔` : 'وقت پر۔'] }),
+        en: v => ({ title: `⏰ Late check-in ${v.time} — ${v.late} min late`, lines: [`Checked in at ${v.time} on ${v.date} (punching machine).`, v.hours && `Working hours: ${v.hours}.`, `You are late by ${v.late} minutes (on time is up to ${v.grace} minutes after the start).`] }),
+        ar: v => ({ title: `⏰ حضور متأخر ${v.time} — تأخير ${v.late} دقيقة`, lines: [`تم تسجيل حضورك الساعة ${v.time} بتاريخ ${v.date} (جهاز البصمة).`, v.hours && `ساعات العمل: ${v.hours}.`, `تأخرت ${v.late} دقيقة (الحضور في الموعد حتى ${v.grace} دقيقة بعد البداية).`] }),
+        bn: v => ({ title: `⏰ দেরিতে চেক-ইন ${v.time} — ${v.late} মিনিট দেরি`, lines: [`আপনি ${v.date} তারিখে ${v.time}-এ চেক-ইন করেছেন (পাঞ্চিং মেশিন)।`, v.hours && `কাজের সময়: ${v.hours}।`, `আপনি ${v.late} মিনিট দেরি করেছেন (শুরুর পর ${v.grace} মিনিট পর্যন্ত সময়মতো)।`] }),
+        ur: v => ({ title: `⏰ تاخیر سے حاضری ${v.time} — ${v.late} منٹ تاخیر`, lines: [`آپ نے ${v.date} کو ${v.time} بجے حاضری لگائی (پنچنگ مشین)۔`, v.hours && `کام کے اوقات: ${v.hours}۔`, `آپ ${v.late} منٹ تاخیر سے آئے (شروع کے ${v.grace} منٹ بعد تک وقت پر ہے)۔`] }),
     },
     checkout: {
-        en: v => ({ title: `🏁 Check-out ${v.time}${v.worked != null ? ` — worked ${v.hm}` : ''}`, lines: [`Checked out at ${v.time} for ${v.date} (punching machine).`, v.worked != null ? `Checked in at ${v.inTime} — worked ${v.hm}.` : 'No check-in was found for this day.'] }),
-        ar: v => ({ title: `🏁 تسجيل الانصراف ${v.time}${v.worked != null ? ` — مدة العمل ${v.hm}` : ''}`, lines: [`تم تسجيل انصرافك الساعة ${v.time} ليوم ${v.date} (جهاز البصمة).`, v.worked != null ? `الحضور الساعة ${v.inTime} — مدة العمل ${v.hm}.` : 'لم يُسجَّل حضور لهذا اليوم.'] }),
-        bn: v => ({ title: `🏁 চেক-আউট ${v.time}${v.worked != null ? ` — কাজ ${v.hm}` : ''}`, lines: [`${v.date} তারিখের জন্য ${v.time}-এ চেক-আউট করেছেন (পাঞ্চিং মেশিন)।`, v.worked != null ? `চেক-ইন ${v.inTime} — মোট কাজ ${v.hm}।` : 'এই দিনের কোনো চেক-ইন পাওয়া যায়নি।'] }),
-        ur: v => ({ title: `🏁 روانگی ${v.time}${v.worked != null ? ` — کام ${v.hm}` : ''}`, lines: [`آپ نے ${v.date} کے لیے ${v.time} بجے روانگی لگائی (پنچنگ مشین)۔`, v.worked != null ? `حاضری ${v.inTime} بجے — کل کام ${v.hm}۔` : 'اس دن کی کوئی حاضری نہیں ملی۔'] }),
+        en: v => ({ title: `⚠️ Early check-out ${v.time} — ${v.early} early`, lines: [`Checked out at ${v.time} for ${v.date} (punching machine), ${v.early} before the end of your hours (${v.end}).`, v.hours && `Working hours: ${v.hours}.`, v.worked != null && `Checked in at ${v.inTime} — worked ${v.hm}.`] }),
+        ar: v => ({ title: `⚠️ انصراف مبكر ${v.time} — قبل ${v.early}`, lines: [`تم تسجيل انصرافك الساعة ${v.time} ليوم ${v.date} (جهاز البصمة)، قبل نهاية دوامك (${v.end}) بـ ${v.early}.`, v.hours && `ساعات العمل: ${v.hours}.`, v.worked != null && `الحضور الساعة ${v.inTime} — مدة العمل ${v.hm}.`] }),
+        bn: v => ({ title: `⚠️ আগে চেক-আউট ${v.time} — ${v.early} আগে`, lines: [`${v.date} তারিখের জন্য ${v.time}-এ চেক-আউট করেছেন (পাঞ্চিং মেশিন), আপনার সময় শেষ হওয়ার (${v.end}) ${v.early} আগে।`, v.hours && `কাজের সময়: ${v.hours}।`, v.worked != null && `চেক-ইন ${v.inTime} — মোট কাজ ${v.hm}।`] }),
+        ur: v => ({ title: `⚠️ جلدی روانگی ${v.time} — ${v.early} پہلے`, lines: [`آپ نے ${v.date} کے لیے ${v.time} بجے روانگی لگائی (پنچنگ مشین)، اپنے اوقات کے اختتام (${v.end}) سے ${v.early} پہلے۔`, v.hours && `کام کے اوقات: ${v.hours}۔`, v.worked != null && `حاضری ${v.inTime} بجے — کل کام ${v.hm}۔`] }),
+    },
+    onleave: {
+        en: v => ({ title: `🌴 On leave today — ${v.date}`, lines: [`You are on approved ${MAIL_LEAVE.en[v.type] || v.type} leave today (${v.date}); leave from ${v.from} to ${v.to}.`, 'You will not be marked absent.'] }),
+        ar: v => ({ title: `🌴 في إجازة اليوم — ${v.date}`, lines: [`أنت اليوم (${v.date}) في إجازة ${MAIL_LEAVE.ar[v.type] || v.type} معتمدة؛ الإجازة من ${v.from} إلى ${v.to}.`, 'لن يتم تسجيلك غائبًا.'] }),
+        bn: v => ({ title: `🌴 আজ ছুটিতে — ${v.date}`, lines: [`আজ (${v.date}) আপনি অনুমোদিত ${MAIL_LEAVE.bn[v.type] || v.type} ছুটিতে আছেন; ছুটি ${v.from} থেকে ${v.to}।`, 'আপনাকে অনুপস্থিত গণ্য করা হবে না।'] }),
+        ur: v => ({ title: `🌴 آج چھٹی پر — ${v.date}`, lines: [`آج (${v.date}) آپ منظور شدہ ${MAIL_LEAVE.ur[v.type] || v.type} چھٹی پر ہیں؛ چھٹی ${v.from} سے ${v.to} تک۔`, 'آپ کو غیر حاضر شمار نہیں کیا جائے گا۔'] }),
     },
     absent: {
-        en: v => ({ title: `❌ Absent today — ${v.date}`, lines: [`No check-in today (${v.date}) for the hours ${v.hours}.`, 'If you are on leave or this is a mistake, please tell HR.'] }),
-        ar: v => ({ title: `❌ غياب اليوم — ${v.date}`, lines: [`لم يُسجَّل حضورك اليوم (${v.date}) لساعات العمل ${v.hours}.`, 'إذا كنت في إجازة أو كان هذا خطأ، يرجى إبلاغ الموارد البشرية.'] }),
-        bn: v => ({ title: `❌ আজ অনুপস্থিত — ${v.date}`, lines: [`আজ (${v.date}) ${v.hours} সময়ের জন্য কোনো চেক-ইন হয়নি।`, 'আপনি ছুটিতে থাকলে বা এটি ভুল হলে HR-কে জানান।'] }),
-        ur: v => ({ title: `❌ آج غیر حاضر — ${v.date}`, lines: [`آج (${v.date}) ${v.hours} کے اوقات کے لیے کوئی حاضری نہیں لگی۔`, 'اگر آپ چھٹی پر ہیں یا یہ غلطی ہے تو HR کو بتائیں۔'] }),
+        en: v => ({ title: `❌ Marked absent — ${v.date}`, lines: [`You have been marked absent today (${v.date}): no check-in within 2 hours of the start of your hours ${v.hours}.`, 'If you are on leave or this is a mistake, please tell HR.'] }),
+        ar: v => ({ title: `❌ تم تسجيلك غائبًا — ${v.date}`, lines: [`تم تسجيلك غائبًا اليوم (${v.date}): لم يُسجَّل حضور خلال ساعتين من بداية دوامك ${v.hours}.`, 'إذا كنت في إجازة أو كان هذا خطأ، يرجى إبلاغ الموارد البشرية.'] }),
+        bn: v => ({ title: `❌ অনুপস্থিত হিসেবে চিহ্নিত — ${v.date}`, lines: [`আজ (${v.date}) আপনাকে অনুপস্থিত হিসেবে চিহ্নিত করা হয়েছে: ${v.hours} সময় শুরুর ২ ঘণ্টার মধ্যে কোনো চেক-ইন হয়নি।`, 'আপনি ছুটিতে থাকলে বা এটি ভুল হলে HR-কে জানান।'] }),
+        ur: v => ({ title: `❌ غیر حاضر شمار — ${v.date}`, lines: [`آج (${v.date}) آپ کو غیر حاضر شمار کیا گیا ہے: ${v.hours} کے اوقات شروع ہونے کے 2 گھنٹے کے اندر کوئی حاضری نہیں لگی۔`, 'اگر آپ چھٹی پر ہیں یا یہ غلطی ہے تو HR کو بتائیں۔'] }),
     },
     leave: {
         en: v => ({ title: `${v.ok ? '✅ Leave approved' : '❌ Leave not approved'} — ${v.range}`, lines: [`Your ${MAIL_LEAVE.en[v.type] || v.type} leave from ${v.from} to ${v.to} (${v.days} day${v.days === 1 ? '' : 's'}) was ${v.ok ? 'approved' : 'not approved'} by ${v.by}.`] }),
@@ -1948,17 +1954,28 @@ async function hrMailPunch(env, site, r, kind, at, day, plan) {
     if (Math.abs(Date.parse(riyadhNow().slice(0, 16) + ':00Z') - Date.parse(at + ':00Z')) > 3 * 3600e3) return;   // a punch from hours ago (the machine catching up) — no mail
     const s = await env.DB.prepare('SELECT id, name, email, lang, name_ar FROM hr_staff WHERE id = ?').bind(r.staff_id).first();
     if (!s || (!emailOk(s.email) && !(cfg.cc || []).length)) return;
+    // only what needs saying: a check-in more than 15 minutes after the start (late), a check-out before the end (early, even by a second).
+    // On time either way: no e-mail. Without hours for the day there is nothing to measure against: no e-mail.
     const time = at.slice(11, 16), date = day;
+    if (!plan || !plan.start || !plan.end) return;
+    const full = String(r.at || '').replace(' ', 'T'), T = /T\d\d:\d\d:\d\d/.test(full) ? Date.parse(full.slice(0, 19) + 'Z') : Date.parse(at + ':00Z');
+    const S = Date.parse(`${plan.day}T${plan.start}:00Z`); let E = Date.parse(`${plan.day}T${plan.end}:00Z`); if (E <= S) E += 864e5;
+    const hours = `${plan.start}–${plan.end}`;
     if (kind === 'in') {
-        let late = 0, hours = '';
-        if (plan && plan.start) { hours = `${plan.start}–${plan.end}`; const S = Date.parse(`${plan.day}T${plan.start}:00Z`), T = Date.parse(at + ':00Z'); const m = Math.round((T - S) / 60000); if (m > (st.graceMin ?? 10)) late = m; }
-        await mailQueue(env, site, st, 'checkin', s, { time, date, hours, late });
+        const late = Math.floor((T - S) / 60000);
+        const grace = st.graceMin ?? HR_LATE_AFTER;   // HRM → Settings → Late after
+        if (late <= grace) return;
+        await mailQueue(env, site, st, 'checkin', s, { time, date, hours, late, grace });
     } else {
+        if (T >= E) return;
+        const earlySec = Math.round((E - T) / 1000), early = earlySec < 60 ? `${earlySec} s` : hmFmt(Math.ceil(earlySec / 60));
         const first = await env.DB.prepare(`SELECT at FROM hr_attendance WHERE staff_id = ? AND day = ? AND kind = 'in' ORDER BY at LIMIT 1`).bind(s.id, day).first();
         const worked = first ? Math.max(0, Math.round((Date.parse(at + ':00Z') - Date.parse(first.at + ':00Z')) / 60000)) : null;
-        await mailQueue(env, site, st, 'checkout', s, { time, date, worked, inTime: first ? first.at.slice(11, 16) : '' });
+        await mailQueue(env, site, st, 'checkout', s, { time, date, hours, end: plan.end, early, earlyMin: Math.ceil(earlySec / 60), worked, inTime: first ? first.at.slice(11, 16) : '' });
     }
 }
+/** check-in up to this many minutes after the start is on time; later is late (and e-mailed) — when HRM → Settings has no Late after */
+const HR_LATE_AFTER = 15;
 /** the scheduled run: absent today (no check-in some time after the From time), Iqama expiring in 30 / 7 days — each once */
 async function hrMailCron(env) {
     const nowS = riyadhNow(), today = nowS.slice(0, 10), nowT = Date.parse(nowS.slice(0, 16) + ':00Z');
@@ -1970,7 +1987,7 @@ async function hrMailCron(env) {
         const [sc, pu, lv, sent] = await env.DB.batch([
             env.DB.prepare('SELECT staff_id, start, "end" FROM hr_schedule WHERE site = ? AND day = ?').bind(site, today),
             env.DB.prepare(`SELECT DISTINCT staff_id FROM hr_attendance WHERE site = ? AND day = ? AND kind = 'in'`).bind(site, today),
-            env.DB.prepare(`SELECT staff_id FROM hr_leaves WHERE site = ? AND status = 'approved' AND from_day <= ? AND to_day >= ?`).bind(site, today, today),
+            env.DB.prepare(`SELECT staff_id, type, from_day, to_day FROM hr_leaves WHERE site = ? AND status = 'approved' AND from_day <= ? AND to_day >= ?`).bind(site, today, today),
             env.DB.prepare('SELECT key FROM hr_mail_sent WHERE key LIKE ?').bind(`%|${site}|%`),
         ]);
         const came = new Set(pu.results.map(x => x.staff_id)), away = new Set(lv.results.map(x => x.staff_id)), done = new Set(sent.results.map(x => x.key));
@@ -1983,6 +2000,12 @@ async function hrMailCron(env) {
             if (cfg.absent !== false && h && !came.has(s.id) && !away.has(s.id) && !done.has(k) && nowT >= Date.parse(`${today}T${h.start}:00Z`) + (cfg.absentAfter || 120) * 60000) {
                 await mailQueue(env, site, st, 'absent', s, { date: today, hours: `${h.start}–${h.end}` });
                 await env.DB.prepare('INSERT OR IGNORE INTO hr_mail_sent (key, at) VALUES (?, ?)').bind(k, now()).run();
+            }
+            // on approved leave on a working day (not a day off): told once, from the start of their hours
+            const lvToday = lv.results.find(x => x.staff_id === s.id), k3 = `onleave|${site}|${s.id}|${today}`;
+            if (cfg.leave !== false && h && lvToday && !done.has(k3) && nowT >= Date.parse(`${today}T${h.start}:00Z`)) {
+                await mailQueue(env, site, st, 'onleave', s, { date: today, type: lvToday.type, from: lvToday.from_day, to: lvToday.to_day });
+                await env.DB.prepare('INSERT OR IGNORE INTO hr_mail_sent (key, at) VALUES (?, ?)').bind(k3, now()).run();
             }
             if (cfg.iqama !== false && s.iqama_expiry) {
                 const days = Math.round((Date.parse(s.iqama_expiry + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / 864e5);
@@ -2261,7 +2284,7 @@ async function hrStats(env, site, s) {
         env.DB.prepare(`SELECT status, day, need_photo, (photo != '') AS has_photo, started_at, done_at, minutes, staff_ids FROM hr_tasks WHERE site = ? AND day >= ? AND staff_ids LIKE ?`).bind(site, month, `%${s.id}%`),
         env.DB.prepare('SELECT rating FROM hr_room_logs WHERE staff_id = ? AND day >= ?').bind(s.id, month),
     ]);
-    const st0 = await hrSettings(env, site), grace = st0.graceMin ?? 10;
+    const st0 = await hrSettings(env, site), grace = st0.graceMin ?? 15;
     let off = []; try { off = JSON.parse(s.off_days || '[]'); } catch { }
     const roster = new Map(sc.results.map(x => [x.day, x.start && x.end ? { start: x.start, end: x.end } : null]));
     const mins = (hm) => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
