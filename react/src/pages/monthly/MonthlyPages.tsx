@@ -10,7 +10,7 @@ import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContex
 import { FONT, downloadPdf, downloadXlsx, ensureFonts, formSheet, previewHtml, summarySheet, type Sheet } from './export';
 import { mergeInto, monthOf, parseSheet, splitTagged, type Grid, type Parsed } from './importer';
 import { pdfGrids, type PdfBox, type PdfPage, type PdfText } from './pdfgrid';
-import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, feText, formOfView, formsFor, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
+import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, formOfView, formsFor, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
 
 // Monthly report forms (Reports menu → Namaz, Arkaan, Thaal count, …, Monthly summary). Each page is one form of the monthly report workbook for
 // a Misri Hijri month: typed values are saved on the server as you type; the automatic values (Mawaid thaals, Menu Card, KG Fakkul Ehraam)
@@ -240,7 +240,6 @@ function FormPage({ view }: { view: string }) {
                 <span className={cn('text-sm', state.bad ? 'text-destructive' : 'text-muted-foreground')}>{state.text}</span>
                 <Downloads disabled={!data} title={`${def.title} · ${site.label} · ${info.label}`} sheets={() => ({ file: `${def.title} ${site.label} ${info.label}`, pdf: [formSheet(def, siteId, site.label, info, D, auto)] })} />
             </MonthBar>}
-            {def.auto && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">✨ {def.auto} Automatic values are shown in <i className="text-amber-700">amber italics</i>.</p>}
             {!can && <p className="text-sm text-muted-foreground">View only — this login cannot change {site.label}'s forms.</p>}
             {sums && <div className="flex flex-wrap gap-2">{def.metrics.map(m => <div key={m.key} className="rounded-xl border bg-card px-4 py-2 shadow-sm"><div className="text-xl font-bold" style={{ color: def.hue }}>{(sums[m.key] ?? 0).toLocaleString('en-US')}</div><div className="text-xs text-muted-foreground">{m.label}</div></div>)}</div>}
             {!info || !data ? <p className="text-muted-foreground">Loading…</p> : (
@@ -261,12 +260,11 @@ function FormPage({ view }: { view: string }) {
                                 {isAuto && <div className="mt-1 text-[11px] font-semibold text-amber-700">from KG</div>}
                                 {!isAuto && auto?.[x.d] && can && <button type="button" className="mt-1 flex items-center gap-1 text-[11px] text-amber-700 hover:underline" onClick={() => backToAuto(x.d)}><RotateCcw className="size-3" />back to KG</button>}</th>}
                             {def.cols.map(c => {
-                                if (def.dayGroups && c.key === 'groups') {   // one group count for the day: the Fakkul Ehraam groups, morning + evening
+                                if (def.dayGroups && c.key === 'groups') {   // one group count for the day: the Fakkul Ehraam total
                                     if (i > 0) return null;
                                     const g = dayGroup(D, x.d);
                                     return <td key={c.key} rowSpan={shown.length} className="border-l px-2 py-1 text-center align-middle">
-                                        <Field kind="num" label={`Group count ${x.d}`} value={D.gc?.[x.d] || ''} auto={g.fe && g.fe.m + g.fe.e ? String(g.fe.m + g.fe.e) : ''} disabled={ro} onChange={v => setGc(x.d, v)} />
-                                        {g.fe && <div className="mt-1 whitespace-nowrap text-[11px] text-muted-foreground">{feText(g.fe)}</div>}</td>;
+                                        <Field kind="num" label={`Group count ${x.d}`} value={D.gc?.[x.d] || ''} auto={g.fe && g.fe.m + g.fe.e ? String(g.fe.m + g.fe.e) : ''} disabled={ro} onChange={v => setGc(x.d, v)} /></td>;
                                 }
                                 return <td key={c.key} className="px-1.5 py-1"><Field kind={c.kind} label={`${c.label} ${x.d}`} value={isAuto ? '' : (r[c.key] || '')} auto={isAuto ? r[c.key] : undefined} disabled={ro}
                                     onChange={v => setRows(x.d, cur => { while (cur.length <= i) cur.push({}); cur[i] = { ...cur[i], [c.key]: v }; return cur; })} /></td>;

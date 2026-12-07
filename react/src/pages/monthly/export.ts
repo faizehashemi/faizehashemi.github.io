@@ -2,7 +2,7 @@
 // English in Garamond (EB Garamond on the web, Garamond in Excel), Arabic in Al-Kanz (pms/assets/fonts/AlKanz.ttf; "AL-KANZ" in Excel).
 
 import { esc } from '@/pages/reports/reports';
-import { VENUE_AR, cell, dayGroup, dayRows, feText, summarize, type Auto, type FormData, type FormDef, type Row } from './monthly';
+import { VENUE_AR, cell, dayGroup, dayRows, summarize, type Auto, type FormData, type FormDef, type Row } from './monthly';
 
 const KANZ_URL = new URL('../../assets/fonts/AlKanz.ttf', import.meta.url).href;
 export const KANZ_FACE = `@font-face{font-family:"AlKanzAr";src:local("AL-KANZ"),url("${KANZ_URL}") format("truetype");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;font-display:swap}`;
@@ -31,7 +31,7 @@ export function formSheet(def: FormDef, siteId: string, siteLabel: string, info:
         const r = dayRows(data, auto, x.d).rows, g = def.dayGroups ? dayGroup(data, x.d) : null;
         (r.length ? r : [{} as Row]).forEach((row, i) => rows.push([i === 0 ? dayLabel(info, x.d) : null, ...def.cols.map(c => {
             if (!g || c.key !== 'groups') return row[c.key] || '';
-            return i > 0 ? null : [g.v, g.fe && g.fe.m + g.fe.e ? feText(g.fe) : ''].filter(Boolean).join('\n');   // one cell for the day
+            return i > 0 ? null : g.v;   // one cell for the day
         })]));
     }
     else (data.items || []).filter(r => Object.values(r || {}).some(v => String(v).trim())).forEach((r, i) => rows.push([String(i + 1), ...def.cols.map(c => r[c.key] || '')]));

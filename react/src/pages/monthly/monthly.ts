@@ -82,15 +82,16 @@ export function dayGroup(data: FormData, d: number): { v: string; auto: boolean;
     if (filled(own)) return { v: String(own), auto: false, fe };
     return fe && fe.m + fe.e > 0 ? { v: String(fe.m + fe.e), auto: true, fe } : { v: '', auto: false, fe };
 }
-export const feText = (fe?: Fe) => (fe ? `Morning ${fe.m} · Evening ${fe.e}` : '');
 
-/** Fakkul Ehraam groups of a day, as Home counts them: Makkah check-ins from morning_from the day before to split (morning), split to night_to (evening) */
+/** Fakkul Ehraam count of a day, as the Home cards count it: guests (pax) of Makkah check-ins from morning_from the day before to split, and split to night_to */
 export function feGroups(slips: Record<string, any>[], day: string, win: { morning_from: string; split: string; night_to: string }): Fe {
     const at = (h: string, off = 0) => { const d = new Date(`${day}T${h || '00:00'}`); d.setDate(d.getDate() + off); return +d; };
     const ci = (r: Record<string, any>) => { if (!r.checkin_date) return NaN; return +new Date(`${r.checkin_date}T${r.checkin_time || '00:00'}`); };
-    const mk = slips.filter(r => !r.deleted && (r.site || 'makkah') === 'makkah').map(ci).filter(x => Number.isFinite(x));
+    const pax = (r: Record<string, any>) => num(r.total) || (num(r.gents) + num(r.ladies) + num(r.children) + num(r.infants));
+    const mk = slips.filter(r => !r.deleted && r.site === 'makkah').map(r => ({ t: ci(r), p: pax(r) })).filter(x => Number.isFinite(x.t));
     const a = at(win.morning_from, -1), b = at(win.split), c = at(win.night_to);
-    return { m: mk.filter(x => x >= a && x < b).length, e: mk.filter(x => x >= b && x < c).length };
+    const sum = (f: number, tt: number) => mk.filter(x => x.t >= f && x.t < tt).reduce((s, x) => s + x.p, 0);
+    return { m: sum(a, b), e: sum(b, c) };
 }
 
 /** a form's figures for the month (the Summary page) */

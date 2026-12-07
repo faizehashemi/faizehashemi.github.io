@@ -37,10 +37,12 @@ describe('monthly report forms', () => {
         expect(a[2]).toEqual([{ name: 'Ali' }]);
         expect(a[3]).toBeUndefined();
     });
-    it('counts the Fakkul Ehraam groups of a day like Home', () => {
-        const s = [{ checkin_date: '2026-12-01', checkin_time: '21:00' }, { checkin_date: '2026-12-02', checkin_time: '06:59' }, { checkin_date: '2026-12-02', checkin_time: '07:00' },
-            { checkin_date: '2026-12-02', checkin_time: '19:00', site: 'medina' }, { checkin_date: '2026-12-02', checkin_time: '20:00' }];
-        expect(feGroups(s, '2026-12-02', { morning_from: '20:00', split: '07:00', night_to: '20:00' })).toEqual({ m: 2, e: 1 });
+    it('counts the Fakkul Ehraam guests of a day like the Home cards', () => {
+        const mk = { site: 'makkah' };
+        const s = [{ ...mk, checkin_date: '2026-12-01', checkin_time: '21:00', total: 10 }, { ...mk, checkin_date: '2026-12-02', checkin_time: '06:59', gents: 3, ladies: 2 },
+            { ...mk, checkin_date: '2026-12-02', checkin_time: '07:00', total: 7 }, { checkin_date: '2026-12-02', checkin_time: '19:00', site: 'medina', total: 40 },
+            { ...mk, checkin_date: '2026-12-02', checkin_time: '20:00', total: 9 }];
+        expect(feGroups(s, '2026-12-02', { morning_from: '20:00', split: '07:00', night_to: '20:00' })).toEqual({ m: 15, e: 7 });
     });
     it('sums the lists', () => {
         expect(summarize(def('makkah', 'challenges'), { items: [{ dept: 'HK', challenge: 'x', resolution: 'y' }, { challenge: 'z' }, {}] }, undefined, 30)).toEqual({ challenges: 2, resolved: 1 });
