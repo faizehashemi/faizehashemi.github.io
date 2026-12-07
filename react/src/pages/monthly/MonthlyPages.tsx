@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,9 +7,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useSlips } from '@/hooks/useSlips';
 import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
-import { FONT, downloadPdf, downloadXlsx, ensureFonts, formSheet, summarySheet } from './export';
-import { mergeInto, monthOf, parseSheet, type Grid, type Parsed } from './importer';
-import { HIJRI_AR, cell, dayRows, formOfView, formsFor, kgAuto, summarize, type Auto, type FormData, type FormDef, type FormId, type Row } from './monthly';
+import { FONT, downloadPdf, downloadXlsx, ensureFonts, formSheet, previewHtml, summarySheet, type Sheet } from './export';
+import { mergeInto, monthOf, parseSheet, splitTagged, type Grid, type Parsed } from './importer';
+import { pdfGrids, type PdfBox, type PdfPage, type PdfText } from './pdfgrid';
+import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, feText, formOfView, formsFor, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
 
 // Monthly report forms (Reports menu → Namaz, Arkaan, Thaal count, …, Monthly summary). Each page is one form of the monthly report workbook for
 // a Misri Hijri month: typed values are saved on the server as you type; the automatic values (Mawaid thaals, Menu Card, KG Fakkul Ehraam)
@@ -32,7 +33,7 @@ function useHijriMonth() {
     const info = useMemo(() => {
         if (!H || !ym) return null;
         const n = H.daysInMonth(ym.y, ym.m), iso = (d: number) => ymd(H.fromHijri(ym.y, ym.m, d));
-        const days = Array.from({ length: n }, (_, i) => { const d = i + 1, g = H.fromHijri(ym.y, ym.m, d); return { d, iso: ymd(g), greg: g.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' }) }; });
+        const days = Array.from({ length: n }, (_, i) => { const d = i + 1, g = H.fromHijri(ym.y, ym.m, d); return { d, iso: ymd(g), wd: g.toLocaleDateString('en-GB', { weekday: 'long' }) }; });   // Misri Hijri dates only: the weekday, never the Gregorian date
         return { ...ym, n, iso, days, key: `${ym.y}-${pad(ym.m + 1)}`, name: H.HIJRI_MONTHS[ym.m] as string, ar: HIJRI_AR[ym.m], label: `${H.HIJRI_MONTHS[ym.m]} ${ym.y}H`, today: H.toHijri(new Date()) };
     }, [H, ym]);
     return { info, set };
@@ -44,7 +45,7 @@ function MonthBar({ info, set, children }: { info: MonthInfo; set: (y: number, m
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-3 shadow-sm print:hidden">
             <Button size="icon" variant="outline" aria-label="Previous month" onClick={() => set(info.y, info.m - 1)}><ChevronLeft className="size-4" /></Button>
             <div className="min-w-56 text-center"><div className="font-serif text-lg font-bold leading-tight">{info.label}</div>
-                <div className="text-xs text-muted-foreground"><span dir="rtl" className="text-sm">{info.ar} {info.y}</span> · {info.days[0].greg} – {info.days[info.n - 1].greg} {info.days[info.n - 1].iso.slice(0, 4)}</div></div>
+                <div className="text-xs text-muted-foreground"><span dir="rtl" className="text-sm">{info.ar} {info.y}</span> · 1 – {info.n} {info.name}</div></div>
             <Button size="icon" variant="outline" aria-label="Next month" onClick={() => set(info.y, info.m + 1)}><ChevronRight className="size-4" /></Button>
             {(info.today.year !== info.y || info.today.month !== info.m) && <Button size="sm" variant="ghost" onClick={() => set(info.today.year, info.today.month)}>This month</Button>}
             <div className="ml-auto flex flex-wrap items-center gap-2">{children}</div>
@@ -102,6 +103,27 @@ function useAuto(def: FormDef | null, info: MonthInfo | null, siteId: string): A
     return auto;
 }
 
+/** the Fakkul Ehraam groups of each day of the month (Makkah check-ins in the Setup windows, as on Home) — on the Makkah site, from its slips */
+function useFe(info: MonthInfo | null): Record<string, Fe> | undefined {
+    const { settings } = useCore() as any;
+    const guard = useGuard();
+    const { siteId } = useSite();
+    const slips = useSlips();
+    const [fe, setFe] = useState<Record<string, Fe> | undefined>(undefined);
+    useEffect(() => {
+        setFe(undefined);
+        if (!info || siteId !== 'makkah' || !slips.data) return;
+        let live = true;
+        void (guard(settings.loadSettings()) as Promise<Any>).catch(() => null).then((s: Any | null) => {
+            const win = { ...settings.DEFAULTS.fe_windows, ...(s?.settings?.fe_windows || {}) }, out: Record<string, Fe> = {};
+            for (const x of info.days) { const f = feGroups(slips.data as Any[], x.iso, win); if (f.m + f.e) out[x.d] = f; }
+            if (live) setFe(out);
+        });
+        return () => { live = false; };
+    }, [info?.key, siteId, slips.data]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return fe;
+}
+
 /** one form's data for the month, saved as you type (a second after the last change) */
 function useFormData(def: FormDef | null, info: MonthInfo | null, siteId: string, can: boolean) {
     const { cloud } = useCore() as any;
@@ -147,15 +169,30 @@ function Field({ kind, value, auto, disabled, onChange, label }: { kind: 'text' 
     return <Input aria-label={label} type={kind === 'num' ? 'number' : 'text'} inputMode={kind === 'num' ? 'numeric' : undefined} className={cn(cls, 'h-9', kind === 'num' && 'w-24 text-right')} value={value} placeholder={auto || ''} disabled={disabled} onChange={e => onChange(e.target.value)} />;
 }
 
-/** Excel / PDF buttons */
-function Downloads({ disabled, make }: { disabled: boolean; make: (kind: 'xlsx' | 'pdf', loadScript: (u: string) => Promise<void>) => Promise<void> }) {
+/** View / Excel / PDF buttons. View shows the PDF's pages as they will print, with the downloads at hand */
+type Made = { file: string; pdf: Sheet[]; xlsx?: Sheet[] };
+function Downloads({ disabled, title, sheets }: { disabled: boolean; title: string; sheets: () => Made }) {
     const loadCore = useLoadCore();
-    const [busy, setBusy] = useState(''), [err, setErr] = useState('');
-    const go = async (kind: 'xlsx' | 'pdf') => { setBusy(kind); setErr(''); try { const lib = await loadCore('lib'); await make(kind, lib.loadScript); } catch (e: any) { setErr(e?.message || String(e)); } finally { setBusy(''); } };
-    return <>
-        {err && <span className="text-sm text-destructive">{err}</span>}
+    const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [view, setView] = useState<string | null>(null);
+    const go = async (kind: 'xlsx' | 'pdf') => {
+        setBusy(kind); setErr('');
+        try { const lib = await loadCore('lib'), m = sheets(); if (kind === 'xlsx') await downloadXlsx(m.xlsx || m.pdf, m.file, lib.loadScript); else await downloadPdf(m.pdf, m.file, lib.loadScript); }
+        catch (e: any) { setErr(e?.message || String(e)); } finally { setBusy(''); }
+    };
+    const buttons = <>
         <Button size="sm" variant="outline" disabled={disabled || !!busy} onClick={() => void go('xlsx')}><FileSpreadsheet className="size-4" />{busy === 'xlsx' ? 'Making…' : 'Excel'}</Button>
         <Button size="sm" variant="outline" disabled={disabled || !!busy} onClick={() => void go('pdf')}><FileText className="size-4" />{busy === 'pdf' ? 'Making…' : 'PDF'}</Button>
+    </>;
+    return <>
+        {err && <span className="text-sm text-destructive">{err}</span>}
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => { try { setView(previewHtml(sheets().pdf)); } catch (e: any) { setErr(e?.message || String(e)); } }}><Eye className="size-4" />View</Button>
+        {buttons}
+        <Dialog open={view !== null} onOpenChange={o => { if (!o) setView(null); }}>
+            <DialogContent className="flex h-[94vh] max-w-[calc(100%-1rem)] flex-col gap-3 p-3 sm:max-w-[calc(210mm+3rem)]">
+                <DialogHeader className="flex-row flex-wrap items-center gap-2 space-y-0 pr-8"><DialogTitle className="mr-auto font-serif">{title}</DialogTitle><DialogDescription className="sr-only">How the PDF will look</DialogDescription>{buttons}</DialogHeader>
+                {view !== null && <iframe title={`${title} — preview`} srcDoc={view} className="min-h-0 w-full flex-1 rounded-lg border bg-stone-200" />}
+            </DialogContent>
+        </Dialog>
     </>;
 }
 
@@ -166,7 +203,14 @@ function FormPage({ view }: { view: string }) {
     const def = formOfView(siteId, view);
     const can = useCanWrite(siteId);
     const auto = useAuto(def, info, siteId);
+    const fe = useFe(def?.dayGroups ? info : null);
     const { data, update, state } = useFormData(def, info, siteId, can);
+
+    // the day's Fakkul Ehraam groups are kept with the form too (data.fe), for the summary and the downloads on any site
+    useEffect(() => {
+        if (!def?.dayGroups || !fe || !data || !can || !info) return;
+        if (JSON.stringify(fe) !== JSON.stringify(data.fe || {})) void cloud.request('PUT', '/api/report-forms', { site: siteId, month: info.key, form: def.id, data: { ...data, fe } }).catch(() => { });
+    }, [fe, data === null]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // the thaal counts of Mawaid are kept with the form, so the summary of both sites can show them from the other site too
     useEffect(() => {
@@ -176,8 +220,9 @@ function FormPage({ view }: { view: string }) {
     }, [auto, data === null]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     if (!def) return <div className="p-6 text-muted-foreground">This form is not used on {site.label}.</div>;
-    const D = data || {};
+    const D: FormData = { ...(data || {}), ...(fe ? { fe } : {}) };
     const sums = info && data ? summarize(def, D, auto, info.n) : null;
+    const setGc = (d: number, v: string) => update(x => { const g = x.gc || (x.gc = {}); if (v) g[d] = v; else delete g[d]; return x; });
 
     const setCell = (d: number, key: string, v: string) => update(x => { const days = x.days || (x.days = {}); const r = ((days[d] as Row) || {}) as Row; r[key] = v; if (!v) delete r[key]; if (Object.keys(r).length) days[d] = r; else delete days[d]; return x; });
     const setRows = (d: number, fn: (rows: Row[]) => Row[]) => update(x => { const days = x.days || (x.days = {}); const cur = dayRows(x, auto, d).rows.map(r => ({ ...r })); days[d] = fn(cur); return x; });
@@ -193,7 +238,7 @@ function FormPage({ view }: { view: string }) {
             <Header def={def} site={site.label} />
             {info && <MonthBar info={info} set={set}>
                 <span className={cn('text-sm', state.bad ? 'text-destructive' : 'text-muted-foreground')}>{state.text}</span>
-                <Downloads disabled={!data} make={async (kind, ls) => { const sh = [formSheet(def, siteId, site.label, info, D, auto)], f = `${def.title} ${site.label} ${info.label}`; if (kind === 'xlsx') await downloadXlsx(sh, f, ls); else await downloadPdf(sh, f, ls); }} />
+                <Downloads disabled={!data} title={`${def.title} · ${site.label} · ${info.label}`} sheets={() => ({ file: `${def.title} ${site.label} ${info.label}`, pdf: [formSheet(def, siteId, site.label, info, D, auto)] })} />
             </MonthBar>}
             {def.auto && <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900">✨ {def.auto} Automatic values are shown in <i className="text-amber-700">amber italics</i>.</p>}
             {!can && <p className="text-sm text-muted-foreground">View only — this login cannot change {site.label}'s forms.</p>}
@@ -203,7 +248,7 @@ function FormPage({ view }: { view: string }) {
                     {def.shape === 'day' && <table className="w-full text-sm">
                         <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}</tr></thead>
                         <tbody>{info.days.map(x => <tr key={x.d} className={cn('border-t', x.d % 2 === 0 && 'bg-muted/30', info.today.year === info.y && info.today.month === info.m && info.today.day === x.d && 'bg-amber-50')}>
-                            <th className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.greg}</div></th>
+                            <th className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.wd}</div></th>
                             {def.cols.map(c => { const own = String(((D.days?.[x.d] as Row) || {})[c.key] ?? ''), a = cell({}, auto, x.d, c.key).v; return <td key={c.key} className="px-1.5 py-1 align-top">
                                 <Field kind={c.kind} label={`${c.label} ${x.d}`} value={own} auto={a} disabled={ro} onChange={v => setCell(x.d, c.key, v)} /></td>; })}
                         </tr>)}</tbody>
@@ -212,11 +257,20 @@ function FormPage({ view }: { view: string }) {
                     {def.shape === 'daylist' && <table className="w-full text-sm">
                         <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="w-20" /></tr></thead>
                         <tbody>{info.days.map(x => { const { rows, auto: isAuto } = dayRows(D, auto, x.d); const shown = [...rows, {} as Row]; return shown.map((r, i) => <tr key={x.d + '-' + i} className={cn(i === 0 && 'border-t', x.d % 2 === 0 && 'bg-muted/30')}>
-                            {i === 0 && <th rowSpan={shown.length} className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.greg}</div>
+                            {i === 0 && <th rowSpan={shown.length} className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.wd}</div>
                                 {isAuto && <div className="mt-1 text-[11px] font-semibold text-amber-700">from KG</div>}
                                 {!isAuto && auto?.[x.d] && can && <button type="button" className="mt-1 flex items-center gap-1 text-[11px] text-amber-700 hover:underline" onClick={() => backToAuto(x.d)}><RotateCcw className="size-3" />back to KG</button>}</th>}
-                            {def.cols.map(c => <td key={c.key} className="px-1.5 py-1"><Field kind={c.kind} label={`${c.label} ${x.d}`} value={isAuto ? '' : (r[c.key] || '')} auto={isAuto ? r[c.key] : undefined} disabled={ro}
-                                onChange={v => setRows(x.d, cur => { while (cur.length <= i) cur.push({}); cur[i] = { ...cur[i], [c.key]: v }; return cur; })} /></td>)}
+                            {def.cols.map(c => {
+                                if (def.dayGroups && c.key === 'groups') {   // one group count for the day: the Fakkul Ehraam groups, morning + evening
+                                    if (i > 0) return null;
+                                    const g = dayGroup(D, x.d);
+                                    return <td key={c.key} rowSpan={shown.length} className="border-l px-2 py-1 text-center align-middle">
+                                        <Field kind="num" label={`Group count ${x.d}`} value={D.gc?.[x.d] || ''} auto={g.fe && g.fe.m + g.fe.e ? String(g.fe.m + g.fe.e) : ''} disabled={ro} onChange={v => setGc(x.d, v)} />
+                                        {g.fe && <div className="mt-1 whitespace-nowrap text-[11px] text-muted-foreground">{feText(g.fe)}</div>}</td>;
+                                }
+                                return <td key={c.key} className="px-1.5 py-1"><Field kind={c.kind} label={`${c.label} ${x.d}`} value={isAuto ? '' : (r[c.key] || '')} auto={isAuto ? r[c.key] : undefined} disabled={ro}
+                                    onChange={v => setRows(x.d, cur => { while (cur.length <= i) cur.push({}); cur[i] = { ...cur[i], [c.key]: v }; return cur; })} /></td>;
+                            })}
                             <td className="px-1 text-right">{i < rows.length && can && <Button size="icon" variant="ghost" aria-label="Remove row" onClick={() => setRows(x.d, cur => cur.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>}</td>
                         </tr>); })}</tbody>
                     </table>}
@@ -260,7 +314,43 @@ async function readGrids(file: File, loadScript: (u: string) => Promise<void>): 
     });
 }
 
+/** a PDF (a printed workbook) → per page its bits of text and its thin rectangles / lines (the cell borders), top-left origin, for pdfgrid.ts */
+async function readPdfGrids(file: File, loadScript: (u: string) => Promise<void>): Promise<Grid[]> {
+    const V = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/';
+    await loadScript(V + 'pdf.min.js');
+    const L = (window as any).pdfjsLib; L.GlobalWorkerOptions.workerSrc = V + 'pdf.worker.min.js';
+    const doc = await L.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise, pages: PdfPage[] = [];
+    const mul = (a: number[], b: number[]) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+    for (let n = 1; n <= doc.numPages; n++) {
+        const page = await doc.getPage(n), vp = page.getViewport({ scale: 1 }), O = L.OPS;
+        const pt = (m: number[], x: number, y: number) => { const X = m[0] * x + m[2] * y + m[4], Y = m[1] * x + m[3] * y + m[5]; return vp.convertToViewportPoint(X, Y) as number[]; };
+        const text: PdfText[] = (await page.getTextContent()).items.filter((t: Any) => t.str && t.str.trim()).map((t: Any) => {
+            const [x0, yb] = vp.convertToViewportPoint(t.transform[4], t.transform[5]), [x1, yt] = vp.convertToViewportPoint(t.transform[4] + t.width, t.transform[5] + (t.height || Math.abs(t.transform[3])));
+            return { str: t.str, x0: Math.min(x0, x1), x1: Math.max(x0, x1), y0: Math.min(yb, yt), y1: Math.max(yb, yt) };
+        });
+        const ops = await page.getOperatorList(), boxes: PdfBox[] = [], stack: number[][] = [];
+        let ctm = [1, 0, 0, 1, 0, 0];
+        const box = (a: number[], b: number[]) => boxes.push({ x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) });
+        for (let i = 0; i < ops.fnArray.length; i++) {
+            const fn = ops.fnArray[i], args = ops.argsArray[i];
+            if (fn === O.save) stack.push(ctm); else if (fn === O.restore) ctm = stack.pop() || [1, 0, 0, 1, 0, 0]; else if (fn === O.transform) ctm = mul(ctm, args);
+            else if (fn === O.constructPath) {
+                const [sub, co] = args; let k = 0, last: number[] | null = null;
+                for (const op of sub) {
+                    if (op === O.rectangle) { const [x, y, w, h] = co.slice(k, k + 4); k += 4; box(pt(ctm, x, y), pt(ctm, x + w, y + h)); }
+                    else if (op === O.moveTo) { last = pt(ctm, co[k], co[k + 1]); k += 2; }
+                    else if (op === O.lineTo) { const p2 = pt(ctm, co[k], co[k + 1]); k += 2; if (last) { const a = [Math.min(last[0], p2[0]) - 0.3, Math.min(last[1], p2[1]) - 0.3], b = [Math.max(last[0], p2[0]) + 0.3, Math.max(last[1], p2[1]) + 0.3]; box(a, b); } last = p2; }
+                    else if (op === O.curveTo) k += 6; else if (op === O.curveTo2 || op === O.curveTo3) k += 4;
+                }
+            }
+        }
+        pages.push({ text, boxes });
+    }
+    return pdfGrids(pages, file.name.replace(/\.pdf$/i, ''));
+}
+
 type Plan = { y: number; m: number; grids: Grid[]; file: string; picks: { site: string | null; form: FormId | null }[] };
+type PP = Parsed & { gi: number; split: boolean };
 
 /** Import Excel (Monthly summary): read the workbook, show what goes where, then save it into the month's forms */
 function ImportExcel({ siteId, info, onDone }: { siteId: string; info: MonthInfo; onDone: (y: number, m: number) => void }) {
@@ -273,18 +363,20 @@ function ImportExcel({ siteId, info, onDone }: { siteId: string; info: MonthInfo
     const [plan, setPlan] = useState<Plan | null>(null);
     const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [done, setDone] = useState('');
     const monthDays = (y: number, m: number) => { const n = H.daysInMonth(y, m), isos = Array.from({ length: n }, (_, i) => ymd(H.fromHijri(y, m, i + 1))); return { n, isoToDay: (s: string) => { const i = isos.indexOf(s); return i < 0 ? null : i + 1; } }; };
-    const parsed: Parsed[] = useMemo(() => {
+    const hijriOf = (iso: string) => { const h = H.toHijri(new Date(`${iso}T12:00`)); return `${h.day} ${h.monthName} ${h.year}H`; };
+    const parsed: PP[] = useMemo(() => {
         if (!plan || !H) return [];
         const { n, isoToDay } = monthDays(plan.y, plan.m);
         const fallback = siteOfFile(plan.file) || siteId;
-        return plan.grids.map((g, i) => parseSheet(g, { fallbackSite: fallback, isoToDay, nDays: n, site: plan.picks[i]?.site, form: plan.picks[i]?.form }));
+        // Madina's Arkaan sheet may hold Balagh and Madino rows together, tagged (BALAAG) / (MADINU): they become two forms
+        return plan.grids.flatMap((g, i) => { const ps = splitTagged(parseSheet(g, { fallbackSite: fallback, isoToDay, nDays: n, site: plan.picks[i]?.site, form: plan.picks[i]?.form, hijriOf })); return ps.map(p => ({ ...p, gi: i, split: ps.length > 1 })); });
     }, [plan, H]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     const open = async (f: File) => {
         setErr(''); setDone(''); setBusy('Reading…');
         try {
             const [lib, h] = await Promise.all([loadCore('lib'), loadCore('hijri')]); setH(h);
-            const grids = await readGrids(f, lib.loadScript);
+            const grids = /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await readPdfGrids(f, lib.loadScript) : await readGrids(f, lib.loadScript);
             // the month written on the sheets (most of them), else the month on screen
             const votes = new Map<string, number>();
             for (const g of grids) { const mo = monthOf(g.rows.slice(0, 3).flat().join(' ')); if (mo) { const k = `${mo.y ?? info.y}-${mo.m}`; votes.set(k, (votes.get(k) || 0) + 1); } }
@@ -320,28 +412,28 @@ function ImportExcel({ siteId, info, onDone }: { siteId: string; info: MonthInfo
     if (!canSite('makkah') && !canSite('medina')) return null;
     const formName = (site: string | null, id: FormId | null) => (site && id ? formsFor(site).find(f => f.id === id)?.title : null) || '—';
     return <>
-        <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void open(f); }} />
+        <input ref={input} type="file" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void open(f); }} />
         {done && <span className="text-sm text-emerald-700">{done}</span>}
         {err && !plan && <span className="text-sm text-destructive">{err}</span>}
-        <Button size="sm" variant="outline" disabled={!!busy} onClick={() => input.current?.click()}><Upload className="size-4" />{busy && !plan ? busy : 'Import Excel'}</Button>
+        <Button size="sm" variant="outline" disabled={!!busy} onClick={() => input.current?.click()}><Upload className="size-4" />{busy && !plan ? busy : 'Import Excel / PDF'}</Button>
         <Dialog open={!!plan} onOpenChange={o => { if (!o && !busy) setPlan(null); }}>
             <DialogContent className="max-h-[92vh] max-w-[calc(100%-1rem)] overflow-auto sm:max-w-4xl" style={{ fontFamily: FONT }}>
                 <DialogHeader>
                     <DialogTitle>Import “{plan?.file}”</DialogTitle>
-                    <DialogDescription>Each sheet is matched to a site and a form. What the file has is put over what is saved: cells it fills are replaced, Arkaan / Madino days it has are replaced, and the lists (Elaqaat, Non-regular, Challenges) are replaced when the sheet has rows. Change any match below.</DialogDescription>
+                    <DialogDescription>Each sheet (in a PDF: each printed sheet, over however many pages) is matched to a site and a form; Gregorian dates in it become Misri dates. What the file has is put over what is saved: cells it fills are replaced, Arkaan / Madino days it has are replaced, and the lists (Elaqaat, Non-regular, Challenges) are replaced when the sheet has rows. Change any match below.</DialogDescription>
                 </DialogHeader>
                 {plan && H && <div className="grid gap-3">
                     <label className="flex flex-wrap items-center gap-2 text-sm">Into the month
                         <select className="h-9 rounded-md border bg-background px-2" value={plan.m} onChange={e => setPlan({ ...plan, m: +e.target.value })}>{H.HIJRI_MONTHS.map((x: string, i: number) => <option key={i} value={i}>{x} · {HIJRI_AR[i]}</option>)}</select>
                         <Input type="number" className="h-9 w-24" value={plan.y} onChange={e => setPlan({ ...plan, y: +e.target.value || plan.y })} />H
-                        <span className="text-muted-foreground">{ymd(H.fromHijri(plan.y, plan.m, 1))} → {ymd(H.fromHijri(plan.y, plan.m, H.daysInMonth(plan.y, plan.m)))}</span>
+                        <span className="text-muted-foreground">1 – {H.daysInMonth(plan.y, plan.m)} {H.HIJRI_MONTHS[plan.m]}</span>
                     </label>
                     <div className="overflow-x-auto rounded-xl border"><table className="w-full text-sm">
                         <thead className="bg-muted/60"><tr><th className="px-2 py-1.5 text-left">Sheet</th><th className="px-2 py-1.5 text-left">Site</th><th className="px-2 py-1.5 text-left">Form</th><th className="px-2 py-1.5 text-right">Found</th><th className="px-2 py-1.5 text-left">Notes</th></tr></thead>
                         <tbody>{parsed.map((p, i) => { const ok = usable(p); const def = p.site && p.form ? formsFor(p.site).find(f => f.id === p.form) : null; return <tr key={i} className={cn('border-t align-top', !ok && 'text-muted-foreground')}>
                             <td className="px-2 py-1.5 font-medium">{ok ? '✓ ' : ''}{p.sheet}</td>
-                            <td className="px-2 py-1"><select className="h-8 rounded-md border bg-background px-1" value={p.site || ''} onChange={e => pick(i, 'site', e.target.value)}><option value="">—</option>{SITE_LIST.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></td>
-                            <td className="px-2 py-1"><select className="h-8 max-w-56 rounded-md border bg-background px-1" value={p.form || ''} onChange={e => pick(i, 'form', e.target.value)}><option value="">Skip</option>{formsFor(p.site || siteId).map(f => <option key={f.id} value={f.id}>{f.title}</option>)}</select></td>
+                            <td className="px-2 py-1"><select className="h-8 rounded-md border bg-background px-1" value={p.site || ''} onChange={e => pick(p.gi, 'site', e.target.value)}><option value="">—</option>{SITE_LIST.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></td>
+                            <td className="px-2 py-1"><select className="h-8 max-w-56 rounded-md border bg-background px-1" value={p.form || ''} disabled={p.split} title={p.split ? 'Split by the (BALAAG) / (MADINU) tags on the names' : undefined} onChange={e => pick(p.gi, 'form', e.target.value)}><option value="">Skip</option>{formsFor(p.site || siteId).map(f => <option key={f.id} value={f.id}>{f.title}</option>)}</select></td>
                             <td className="px-2 py-1.5 text-right tabular-nums">{p.form ? `${p.count} ${def?.shape === 'list' ? 'rows' : 'days'}` : ''}</td>
                             <td className="px-2 py-1.5 text-xs">{[...p.note, p.site && !canSite(p.site) ? `This login cannot change ${p.site === 'makkah' ? 'Makkah' : 'Madina'}.` : '', p.site && p.form && !def ? `${formName(p.site === 'makkah' ? 'medina' : 'makkah', p.form)} is not used there.` : '', p.form && def && !p.count ? 'Nothing filled in.' : ''].filter(Boolean).join(' ')}</td>
                         </tr>; })}</tbody>
@@ -368,6 +460,8 @@ function SummaryPage() {
     const [err, setErr] = useState('');
     const [reload, setReload] = useState(0);
     const auto = useAuto(formOfView(siteId, 'mr-thaal'), info, siteId);   // this site's live thaals (the other site's come saved with its form)
+    const fe = useFe(info);   // on Makkah: the Fakkul Ehraam groups worked out now (else as saved with the Arkaan form)
+    const formData = (st: string, id: string): FormData => { const d = res?.sites?.[st]?.forms?.[id] || {}; return st === 'makkah' && id === 'arkaan' && fe ? { ...d, fe } : d; };
     useEffect(() => {
         if (!info) return;
         let live = true; setRes(null); setErr('');
@@ -388,23 +482,21 @@ function SummaryPage() {
         if (!res || !info) return [];
         const ids = [...new Map([...formsFor('makkah'), ...formsFor('medina')].map(f => [f.id, f])).keys()];
         return ids.map(id => {
-            const per = SITE_LIST.map(s => { const def = formsFor(s.id).find(f => f.id === id); if (!def) return null; const a = s.id === siteId && id === 'thaal' && auto ? auto : res.auto[s.id]?.[id]; return { def, v: summarize(def, res.sites?.[s.id]?.forms?.[id] || {}, a, info.n) }; });
+            const per = SITE_LIST.map(s => { const def = formsFor(s.id).find(f => f.id === id); if (!def) return null; const a = s.id === siteId && id === 'thaal' && auto ? auto : res.auto[s.id]?.[id]; return { def, v: summarize(def, formData(s.id, id), a, info.n) }; });
             const def = (per.find(p => p && p.def.id === id && siteId && p) || per.find(Boolean))!.def;
             const own = formsFor(siteId).find(f => f.id === id) || def;
             return { id, def: own, per, metrics: (per.find(Boolean)!.def.metrics) };
         });
-    }, [res, auto, info, siteId]);
+    }, [res, auto, fe, info, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div className="mx-auto grid max-w-[1500px] gap-4 px-3 pb-12 pt-4 sm:px-5" style={{ fontFamily: FONT }}>
             <Header def={{ title: 'Monthly summary', ar: 'الخلاصة الشهرية', icon: '📊', hue: '#7c5a1c' }} site={site.label} />
-            {info && <MonthBar info={info} set={set}><ImportExcel siteId={siteId} info={info} onDone={(y, m) => { if (y === info.y && m === info.m) setReload(x => x + 1); else set(y, m); }} /><Downloads disabled={!res} make={async (kind, ls) => {
+            {info && <MonthBar info={info} set={set}><ImportExcel siteId={siteId} info={info} onDone={(y, m) => { if (y === info.y && m === info.m) setReload(x => x + 1); else set(y, m); }} /><Downloads disabled={!res} title={`Monthly summary · ${info.label}`} sheets={() => {
                 const sum = summarySheet(info, SITE_LIST, rows.map(r => ({ title: r.id === 'arkaan' ? 'Arkaan' : r.def.title, ar: r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar, metrics: r.metrics.map(m => ({ label: m.label, v: r.per.map(p => (p ? p.v[m.key] ?? 0 : null)) })) })));
-                const f = `Monthly report ${info.label}`;
-                if (kind === 'pdf') return downloadPdf([sum], `Monthly summary ${info.label}`, ls);
                 // Excel: the summary, then every form of both sites (as in the monthly report workbook)
-                const all = [sum, ...SITE_LIST.flatMap(st => formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, res!.sites?.[st.id]?.forms?.[def.id] || {}, st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id])))];
-                await downloadXlsx(all, f, ls);
+                const all = [sum, ...SITE_LIST.flatMap(st => formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id])))];
+                return { file: `Monthly report ${info.label}`, pdf: [sum], xlsx: all };
             }} /></MonthBar>}
             {err && <p className="text-sm text-destructive">{err}</p>}
             {!res ? <p className="text-muted-foreground">Loading…</p> : (

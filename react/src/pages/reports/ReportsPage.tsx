@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Download } from 'lucide-react';
+import { Download, Eye } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -31,7 +31,7 @@ export default function ReportsPage() {
     const today = ymd(new Date());
     const [open, setOpen] = useState<ReportId | null>(null);
     const [from, setFrom] = useState(today.slice(0, 8) + '01'), [to, setTo] = useState(today);
-    const [busy, setBusy] = useState(''), [err, setErr] = useState('');
+    const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [view, setView] = useState<{ title: string; html: string } | null>(null);
     const rep = REPORTS.find(r => r.id === open);
     const span = daysOf(from, to).length;
     const tooLong = !!rep?.maxDays && span > rep.maxDays;
@@ -97,6 +97,15 @@ export default function ReportsPage() {
         } catch (e: any) { w.close(); setErr(e?.message || String(e)); }
         finally { setBusy(''); }
     }
+    /** View: the report as it will print, on screen, with the download beside it */
+    async function preview() {
+        if (!rep) return;
+        const [f, t] = from <= to ? [from, to] : [to, from];
+        setBusy(rep.id); setErr('');
+        try { setView({ title: rep.title, html: docHtml(await build(rep.id, f, t)) }); }
+        catch (e: any) { setErr(e?.message || String(e)); }
+        finally { setBusy(''); }
+    }
     const preset = (f: string, t: string) => { setFrom(f); setTo(t); };
     const ms = today.slice(0, 8) + '01', lastEnd = plus(ms, -1);
 
@@ -146,10 +155,21 @@ export default function ReportsPage() {
                         {tooLong && <p className="text-sm text-destructive">At most {rep.maxDays} days for this report — {span} chosen.</p>}
                         {rep.id === 'website' && <p className="text-xs text-muted-foreground">The site keeps page visits for 90 days.</p>}
                         {err && <p className="text-sm text-destructive">{err}</p>}
-                        <Button size="lg" disabled={!!busy || tooLong || (rep.id === 'mawaid' || rep.id === 'occupancy' ? !slips.data || (rep.id === 'occupancy' && !builders.data) : false)} onClick={() => void download()} style={{ background: rep.hue }} className="text-white hover:opacity-90">
-                            <Download className="size-4" />{busy ? 'Preparing…' : 'Download PDF'}</Button>
+                        <div className="grid grid-cols-2 gap-2">
+                            <Button size="lg" variant="outline" disabled={!!busy || tooLong || (rep.id === 'mawaid' || rep.id === 'occupancy' ? !slips.data || (rep.id === 'occupancy' && !builders.data) : false)} onClick={() => void preview()}>
+                                <Eye className="size-4" />{busy ? 'Preparing…' : 'View report'}</Button>
+                            <Button size="lg" disabled={!!busy || tooLong || (rep.id === 'mawaid' || rep.id === 'occupancy' ? !slips.data || (rep.id === 'occupancy' && !builders.data) : false)} onClick={() => void download()} style={{ background: rep.hue }} className="text-white hover:opacity-90">
+                                <Download className="size-4" />{busy ? 'Preparing…' : 'Download PDF'}</Button>
+                        </div>
                         <p className="text-xs text-muted-foreground">Opens in a new tab: choose “Save as PDF” in the print window.</p>
                     </>}
+                </DialogContent>
+            </Dialog>
+            <Dialog open={!!view} onOpenChange={o => { if (!o) setView(null); }}>
+                <DialogContent className="flex h-[94vh] max-w-[calc(100%-1rem)] flex-col gap-3 p-3 sm:max-w-5xl">
+                    <DialogHeader className="flex-row flex-wrap items-center gap-2 space-y-0 pr-8"><DialogTitle className="mr-auto font-serif">{view?.title}</DialogTitle><DialogDescription className="sr-only">How the PDF will look</DialogDescription>
+                        <Button size="sm" disabled={!!busy} onClick={() => { setView(null); void download(); }}><Download className="size-4" />Download PDF</Button></DialogHeader>
+                    {view && <iframe title={`${view.title} — preview`} srcDoc={view.html} className="min-h-0 w-full flex-1 rounded-lg border bg-white" />}
                 </DialogContent>
             </Dialog>
         </div>

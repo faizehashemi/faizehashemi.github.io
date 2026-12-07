@@ -15,11 +15,13 @@ export type Parsed = {
 const norm = (s: string) => String(s ?? '').toLowerCase()
     .replace(/[ً-ْٰ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim();
 const filled = (v: unknown) => String(v ?? '').trim() !== '';
+/** without alif, lam and spaces: Arabic copied out of a PDF often comes with those letters swapped round (جامدى االخرى, املدينة) */
+const loose = (s: string) => norm(s).replace(/[ال\s]/g, '');
 
 /** which site a text speaks of */
 export function siteOf(text: string): string | null {
     const t = norm(text);
-    const mk = /makk?ah|mecca|مكه/.test(t), md = /madinah?\b|medinah?\b|المدينه|مدينه منوره|المنوره/.test(t);
+    const mk = /makk?ah|mecca|مكه/.test(t), md = /madinah?\b|medinah?\b|المدينه|مدينه منوره|المنوره/.test(t) || /مدينه|منوره/.test(loose(text));
     return mk && !md ? 'makkah' : md && !mk ? 'medina' : null;
 }
 
@@ -36,9 +38,27 @@ const FORM_RX: [FormId, RegExp][] = [
     ['nonregular', /non.?regular|غير دائمي/],
     ['challenges', /challenge|تحديات/],
 ];
+const FORM_LOOSE: [FormId, string][] = [['namaz', 'تويصوه'], ['arkaan', 'بغ/زيره'], ['arkaan', 'فكحرم'], ['miqaat', 'ميقت'], ['elaqaat', 'عقت'], ['challenges', 'تحديت']];
 export function formOf(text: string): FormId | null {
-    const t = norm(text);
+    const t = norm(text), lt = loose(text);
     for (const [id, rx] of FORM_RX) if (rx.test(t)) return id;
+    for (const [id, w] of FORM_LOOSE) if (lt.includes(w)) return id;
+    return null;
+}
+/** when the title says nothing (or comes out garbled from a PDF): the header row, and for Breakfast / Lunch / Dinner whether the cells are numbers */
+export function formOfHeader(head: string[], body: string[][]): FormId | null {
+    const h = norm(head.join(' | '));
+    if (/\bnamaz\b/.test(h) && /name/.test(h)) return 'namaz';
+    if (/group count/.test(h)) return /madino|madinu/.test(h) ? 'madino' : 'arkaan';
+    if (/majlis/.test(h) && /darees/.test(h)) return 'majlis';
+    if (/miqaat/.test(h)) return 'miqaat';
+    if (/agenda/.test(h)) return 'elaqaat';
+    if (/department/.test(h) && /challenge/.test(h)) return 'challenges';
+    if (/department/.test(h) && /start/.test(h)) return 'nonregular';
+    if (/break/.test(h) && /din/.test(h)) {
+        const cells = body.flatMap(r => r.slice(1)).filter(filled);
+        return cells.length && cells.filter(c => /^\d+$/.test(String(c).trim())).length / cells.length > 0.8 ? 'thaal' : 'menu';
+    }
     return null;
 }
 
@@ -51,6 +71,9 @@ export function monthOf(text: string): { m: number; y: number | null } | null {
     const y = (t.match(/\b(1[34]\d\d)\b/) || [])[1];
     for (let m = 0; m < 12; m++) if (t.includes(MONTH_AR[m]) || (m === 5 && /جمادي (الاخري|الثاني|الاخره)/.test(t)) || (m === 3 && /ربيع (الثاني|الاخري)/.test(t))) return { m, y: y ? +y : null };
     for (let m = 0; m < 12; m++) if (MONTH_EN[m].test(t)) return { m, y: y ? +y : null };
+    // each word of the name starts a word of the text (a PDF may give the words in reverse order and the letters jumbled)
+    const tw = norm(text).split(/\s+/).map(loose).filter(Boolean);
+    for (let m = 0; m < 12; m++) { const ws = MONTH_AR[m].split(' ').map(loose).filter(w => w.length >= 2); if (ws.join('').length >= 4 && ws.every(w => tw.some(x => x.startsWith(w)))) return { m, y: y ? +y : null }; }
     return null;
 }
 
@@ -74,14 +97,24 @@ function headerRow(g: Grid): number {
     return -1;
 }
 
-/** a Hijri day from a date cell: a day number (1–30), "12 · Sat 01 Dec", or a Gregorian date in the month */
+const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** a Gregorian date written in a cell (2026-11-27, 27/11/2026, 27-Nov-26, 27 November 2026) as YYYY-MM-DD */
+export function isoOf(v: string): string | null {
+    const s = String(v ?? '').trim(), p2 = (x: number | string) => String(x).padStart(2, '0'), yy = (y: string) => (y.length === 2 ? 2000 + +y : +y);
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[0];
+    m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);   // day first
+    if (m) return `${yy(m[3])}-${p2(m[2])}-${p2(m[1])}`;
+    m = s.match(/^(\d{1,2})[-\s.]+([a-z]{3})[a-z]*[-\s.,]+(\d{2,4})$/i);
+    if (m && MON.includes(m[2].toLowerCase())) return `${yy(m[3])}-${p2(MON.indexOf(m[2].toLowerCase()) + 1)}-${p2(m[1])}`;
+    return null;
+}
+/** a Hijri day from a date cell: a day number (1–30), "12 Jumada al-Ukhra", or a Gregorian date in the month */
 export function dayOf(v: string, isoToDay: (iso: string) => number | null, nDays: number): number | null {
     const s = String(v ?? '').trim();
     if (!s) return null;
-    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (iso) return isoToDay(iso[0]);
-    const dm = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/);   // 01/12/2026 (day first)
-    if (dm) { const y = dm[3].length === 2 ? 2000 + +dm[3] : +dm[3]; return isoToDay(`${y}-${dm[2].padStart(2, '0')}-${dm[1].padStart(2, '0')}`); }
+    const iso = isoOf(s);
+    if (iso) return isoToDay(iso);
     const n = s.match(/^(\d{1,2})(?!\d)/);
     if (n && +n[1] >= 1 && +n[1] <= nDays) return +n[1];
     return null;
@@ -90,11 +123,12 @@ export function dayOf(v: string, isoToDay: (iso: string) => number | null, nDays
 const join = (a: string | undefined, b: string) => (filled(a) ? `${a}\n${b}` : b);
 
 /** read one sheet into a form's data for the month */
-export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay: (iso: string) => number | null; nDays: number; site?: string | null; form?: FormId | null }): Parsed {
+export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay: (iso: string) => number | null; nDays: number; site?: string | null; form?: FormId | null; hijriOf?: (iso: string) => string | null }): Parsed {
     const top = g.rows.slice(0, 3).flat().join(' ');
     const title = `${g.name} ${(g.rows[0] || []).join(' ')} ${(g.rows[1] || []).join(' ')}`;
     const site = opt.site !== undefined ? opt.site : siteOf(`${g.name} ${top}`) || opt.fallbackSite;
-    const form = opt.form !== undefined ? opt.form : formOf(title);
+    const h0 = headerRow(g);
+    const form = opt.form !== undefined ? opt.form : formOf(title) || (h0 >= 0 ? formOfHeader(g.rows[h0], g.rows.slice(h0 + 1)) : null);
     const mo = monthOf(top);
     const out: Parsed = { sheet: g.name, site, form, month: mo?.m ?? null, year: mo?.y ?? null, data: {}, count: 0, note: [] };
     if (!form) { out.note.push('Not one of the report forms — skipped.'); return out; }
@@ -114,6 +148,12 @@ export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay
         const i = head.findIndex((x, j) => filled(x) && !used.has(j) && !isNoHead(x) && !isDateHead(x) && rx.test(x));
         if (i >= 0) { at[c.key] = i; used.add(i); }
     }
+    // a header that could not be read (a garbled Arabic heading from a PDF): the next unused column with a heading takes the column left over
+    for (const c of def.cols) if (at[c.key] === undefined && !(form === 'namaz')) {
+        const after = Math.max(-1, ...def.cols.slice(0, def.cols.indexOf(c)).map(x => at[x.key] ?? -1));
+        const i = head.findIndex((x, j) => j > after && filled(x) && !used.has(j) && !isNoHead(x) && !isDateHead(x) && !Object.entries(COL_RX).some(([k, rx]) => k !== c.key && def.cols.some(dc => dc.key === k) && rx.test(x)));
+        if (i >= 0) { at[c.key] = i; used.add(i); }
+    }
     // Namaz as the workbook keeps it: five rows a day, "1) Fajar" under Namaz and the name beside it
     const namazCol = form === 'namaz' ? head.findIndex(x => /^namaz|نماز|صلوه/.test(x)) : -1;
     const nameCol = form === 'namaz' ? head.findIndex(x => /name|اسم/.test(x)) : -1;
@@ -122,8 +162,10 @@ export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay
     const take = (row: string[], key: string) => {
         const i = at[key]; if (i === undefined) return '';
         const [a, z] = spanOf(i), parts: string[] = [];
-        for (let j = a; j <= z; j++) if (filled(row[j]) && !parts.includes(String(row[j]).trim())) parts.push(String(row[j]).trim());
-        return parts.join(def.cols.find(c => c.key === key)?.kind === 'long' ? '\n' : ' ');
+        for (let j = a; j <= z; j++) if (filled(row[j]) && !/^(…|\.\.\.)$/.test(String(row[j]).trim()) && !parts.includes(String(row[j]).trim())) parts.push(String(row[j]).trim());
+        const sep = def.cols.find(c => c.key === key)?.kind === 'long' ? '\n' : ' ';
+        // one text cut over two cells (", MUFADDAL HALL") goes on with a space
+        return parts.reduce((a, b) => (!a ? b : /^[,.;:)\-]/.test(b) || /[,(\-/]$/.test(a) ? `${a} ${b}` : `${a}${sep}${b}`), '');
     };
     const missing = def.cols.filter(c => at[c.key] === undefined && !(form === 'namaz' && namazCol >= 0 && nameCol >= 0)).map(c => c.label);
     if (missing.length) out.note.push(`No column for: ${missing.join(', ')}.`);
@@ -143,6 +185,8 @@ export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay
         }
         // an entry needs more than its date (the workbook numbers its Elaqaat blocks in the Date column)
         out.data.items = items.filter(r => Object.entries(r).some(([k, v]) => k !== 'date' && filled(v)));
+        // Misri dates only: a Gregorian date in a date column becomes its Hijri date
+        if (opt.hijriOf) for (const r of out.data.items) for (const k of ['date', 'start', 'end']) { const iso = r[k] ? isoOf(r[k]) : null; const h = iso ? opt.hijriOf(iso) : null; if (h) r[k] = h; }
         out.count = out.data.items.length;
         return out;
     }
@@ -169,6 +213,10 @@ export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay
             if (filled(r.name) || filled(r.its)) { const list = (days[d] as Row[]) || []; list.push(r); days[d] = list; }
         }
     }
+    if (def.dayGroups) {   // Makkah Arkaan: one group count a day — the rows' counts added up
+        out.data.gc = {};
+        for (const [k, rows] of Object.entries(days)) { const n = (rows as Row[]).reduce((a, r) => a + (Number(r.groups) || 0), 0); if (n) out.data.gc[k] = String(n); for (const r of rows as Row[]) delete r.groups; }
+    }
     if (skipped) out.note.push(`${skipped} date${skipped > 1 ? 's' : ''} not in this month — skipped.`);
     out.data.days = days;
     out.count = Object.keys(days).length;
@@ -179,10 +227,28 @@ export function parseSheet(g: Grid, opt: { fallbackSite: string | null; isoToDay
 export function mergeInto(cur: FormData, add: FormData, def: FormDef): FormData {
     const next: FormData = structuredClone(cur || {});
     if (def.shape === 'list') { if (add.items?.length) next.items = add.items; return next; }
+    if (add.gc && Object.keys(add.gc).length) next.gc = { ...(next.gc || {}), ...add.gc };
     const days = next.days || (next.days = {});
     for (const [d, v] of Object.entries(add.days || {})) {
         if (def.shape === 'daylist') days[d] = v;
         else days[d] = { ...((days[d] as Row) || {}), ...(v as Row) };
     }
     return next;
+}
+
+/** Madina keeps Balagh and Madino in one Arkaan sheet, each name tagged "(BALAAG)" or "(MADINU)": split them into the two forms */
+export function splitTagged(p: Parsed): Parsed[] {
+    if (p.site !== 'medina' || (p.form !== 'arkaan' && p.form !== 'madino') || !p.data.days) return [p];
+    const TAG = /\s*\((balaa?g|balagh|ziyarat|madin[ou]|madino)\)\s*$/i;
+    const all = Object.values(p.data.days).flat() as Row[];
+    if (!all.some(r => TAG.test(r.name || ''))) return [p];
+    const part = (form: FormId, want: RegExp, label: string): Parsed => {
+        const days: Record<string, Row[]> = {};
+        for (const [d, rows] of Object.entries(p.data.days!)) {
+            const keep = (rows as Row[]).filter(r => { const m = (r.name || '').match(TAG); return m ? want.test(m[1]) : form === p.form; }).map(r => ({ ...r, name: (r.name || '').replace(TAG, '').trim() }));
+            if (keep.length) days[d] = keep;
+        }
+        return { ...p, sheet: `${p.sheet} — ${label}`, form, data: { days }, count: Object.keys(days).length };
+    };
+    return [part('arkaan', /^(bala|ziy)/i, 'Balagh / Ziyarat rows'), part('madino', /^madin/i, 'Madino rows')];
 }

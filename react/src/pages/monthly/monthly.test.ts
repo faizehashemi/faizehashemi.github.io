@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cell, dayRows, formsFor, kgAuto, summarize } from './monthly';
+import { cell, dayGroup, dayRows, feGroups, formsFor, kgAuto, summarize } from './monthly';
 
 const def = (site: string, id: string) => formsFor(site).find(f => f.id === id)!;
 
@@ -21,7 +21,10 @@ describe('monthly report forms', () => {
         const auto = { 2: [{ name: 'A', groups: '2' }] };
         expect(dayRows({}, auto, 2)).toEqual({ rows: [{ name: 'A', groups: '2' }], auto: true });
         expect(dayRows({ days: { 2: [] } }, auto, 2)).toEqual({ rows: [], auto: false });
-        expect(summarize(def('makkah', 'arkaan'), { days: { 3: [{ name: 'B', groups: '4' }] } }, auto, 30)).toEqual({ entries: 2, groups: 6 });
+        expect(summarize(def('medina', 'arkaan'), { days: { 3: [{ name: 'B', groups: '4' }] } }, auto, 30)).toEqual({ entries: 2, groups: 6 });
+        // Makkah: one group count a day — typed, else the Fakkul Ehraam groups (morning + evening)
+        expect(summarize(def('makkah', 'arkaan'), { days: { 3: [{ name: 'B' }] }, gc: { 2: '7' }, fe: { 2: { m: 1, e: 1 }, 3: { m: 4, e: 2 } } }, auto, 30)).toEqual({ entries: 2, groups: 13 });
+        expect(dayGroup({ fe: { 3: { m: 4, e: 2 } } }, 3)).toEqual({ v: '6', auto: true, fe: { m: 4, e: 2 } });
     });
     it('counts Fakkul Ehraam duties (FE1 + FE2, not Atraaf) per person per day', () => {
         const log = [
@@ -30,9 +33,14 @@ describe('monthly report forms', () => {
             { ts: '2026-12-02T09:00:00', person: 'Ali', type: 'FE2' },
         ];
         const a = kgAuto(log, d => `2026-12-${String(d).padStart(2, '0')}`, 30);
-        expect(a[1]).toEqual([{ name: 'Ali', groups: '1' }, { name: 'Zaid', groups: '2' }]);
-        expect(a[2]).toEqual([{ name: 'Ali', groups: '1' }]);
+        expect(a[1]).toEqual([{ name: 'Ali' }, { name: 'Zaid' }]);
+        expect(a[2]).toEqual([{ name: 'Ali' }]);
         expect(a[3]).toBeUndefined();
+    });
+    it('counts the Fakkul Ehraam groups of a day like Home', () => {
+        const s = [{ checkin_date: '2026-12-01', checkin_time: '21:00' }, { checkin_date: '2026-12-02', checkin_time: '06:59' }, { checkin_date: '2026-12-02', checkin_time: '07:00' },
+            { checkin_date: '2026-12-02', checkin_time: '19:00', site: 'medina' }, { checkin_date: '2026-12-02', checkin_time: '20:00' }];
+        expect(feGroups(s, '2026-12-02', { morning_from: '20:00', split: '07:00', night_to: '20:00' })).toEqual({ m: 2, e: 1 });
     });
     it('sums the lists', () => {
         expect(summarize(def('makkah', 'challenges'), { items: [{ dept: 'HK', challenge: 'x', resolution: 'y' }, { challenge: 'z' }, {}] }, undefined, 30)).toEqual({ challenges: 2, resolved: 1 });

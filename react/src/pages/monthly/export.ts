@@ -2,7 +2,7 @@
 // English in Garamond (EB Garamond on the web, Garamond in Excel), Arabic in Al-Kanz (pms/assets/fonts/AlKanz.ttf; "AL-KANZ" in Excel).
 
 import { esc } from '@/pages/reports/reports';
-import { VENUE_AR, cell, dayRows, summarize, type Auto, type FormData, type FormDef, type Row } from './monthly';
+import { VENUE_AR, cell, dayGroup, dayRows, feText, summarize, type Auto, type FormData, type FormDef, type Row } from './monthly';
 
 const KANZ_URL = new URL('../../assets/fonts/AlKanz.ttf', import.meta.url).href;
 export const KANZ_FACE = `@font-face{font-family:"AlKanzAr";src:local("AL-KANZ"),url("${KANZ_URL}") format("truetype");unicode-range:U+0600-06FF,U+0750-077F,U+08A0-08FF,U+FB50-FDFF,U+FE70-FEFF;font-display:swap}`;
@@ -16,16 +16,24 @@ export function ensureFonts() {
 }
 const hasAr = (s: string) => /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/.test(s);
 
-/** a table to download: `null` in the first column = the row continues the one above (merged) */
+/** a table to download: `null` in a cell = that cell continues the one above (merged); the first column says where a day starts */
 export type Sheet = { name: string; title: string; ar: string; site: string; venueAr: string; month: string; monthAr: string; range: string; hue: string; head: string[]; rows: (string | null)[][]; foot: string[]; num?: number[] };
-export type MonthInfoLite = { n: number; y: number; label: string; ar: string; key: string; days: { d: number; iso: string; greg: string }[] };
+export type MonthInfoLite = { n: number; y: number; label: string; ar: string; key: string; days: { d: number; iso: string }[] };
 
-const rangeOf = (info: MonthInfoLite) => `${info.days[0].greg} – ${info.days[info.n - 1].greg} ${info.days[info.n - 1].iso.slice(0, 4)}`;
+// Misri Hijri dates only: a day is "12 Jumada al-Ukhra", the month "1 – 29 Jumada al-Ukhra 1448H"
+const rangeOf = (info: MonthInfoLite) => `1 – ${info.n} ${info.label}`;
+const dayLabel = (info: MonthInfoLite, d: number) => `${d} ${info.label.replace(/\s*\d+H$/, '')}`;
 
 export function formSheet(def: FormDef, siteId: string, siteLabel: string, info: MonthInfoLite, data: FormData, auto: Auto | undefined): Sheet {
     const rows: (string | null)[][] = [];
-    if (def.shape === 'day') for (const x of info.days) rows.push([`${x.d} · ${x.greg}`, ...def.cols.map(c => cell(data, auto, x.d, c.key).v)]);
-    else if (def.shape === 'daylist') for (const x of info.days) { const r = dayRows(data, auto, x.d).rows; (r.length ? r : [{} as Row]).forEach((row, i) => rows.push([i === 0 ? `${x.d} · ${x.greg}` : null, ...def.cols.map(c => row[c.key] || '')])); }
+    if (def.shape === 'day') for (const x of info.days) rows.push([dayLabel(info, x.d), ...def.cols.map(c => cell(data, auto, x.d, c.key).v)]);
+    else if (def.shape === 'daylist') for (const x of info.days) {
+        const r = dayRows(data, auto, x.d).rows, g = def.dayGroups ? dayGroup(data, x.d) : null;
+        (r.length ? r : [{} as Row]).forEach((row, i) => rows.push([i === 0 ? dayLabel(info, x.d) : null, ...def.cols.map(c => {
+            if (!g || c.key !== 'groups') return row[c.key] || '';
+            return i > 0 ? null : [g.v, g.fe && g.fe.m + g.fe.e ? feText(g.fe) : ''].filter(Boolean).join('\n');   // one cell for the day
+        })]));
+    }
     else (data.items || []).filter(r => Object.values(r || {}).some(v => String(v).trim())).forEach((r, i) => rows.push([String(i + 1), ...def.cols.map(c => r[c.key] || '')]));
     const sums = summarize(def, data, auto, info.n);
     return {
@@ -66,7 +74,8 @@ export async function downloadXlsx(sheets: Sheet[], file: string, loadScript: (u
         ws.getRow(1).height = 26; ws.getRow(2).height = 24;
         const hr = ws.getRow(5); hr.values = sh.head; hr.height = 22;
         hr.eachCell((c: any) => { c.font = font(String(c.value), { bold: true, color: { argb: 'FFFFFFFF' } }); c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb } }; c.border = box; c.alignment = { vertical: 'middle', wrapText: true, horizontal: hasAr(String(c.value)) ? 'right' : 'left' }; });
-        let r = 6, start = 6;
+        let r = 6;
+        const start: number[] = sh.head.map(() => 6);
         sh.rows.forEach((row, i) => {
             const xr = ws.getRow(r);
             row.forEach((v, j) => {
@@ -77,9 +86,10 @@ export async function downloadXlsx(sheets: Sheet[], file: string, loadScript: (u
                 if (i % 2 === 1) c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF7F3EA' } };
             });
             const lines = Math.max(1, ...row.map(v => String(v ?? '').split('\n').length)); if (lines > 1) xr.height = 16 * lines;
-            if (row[0] !== null) start = r;
-            const nextCont = sh.rows[i + 1]?.[0] === null;
-            if (!nextCont && r > start) ws.mergeCells(start, 1, r, 1);
+            row.forEach((v, j) => {   // a cell followed by nulls is merged down over them
+                if (v !== null) start[j] = r;
+                if (sh.rows[i + 1]?.[j] !== null && r > start[j]) { ws.mergeCells(start[j], j + 1, r, j + 1); const c = ws.getCell(start[j], j + 1); c.alignment = { ...c.alignment, vertical: 'middle' }; }
+            });
             r++;
         });
         if (sh.foot.length) { r++; line(r, sh.foot.join('   ·   '), { bold: true }); }
@@ -90,17 +100,20 @@ export async function downloadXlsx(sheets: Sheet[], file: string, loadScript: (u
 
 /** the A4 page(s) of the sheets as HTML (also what the PDF is drawn from) */
 export function sheetsHtml(sheets: Sheet[]) {
-    const nl = (v: string) => esc(v).replace(/\n/g, '<br>');
+    // mixed Arabic and English: each word is its own element, so the PDF drawing (html2canvas) puts every word where the browser laid it out
+    // (one text node of mixed directions gets its English words drawn over the Arabic)
+    const words = (line: string) => line.split(/(\s+)/).map(w => (!w || /^\s+$/.test(w) ? w : `<span class="w">${esc(w)}</span>`)).join('');
+    const nl = (v: string) => (hasAr(v) ? v.split('\n').map(words).join('<br>') : esc(v).replace(/\n/g, '<br>'));
     return sheets.map((sh, k) => {
         const body = sh.rows.map((row, i) => {
-            let span = 1; if (row[0] !== null) while (sh.rows[i + span]?.[0] === null) span++;
-            return `<tr${i % 2 ? ' class="z"' : ''}>${row.map((v, j) => (v === null ? '' : j === 0 ? `<th${span > 1 ? ` rowspan="${span}"` : ''}>${nl(v)}</th>` : `<td class="${sh.num?.includes(j) ? 'n' : ''}${hasAr(v) ? ' ar' : ''}">${nl(v)}</td>`)).join('')}</tr>`;
+            const span = (j: number) => { let n = 1; while (sh.rows[i + n]?.[j] === null) n++; return n > 1 ? ` rowspan="${n}"` : ''; };
+            return `<tr${i % 2 ? ' class="z"' : ''}>${row.map((v, j) => (v === null ? '' : j === 0 ? `<th${span(0)}>${nl(v)}</th>` : `<td${span(j)} class="${sh.num?.includes(j) ? 'n' : ''}${hasAr(v) ? ' ar' : ''}">${nl(v)}</td>`)).join('')}</tr>`;
         }).join('');
         return `<section class="sheet"${k ? ' style="page-break-before:always"' : ''}>
-<div class="top" style="border-color:${sh.hue}"><div><h1 style="color:${sh.hue}">${esc(sh.title)}</h1><div class="arh">${esc(sh.ar)}</div></div>
-<div class="r"><div class="arh">${esc(sh.venueAr)}</div><b>${esc(sh.month)}</b><div class="arh">${esc(sh.monthAr)}</div></div></div>
+<div class="top" style="border-color:${sh.hue}"><div><h1 style="color:${sh.hue}">${esc(sh.title)}</h1><div class="arh">${nl(sh.ar)}</div></div>
+<div class="r"><div class="arh">${nl(sh.venueAr)}</div><b>${esc(sh.month)}</b><div class="arh">${nl(sh.monthAr)}</div></div></div>
 <div class="meta">Faiz e Hashemi · ${esc(sh.site)} · ${esc(sh.range)}</div>
-<table><thead><tr>${sh.head.map(h => `<th style="background:${sh.hue}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${body || `<tr><td colspan="${sh.head.length}">Nothing entered.</td></tr>`}</tbody></table>
+<table><thead><tr>${sh.head.map(h => `<th style="background:${sh.hue}">${nl(h)}</th>`).join('')}</tr></thead><tbody>${body || `<tr><td colspan="${sh.head.length}">Nothing entered.</td></tr>`}</tbody></table>
 ${sh.foot.length ? `<div class="sum">${sh.foot.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : ''}</section>`;
     }).join('');
 }
@@ -108,7 +121,7 @@ export const SHEET_CSS = `.mrdoc{font:11pt/1.35 ${FONT};color:#1c1917;background
 .mrdoc h1{font:700 19pt ${FONT};margin:0}.mrdoc .arh{font:400 16pt ${FONT};direction:rtl}.mrdoc .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid;padding-bottom:4px;margin-bottom:4px}
 .mrdoc .r{text-align:right}.mrdoc .meta{font-size:10pt;color:#57534e;margin:2px 0 8px}.mrdoc table{width:100%;border-collapse:collapse}
 .mrdoc th,.mrdoc td{border:1px solid #a8a29e;padding:3px 6px;vertical-align:top;text-align:left}.mrdoc thead th{color:#fff}.mrdoc tbody th{white-space:pre-line;width:40mm;font-weight:700}
-.mrdoc tr.z td{background:#faf6ee}.mrdoc td.n{text-align:right}.mrdoc td.ar{text-align:right;direction:rtl;font-size:13pt}.mrdoc tr{page-break-inside:avoid}.mrdoc .sum{margin-top:8px;display:flex;flex-wrap:wrap;gap:16px;font-weight:700}`;
+.mrdoc tr.z td{background:#faf6ee}.mrdoc td[rowspan]{vertical-align:middle;background:#fff;text-align:center;white-space:pre-line}.mrdoc .w{display:inline-block;white-space:pre}.mrdoc td.n{text-align:right}.mrdoc td.ar{text-align:right;direction:rtl;font-size:13pt}.mrdoc tr{page-break-inside:avoid}.mrdoc .sum{margin-top:8px;display:flex;flex-wrap:wrap;gap:16px;font-weight:700}`;
 
 /** PDF: the sheets drawn on A4 pages and downloaded */
 export async function downloadPdf(sheets: Sheet[], file: string, loadScript: (u: string) => Promise<void>) {
@@ -126,4 +139,12 @@ export async function downloadPdf(sheets: Sheet[], file: string, loadScript: (u:
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' },
         }).from(host.querySelector('.mrdoc')).save();
     } finally { host.remove(); }
+}
+
+/** the whole preview page (View): the same sheets and styles as the PDF, each A4 page on a grey desk */
+export function previewHtml(sheets: Sheet[]) {
+    return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${GARAMOND}"><style>${KANZ_FACE}${SHEET_CSS}
+body{margin:0;background:#e7e5e4;padding:18px 0}.mrdoc{margin:0 auto;background:transparent;width:210mm}
+.mrdoc .sheet{background:#fff;padding:8mm 10mm 10mm;box-shadow:0 2px 12px rgba(0,0,0,.18);margin:0 auto 18px;min-height:277mm;box-sizing:border-box}</style></head>
+<body><div class="mrdoc">${sheetsHtml(sheets)}</div></body></html>`;
 }

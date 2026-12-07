@@ -10,8 +10,11 @@ export type Row = Record<string, string>;
 export type Col = { key: string; label: string; kind: 'text' | 'num' | 'long' };
 export type FormId = 'namaz' | 'arkaan' | 'madino' | 'thaal' | 'menu' | 'majlis' | 'miqaat' | 'elaqaat' | 'nonregular' | 'challenges';
 export type Metric = { key: string; label: string };
-export type FormDef = { id: FormId; view: string; title: string; ar: string; icon: string; hue: string; shape: 'day' | 'daylist' | 'list'; cols: Col[]; metrics: Metric[]; auto?: string; sites?: string[]; blankRows?: number };
-export type FormData = { days?: Record<string, Row | Row[]>; items?: Row[]; auto?: Record<string, Row> };
+/** dayGroups: the Group count column is one merged cell per day (the day's Fakkul Ehraam groups, morning + evening), not one per name */
+export type FormDef = { id: FormId; view: string; title: string; ar: string; icon: string; hue: string; shape: 'day' | 'daylist' | 'list'; cols: Col[]; metrics: Metric[]; auto?: string; sites?: string[]; blankRows?: number; dayGroups?: boolean };
+/** gc: typed group counts per day (dayGroups forms); fe: the Fakkul Ehraam groups per day as last worked out (so the summary has them on any site) */
+export type FormData = { days?: Record<string, Row | Row[]>; items?: Row[]; auto?: Record<string, Row>; gc?: Record<string, string>; fe?: Record<string, Fe> };
+export type Fe = { m: number; e: number };
 /** the automatic values of a form, per Hijri day: one row (day shape) or rows (daylist) */
 export type Auto = Record<string, Row | Row[]>;
 
@@ -29,7 +32,8 @@ export function formsFor(siteId: string): FormDef[] {
             cols: [t('fajr', 'Fajar'), t('zohr', 'Zohar'), t('asr', 'Asar'), t('maghrib', 'Maghrib'), t('isha', 'Isha')],
             metrics: [{ key: 'filled', label: 'Namaz with a name' }, { key: 'of', label: 'Namaz in the month' }] },
         mk
-            ? { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Fakkul Ehraam khidmat', ar: 'فك الاحرام خدمة', icon: '🕋', hue: '#0f766e', shape: 'daylist', auto: 'From the KG log (FE1 + FE2 duties). Type over it to change.',
+            ? { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Fakkul Ehraam khidmat', ar: 'فك الاحرام خدمة', icon: '🕋', hue: '#0f766e', shape: 'daylist', dayGroups: true,
+                auto: 'Names from the KG log (FE1 + FE2 duties); the group count is the day’s Fakkul Ehraam groups, morning + evening, as on Home. Type over either to change it.',
                 cols: [t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] }
             : { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Balagh / Ziyarat', ar: 'بلاغ / زيارة', icon: '🕋', hue: '#0f766e', shape: 'daylist',
                 cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
@@ -72,6 +76,23 @@ export function dayRows(data: FormData, auto: Auto | undefined, d: number): { ro
     return Array.isArray(a) && a.length ? { rows: a, auto: true } : { rows: [], auto: false };
 }
 
+/** dayGroups forms: a day's group count — typed first, else the Fakkul Ehraam groups (morning + evening) */
+export function dayGroup(data: FormData, d: number): { v: string; auto: boolean; fe?: Fe } {
+    const own = data.gc?.[d], fe = data.fe?.[d];
+    if (filled(own)) return { v: String(own), auto: false, fe };
+    return fe && fe.m + fe.e > 0 ? { v: String(fe.m + fe.e), auto: true, fe } : { v: '', auto: false, fe };
+}
+export const feText = (fe?: Fe) => (fe ? `Morning ${fe.m} · Evening ${fe.e}` : '');
+
+/** Fakkul Ehraam groups of a day, as Home counts them: Makkah check-ins from morning_from the day before to split (morning), split to night_to (evening) */
+export function feGroups(slips: Record<string, any>[], day: string, win: { morning_from: string; split: string; night_to: string }): Fe {
+    const at = (h: string, off = 0) => { const d = new Date(`${day}T${h || '00:00'}`); d.setDate(d.getDate() + off); return +d; };
+    const ci = (r: Record<string, any>) => { if (!r.checkin_date) return NaN; return +new Date(`${r.checkin_date}T${r.checkin_time || '00:00'}`); };
+    const mk = slips.filter(r => !r.deleted && (r.site || 'makkah') === 'makkah').map(ci).filter(x => Number.isFinite(x));
+    const a = at(win.morning_from, -1), b = at(win.split), c = at(win.night_to);
+    return { m: mk.filter(x => x >= a && x < b).length, e: mk.filter(x => x >= b && x < c).length };
+}
+
 /** a form's figures for the month (the Summary page) */
 export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, nDays: number): Record<string, number> {
     const days = Array.from({ length: nDays }, (_, i) => i + 1);
@@ -80,6 +101,7 @@ export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, 
         case 'namaz': return { filled: days.reduce((s, d) => s + def.cols.filter(c => filled(cell(data, auto, d, c.key).v)).length, 0), of: nDays * 5 };
         case 'arkaan': case 'madino': {
             const rows = days.flatMap(d => dayRows(data, auto, d).rows).filter(r => filled(r.name) || filled(r.its));
+            if (def.dayGroups) return { entries: rows.length, groups: days.reduce((s, d) => s + num(dayGroup(data, d).v), 0) };
             return { entries: rows.length, groups: rows.reduce((s, r) => s + num(r.groups), 0) };
         }
         case 'thaal': { const s = (k: string) => days.reduce((a, d) => a + num(cell(data, auto, d, k).v), 0); const b = s('b'), lu = s('l'), di = s('d'); return { b, l: lu, d: di, all: b + lu + di }; }
@@ -92,7 +114,7 @@ export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, 
     }
 }
 
-/** Fakkul Ehraam from the KG log: per Hijri day, each person's FE1 + FE2 duties of that day */
+/** Fakkul Ehraam from the KG log: per Hijri day, who did FE1 / FE2 duty that day */
 export function kgAuto(log: { ts: string; person: string; type: string }[], isoOfDay: (d: number) => string, nDays: number): Auto {
     const pad = (x: number) => String(x).padStart(2, '0');
     const local = (ts: string) => { const x = new Date(ts); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
@@ -105,7 +127,7 @@ export function kgAuto(log: { ts: string; person: string; type: string }[], isoO
     const out: Auto = {};
     for (let d = 1; d <= nDays; d++) {
         const m = byDay.get(isoOfDay(d));
-        if (m) out[d] = [...m].sort((a, z) => a[0].localeCompare(z[0])).map(([name, c]) => ({ name, groups: String(c) }));
+        if (m) out[d] = [...m].sort((a, z) => a[0].localeCompare(z[0])).map(([name]) => ({ name }));
     }
     return out;
 }
