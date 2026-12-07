@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -7,7 +8,8 @@ import { cn } from '@/lib/utils';
 import { useSlips } from '@/hooks/useSlips';
 import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
 import { FONT, downloadPdf, downloadXlsx, ensureFonts, formSheet, summarySheet } from './export';
-import { HIJRI_AR, cell, dayRows, formOfView, formsFor, kgAuto, summarize, type Auto, type FormData, type FormDef, type Row } from './monthly';
+import { mergeInto, monthOf, parseSheet, type Grid, type Parsed } from './importer';
+import { HIJRI_AR, cell, dayRows, formOfView, formsFor, kgAuto, summarize, type Auto, type FormData, type FormDef, type FormId, type Row } from './monthly';
 
 // Monthly report forms (Reports menu → Namaz, Arkaan, Thaal count, …, Monthly summary). Each page is one form of the monthly report workbook for
 // a Misri Hijri month: typed values are saved on the server as you type; the automatic values (Mawaid thaals, Menu Card, KG Fakkul Ehraam)
@@ -232,6 +234,130 @@ function FormPage({ view }: { view: string }) {
     );
 }
 
+/** an Excel cell as text (dates as YYYY-MM-DD; merged cells: only the top-left one) */
+function cellText(c: any): string {
+    if (c.master && c.master.address !== c.address) return '';
+    let v = c.value;
+    if (v == null) return '';
+    if (v instanceof Date) return `${v.getUTCFullYear()}-${pad(v.getUTCMonth() + 1)}-${pad(v.getUTCDate())}`;
+    if (typeof v === 'object') {
+        if (Array.isArray(v.richText)) return v.richText.map((x: Any) => x.text).join('').trim();
+        if (/^\s*=?\s*(SUM|SUBTOTAL|COUNTA?)\(/i.test(String(v.formula || v.sharedFormula || ''))) return '';   // the totals of the workbook, not data
+        if ('result' in v || 'formula' in v) v = v.result instanceof Date ? v.result : v.result ?? '';
+        else if ('text' in v) v = v.text;
+        if (v instanceof Date) return `${v.getUTCFullYear()}-${pad(v.getUTCMonth() + 1)}-${pad(v.getUTCDate())}`;
+    }
+    return String(v ?? '').trim();
+}
+async function readGrids(file: File, loadScript: (u: string) => Promise<void>): Promise<Grid[]> {
+    await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+    const EX = (window as any).ExcelJS, wb = new EX.Workbook();
+    await wb.xlsx.load(await file.arrayBuffer());
+    return wb.worksheets.map((ws: any) => {
+        const rows: string[][] = [];
+        for (let r = 1; r <= ws.rowCount; r++) { const row = ws.getRow(r), out: string[] = []; for (let c = 1; c <= ws.columnCount; c++) out.push(cellText(row.getCell(c))); rows.push(out); }
+        return { name: ws.name, rows };
+    });
+}
+
+type Plan = { y: number; m: number; grids: Grid[]; file: string; picks: { site: string | null; form: FormId | null }[] };
+
+/** Import Excel (Monthly summary): read the workbook, show what goes where, then save it into the month's forms */
+function ImportExcel({ siteId, info, onDone }: { siteId: string; info: MonthInfo; onDone: (y: number, m: number) => void }) {
+    const { cloud } = useCore() as any;
+    const loadCore = useLoadCore();
+    const desk = cloud.currentDesk?.();
+    const canSite = (s: string | null) => !!s && !!desk && (desk.role === 'admin' || ((desk.role === 'desk' || desk.role === 'siteadmin') && desk.site === s));
+    const input = useRef<HTMLInputElement>(null);
+    const [H, setH] = useState<any>(null);
+    const [plan, setPlan] = useState<Plan | null>(null);
+    const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [done, setDone] = useState('');
+    const monthDays = (y: number, m: number) => { const n = H.daysInMonth(y, m), isos = Array.from({ length: n }, (_, i) => ymd(H.fromHijri(y, m, i + 1))); return { n, isoToDay: (s: string) => { const i = isos.indexOf(s); return i < 0 ? null : i + 1; } }; };
+    const parsed: Parsed[] = useMemo(() => {
+        if (!plan || !H) return [];
+        const { n, isoToDay } = monthDays(plan.y, plan.m);
+        const fallback = siteOfFile(plan.file) || siteId;
+        return plan.grids.map((g, i) => parseSheet(g, { fallbackSite: fallback, isoToDay, nDays: n, site: plan.picks[i]?.site, form: plan.picks[i]?.form }));
+    }, [plan, H]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    const open = async (f: File) => {
+        setErr(''); setDone(''); setBusy('Reading…');
+        try {
+            const [lib, h] = await Promise.all([loadCore('lib'), loadCore('hijri')]); setH(h);
+            const grids = await readGrids(f, lib.loadScript);
+            // the month written on the sheets (most of them), else the month on screen
+            const votes = new Map<string, number>();
+            for (const g of grids) { const mo = monthOf(g.rows.slice(0, 3).flat().join(' ')); if (mo) { const k = `${mo.y ?? info.y}-${mo.m}`; votes.set(k, (votes.get(k) || 0) + 1); } }
+            const best = [...votes].sort((a, b) => b[1] - a[1])[0]?.[0];
+            const [y, m] = best ? best.split('-').map(Number) : [info.y, info.m];
+            const pre = grids.map(g => parseSheet(g, { fallbackSite: siteOfFile(f.name) || siteId, isoToDay: () => null, nDays: 30 }));
+            setPlan({ y, m, grids, file: f.name, picks: pre.map(p => ({ site: p.site, form: p.form })) });
+        } catch (e: any) { setErr('Could not read the file — ' + (e?.message || e)); }
+        finally { setBusy(''); if (input.current) input.current.value = ''; }
+    };
+    const pick = (i: number, k: 'site' | 'form', v: string) => setPlan(p => p && ({ ...p, picks: p.picks.map((x, j) => (j === i ? { ...x, [k]: v || null } : x)) }));
+    const usable = (p: Parsed) => !!p.site && !!p.form && canSite(p.site) && !!formsFor(p.site).find(f => f.id === p.form) && p.count > 0;
+    const go = async () => {
+        if (!plan) return;
+        setBusy('Saving…'); setErr('');
+        const key = `${plan.y}-${pad(plan.m + 1)}`, groups = new Map<string, Parsed[]>();
+        for (const p of parsed.filter(usable)) { const k = `${p.site}|${p.form}`; groups.set(k, [...(groups.get(k) || []), p]); }
+        try {
+            const cur = await cloud.request('GET', `/api/report-forms?site=all&month=${key}`) as Any;
+            let n = 0;
+            for (const [k, ps] of groups) {
+                const [site, form] = k.split('|'), def = formsFor(site).find(f => f.id === form)!;
+                let data: FormData = cur.sites?.[site]?.forms?.[form] || {};
+                for (const p of ps) data = mergeInto(data, p.data, def);
+                await cloud.request('PUT', '/api/report-forms', { site, month: key, form, data });
+                n++;
+            }
+            setDone(`Imported ${n} form${n === 1 ? '' : 's'} into ${H.HIJRI_MONTHS[plan.m]} ${plan.y}H.`);
+            setPlan(null); onDone(plan.y, plan.m);
+        } catch (e: any) { setErr('Not saved — ' + (e?.message || e)); }
+        finally { setBusy(''); }
+    };
+    if (!canSite('makkah') && !canSite('medina')) return null;
+    const formName = (site: string | null, id: FormId | null) => (site && id ? formsFor(site).find(f => f.id === id)?.title : null) || '—';
+    return <>
+        <input ref={input} type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void open(f); }} />
+        {done && <span className="text-sm text-emerald-700">{done}</span>}
+        {err && !plan && <span className="text-sm text-destructive">{err}</span>}
+        <Button size="sm" variant="outline" disabled={!!busy} onClick={() => input.current?.click()}><Upload className="size-4" />{busy && !plan ? busy : 'Import Excel'}</Button>
+        <Dialog open={!!plan} onOpenChange={o => { if (!o && !busy) setPlan(null); }}>
+            <DialogContent className="max-h-[92vh] max-w-[calc(100%-1rem)] overflow-auto sm:max-w-4xl" style={{ fontFamily: FONT }}>
+                <DialogHeader>
+                    <DialogTitle>Import “{plan?.file}”</DialogTitle>
+                    <DialogDescription>Each sheet is matched to a site and a form. What the file has is put over what is saved: cells it fills are replaced, Arkaan / Madino days it has are replaced, and the lists (Elaqaat, Non-regular, Challenges) are replaced when the sheet has rows. Change any match below.</DialogDescription>
+                </DialogHeader>
+                {plan && H && <div className="grid gap-3">
+                    <label className="flex flex-wrap items-center gap-2 text-sm">Into the month
+                        <select className="h-9 rounded-md border bg-background px-2" value={plan.m} onChange={e => setPlan({ ...plan, m: +e.target.value })}>{H.HIJRI_MONTHS.map((x: string, i: number) => <option key={i} value={i}>{x} · {HIJRI_AR[i]}</option>)}</select>
+                        <Input type="number" className="h-9 w-24" value={plan.y} onChange={e => setPlan({ ...plan, y: +e.target.value || plan.y })} />H
+                        <span className="text-muted-foreground">{ymd(H.fromHijri(plan.y, plan.m, 1))} → {ymd(H.fromHijri(plan.y, plan.m, H.daysInMonth(plan.y, plan.m)))}</span>
+                    </label>
+                    <div className="overflow-x-auto rounded-xl border"><table className="w-full text-sm">
+                        <thead className="bg-muted/60"><tr><th className="px-2 py-1.5 text-left">Sheet</th><th className="px-2 py-1.5 text-left">Site</th><th className="px-2 py-1.5 text-left">Form</th><th className="px-2 py-1.5 text-right">Found</th><th className="px-2 py-1.5 text-left">Notes</th></tr></thead>
+                        <tbody>{parsed.map((p, i) => { const ok = usable(p); const def = p.site && p.form ? formsFor(p.site).find(f => f.id === p.form) : null; return <tr key={i} className={cn('border-t align-top', !ok && 'text-muted-foreground')}>
+                            <td className="px-2 py-1.5 font-medium">{ok ? '✓ ' : ''}{p.sheet}</td>
+                            <td className="px-2 py-1"><select className="h-8 rounded-md border bg-background px-1" value={p.site || ''} onChange={e => pick(i, 'site', e.target.value)}><option value="">—</option>{SITE_LIST.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select></td>
+                            <td className="px-2 py-1"><select className="h-8 max-w-56 rounded-md border bg-background px-1" value={p.form || ''} onChange={e => pick(i, 'form', e.target.value)}><option value="">Skip</option>{formsFor(p.site || siteId).map(f => <option key={f.id} value={f.id}>{f.title}</option>)}</select></td>
+                            <td className="px-2 py-1.5 text-right tabular-nums">{p.form ? `${p.count} ${def?.shape === 'list' ? 'rows' : 'days'}` : ''}</td>
+                            <td className="px-2 py-1.5 text-xs">{[...p.note, p.site && !canSite(p.site) ? `This login cannot change ${p.site === 'makkah' ? 'Makkah' : 'Madina'}.` : '', p.site && p.form && !def ? `${formName(p.site === 'makkah' ? 'medina' : 'makkah', p.form)} is not used there.` : '', p.form && def && !p.count ? 'Nothing filled in.' : ''].filter(Boolean).join(' ')}</td>
+                        </tr>; })}</tbody>
+                    </table></div>
+                    {err && <p className="text-sm text-destructive">{err}</p>}
+                </div>}
+                <DialogFooter>
+                    <Button variant="ghost" disabled={!!busy} onClick={() => setPlan(null)}>Cancel</Button>
+                    <Button disabled={!!busy || !parsed.some(usable)} onClick={() => void go()}><Upload className="size-4" />{busy || `Import ${parsed.filter(usable).length} sheet${parsed.filter(usable).length === 1 ? '' : 's'}`}</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    </>;
+}
+const siteOfFile = (name: string) => (/makk?ah|mecca/i.test(name) ? 'makkah' : /madina|medina/i.test(name) ? 'medina' : null);
+
 function SummaryPage() {
     const { site, siteId } = useSite();
     const { cloud } = useCore() as any;
@@ -240,6 +366,7 @@ function SummaryPage() {
     const { info, set } = useHijriMonth();
     const [res, setRes] = useState<{ key: string; sites: Any; auto: Record<string, Record<string, Auto>> } | null>(null);
     const [err, setErr] = useState('');
+    const [reload, setReload] = useState(0);
     const auto = useAuto(formOfView(siteId, 'mr-thaal'), info, siteId);   // this site's live thaals (the other site's come saved with its form)
     useEffect(() => {
         if (!info) return;
@@ -255,7 +382,7 @@ function SummaryPage() {
             if (live) setRes({ key: info.key, sites: r.sites || {}, auto: A });
         })().catch(e => live && setErr(e?.message || String(e)));
         return () => { live = false; };
-    }, [info?.key]);   // eslint-disable-line react-hooks/exhaustive-deps
+    }, [info?.key, reload]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     const rows = useMemo(() => {
         if (!res || !info) return [];
@@ -271,7 +398,7 @@ function SummaryPage() {
     return (
         <div className="mx-auto grid max-w-[1500px] gap-4 px-3 pb-12 pt-4 sm:px-5" style={{ fontFamily: FONT }}>
             <Header def={{ title: 'Monthly summary', ar: 'الخلاصة الشهرية', icon: '📊', hue: '#7c5a1c' }} site={site.label} />
-            {info && <MonthBar info={info} set={set}><Downloads disabled={!res} make={async (kind, ls) => {
+            {info && <MonthBar info={info} set={set}><ImportExcel siteId={siteId} info={info} onDone={(y, m) => { if (y === info.y && m === info.m) setReload(x => x + 1); else set(y, m); }} /><Downloads disabled={!res} make={async (kind, ls) => {
                 const sum = summarySheet(info, SITE_LIST, rows.map(r => ({ title: r.id === 'arkaan' ? 'Arkaan' : r.def.title, ar: r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar, metrics: r.metrics.map(m => ({ label: m.label, v: r.per.map(p => (p ? p.v[m.key] ?? 0 : null)) })) })));
                 const f = `Monthly report ${info.label}`;
                 if (kind === 'pdf') return downloadPdf([sum], `Monthly summary ${info.label}`, ls);
