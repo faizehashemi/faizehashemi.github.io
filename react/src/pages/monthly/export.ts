@@ -172,15 +172,19 @@ export async function downloadPdf(sheets: Sheet[], file: string, loadScript: (u:
     await loadScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
     const host = document.createElement('div');
     host.style.cssText = 'position:fixed;left:0;top:0;z-index:-1;pointer-events:none;background:#fff';
-    host.innerHTML = `<style>${SHEET_CSS}</style><div class="mrdoc">${sheetsHtml(sheets)}</div>`;
+    // one sheet at a time: the whole report drawn as one picture is taller than a browser canvas may be, and comes out blank
+    host.innerHTML = `<style>${SHEET_CSS}</style>${sheets.map(sh => `<div class="mrdoc">${sheetsHtml([sh])}</div>`).join('')}`;
     document.body.appendChild(host);
     try {
         try { await document.fonts.load(`16px "AlKanzAr"`, 'ابت'); await document.fonts.load(`16px "EB Garamond"`); await document.fonts.ready; } catch { /* draw with what is there */ }
-        await (window as any).html2pdf().set({
+        const parts = [...host.querySelectorAll<HTMLElement>(':scope > .mrdoc')];
+        let w = (window as any).html2pdf().set({
             margin: [8, 10, 10, 10], filename: safe(file + '.pdf'), image: { type: 'jpeg', quality: 0.95 },
             html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, backgroundColor: '#ffffff' },
             jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }, pagebreak: { mode: ['css', 'legacy'], avoid: 'tr' },
-        }).from(host.querySelector('.mrdoc')).save();
+        }).from(parts[0]).toPdf();
+        for (const el of parts.slice(1)) w = w.get('pdf').then((pdf: any) => pdf.addPage()).from(el).toContainer().toCanvas().toPdf();
+        await w.save();
     } finally { host.remove(); }
 }
 

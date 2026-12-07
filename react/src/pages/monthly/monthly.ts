@@ -45,7 +45,7 @@ export function formsFor(siteId: string): FormDef[] {
             cols: [l('b', 'Breakfast'), l('l', 'Lunch'), l('d', 'Dinner')], metrics: [{ key: 'days', label: 'Days with a menu' }] },
         mk   // Makkah has no Shitabi
             ? { id: 'majlis', view: 'mr-majlis', title: 'Majlis / Darees', ar: 'مجلس / دريس تهئي اهني ككنتي', icon: '📖', hue: '#7c3aed', shape: 'day',
-                cols: [n('majlis', 'Majlis'), n('darees', 'Darees')], metrics: [{ key: 'majlis', label: 'Majlis' }, { key: 'darees', label: 'Darees' }] }
+                cols: [l('majlis', 'Majlis'), l('darees', 'Darees')], metrics: [{ key: 'majlis', label: 'Majlis' }, { key: 'darees', label: 'Darees' }] }
             : { id: 'majlis', view: 'mr-majlis', title: 'Majlis / Darees / Shitabi', ar: 'مجلس / دريس / شتابي تهئي اهني ككنتي', icon: '📖', hue: '#7c3aed', shape: 'day',
                 cols: [n('majlis', 'Majlis'), n('darees', 'Darees'), n('shitabi', 'Shitabi')], metrics: [{ key: 'majlis', label: 'Majlis' }, { key: 'darees', label: 'Darees' }, { key: 'shitabi', label: 'Shitabi' }] },
         { id: 'miqaat', view: 'mr-miqaat', title: 'Deeni Miqaat', ar: 'ديني ميقات', icon: '🌙', hue: '#1d4ed8', shape: 'day',
@@ -110,7 +110,10 @@ export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, 
         }
         case 'thaal': { const s = (k: string) => days.reduce((a, d) => a + num(cell(data, auto, d, k).v), 0); const b = s('b'), lu = s('l'), di = s('d'); return { b, l: lu, d: di, all: b + lu + di }; }
         case 'menu': return { days: days.filter(d => def.cols.some(c => filled(cell(data, auto, d, c.key).v))).length };
-        case 'majlis': return Object.fromEntries(['majlis', 'darees', 'shitabi'].map(k => [k, days.reduce((a, d) => a + num(cell(data, auto, d, k).v), 0)]));
+        case 'majlis': {   // a cell counts as its number, or as one when a name is written in it (Makkah writes who held it)
+            const one = (v: string) => (!filled(v) ? 0 : /^\s*\d+(\.\d+)?\s*$/.test(v) ? num(v) : 1);
+            return Object.fromEntries(['majlis', 'darees', 'shitabi'].map(k => [k, days.reduce((a, d) => a + one(cell(data, auto, d, k).v), 0)]));
+        }
         case 'miqaat': return { days: days.filter(d => filled(cell(data, auto, d, 'miqaat').v) || filled(cell(data, auto, d, 'amal').v)).length };
         case 'elaqaat': return { meetings: items.length, people: items.reduce((s, r) => s + String(r.people || '').split(/\r?\n|,/).filter(filled).length, 0) };
         case 'nonregular': return { works: items.length };

@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useSlips } from '@/hooks/useSlips';
 import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
-import { FONT, coverSheet, downloadPdf, downloadXlsx, ensureFonts, formSheet, previewHtml, summarySheet, type Sheet } from './export';
+import { FONT, coverSheet, downloadPdf, downloadXlsx, ensureFonts, formSheet, previewHtml, type Sheet } from './export';
 import { mergeInto, monthOf, parseSheet, splitTagged, type Grid, type Parsed } from './importer';
 import { pdfGrids, type PdfBox, type PdfPage, type PdfText } from './pdfgrid';
 import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, formOfView, formsFor, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
@@ -457,6 +457,7 @@ function SummaryPage() {
     const [res, setRes] = useState<{ key: string; sites: Any; auto: Record<string, Record<string, Auto>> } | null>(null);
     const [err, setErr] = useState('');
     const [reload, setReload] = useState(0);
+    const [which, setWhich] = useState<string>('all');   // the report to view / download: both sites or one
     const auto = useAuto(formOfView(siteId, 'mr-thaal'), info, siteId);   // this site's live thaals (the other site's come saved with its form)
     const fe = useFe(info);   // on Makkah: the Fakkul Ehraam groups worked out now (else as saved with the Arkaan form)
     const formData = (st: string, id: string): FormData => { const d = res?.sites?.[st]?.forms?.[id] || {}; return st === 'makkah' && id === 'arkaan' && fe ? { ...d, fe } : d; };
@@ -490,13 +491,16 @@ function SummaryPage() {
     return (
         <div className="mx-auto grid max-w-[1500px] gap-4 px-3 pb-12 pt-4 sm:px-5" style={{ fontFamily: FONT }}>
             <Header def={{ title: 'Monthly summary', ar: 'الخلاصة الشهرية', icon: '📊', hue: '#7c5a1c' }} site={site.label} />
-            {info && <MonthBar info={info} set={set}><ImportExcel siteId={siteId} info={info} onDone={(y, m) => { if (y === info.y && m === info.m) setReload(x => x + 1); else set(y, m); }} /><Downloads disabled={!res} title={`Monthly summary · ${info.label}`} sheets={() => {
-                const sum = summarySheet(info, SITE_LIST, rows.map(r => ({ title: r.id === 'arkaan' ? 'Arkaan' : r.def.title, ar: r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar, metrics: r.metrics.map(m => ({ label: m.label, v: r.per.map(p => (p && m.key in p.v ? p.v[m.key] : null)) })) })));
-                // the whole report: a front page, the summary, then each site's front page and every one of its forms
-                const all = [coverSheet(info, SITE_LIST.map(s => s.id), ['Summary', ...SITE_LIST.map(s => `${s.label} — ${formsFor(s.id).length} forms`)]), sum,
-                    ...SITE_LIST.flatMap(st => [coverSheet(info, [st.id], formsFor(st.id).map(d => d.title)),
+            {info && <MonthBar info={info} set={set}><ImportExcel siteId={siteId} info={info} onDone={(y, m) => { if (y === info.y && m === info.m) setReload(x => x + 1); else set(y, m); }} /><div className="flex items-center rounded-lg border p-0.5 text-sm" role="group" aria-label="Which report">
+                {([['all', 'Both sites'], ...SITE_LIST.map(s => [s.id, s.label])] as [string, string][]).map(([k, lbl]) => <button key={k} type="button" aria-pressed={which === k} onClick={() => setWhich(k)}
+                    className={cn('rounded-md px-2.5 py-1', which === k ? 'bg-[#0b1020] text-[#f5d78e]' : 'hover:bg-muted')}>{lbl}</button>)}</div>
+            <Downloads disabled={!res} title={`Monthly report · ${which === 'all' ? 'Makkah & Madina' : SITE_LIST.find(s => s.id === which)?.label} · ${info.label}`} sheets={() => {
+                // the report: front page(s), then every form of the site(s) — each site after its own front page
+                const sites = SITE_LIST.filter(s => which === 'all' || s.id === which);
+                const all = [...(sites.length > 1 ? [coverSheet(info, sites.map(s => s.id), sites.map(s => `${s.label} — ${formsFor(s.id).length} forms`))] : []),
+                    ...sites.flatMap(st => [coverSheet(info, [st.id], formsFor(st.id).map(d => d.title)),
                         ...formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id]))])];
-                return { file: `Monthly report ${info.label}`, pdf: all, xlsx: all };
+                return { file: `Monthly report ${sites.length > 1 ? 'Makkah & Madina' : sites[0].label} ${info.label}`, pdf: all, xlsx: all };
             }} /></MonthBar>}
             {err && <p className="text-sm text-destructive">{err}</p>}
             {!res ? <p className="text-muted-foreground">Loading…</p> : (
