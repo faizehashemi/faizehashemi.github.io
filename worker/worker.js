@@ -2300,7 +2300,7 @@ async function hrStats(env, site, s) {
         if (open && d === today) w += Math.max(0, (Date.parse(nowS.slice(0, 16) + ':00Z') - Date.parse(open.at + ':00Z')) / 60000);
         const first = ps.find(p => p.kind === 'in');
         let lt = 0, planned = 0;
-        if (sf) { const st = mins(sf.start), en0 = mins(sf.end), en = en0 <= st ? en0 + 1440 : en0; planned = en - st - (sf.break_min || 0); if (first) { const f = mins(first.at.slice(11, 16)); if (f > st + (sf.grace_min || 0)) lt = f - st; } if (w > 300) w = Math.max(0, w - (sf.break_min || 0)); }
+        if (sf) { const st = mins(sf.start), en0 = mins(sf.end), en = en0 <= st ? en0 + 1440 : en0; planned = en - st - (sf.break_min || 0); if (first) { const f = (Date.parse(first.at.slice(0, 16) + ':00Z') - Date.parse(`${d}T${sf.start}:00Z`)) / 60000; if (f > (sf.grace_min || 0)) lt = Math.round(f); } if (w > 300) w = Math.max(0, w - (sf.break_min || 0)); }
         const lv1 = onLeave(d), status = lv1 ? 'leave' : first ? (lt ? 'late' : 'present') : sf && d < today ? 'absent' : sf ? 'upcoming' : 'off';
         if (first) present++; if (lt) { late++; lateMin += lt; } if (status === 'absent') absent++; if (lv1) leaveDays++;
         worked += w; ot += sf ? Math.max(0, w - planned) : 0;

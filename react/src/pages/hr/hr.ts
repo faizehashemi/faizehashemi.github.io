@@ -18,8 +18,8 @@ export const dow = (d: string) => new Date(`${d}T12:00`).getDay();
  *  hours (Staff ✏️) unless the weekday is one of their days off. */
 export type Hours = { start: string; end: string } | null;
 export type Roster = Map<string, Hours>;
-let GRACE = 10;   // minutes before a check-in counts as late (HRM → Settings)
-export const setGrace = (m: unknown) => { GRACE = Math.max(0, Math.min(120, Number(m ?? 10) || 0)); };
+let GRACE = 15;   // minutes before a check-in counts as late (HRM → Settings)
+export const setGrace = (m: unknown) => { GRACE = Math.max(0, Math.min(120, Number(m ?? 15) || 0)); };
 export const offDays = (s: Row): number[] => { const v = s?.off_days; if (Array.isArray(v)) return v; try { return JSON.parse(v || '[]'); } catch { return []; } };
 /** the roster entries from the server → day|staff → hours (null = off) */
 export const rosterOf = (entries: Row[]): Roster => new Map(entries.map(e => [`${e.day}|${e.staff_id}`, e.start && e.end ? { start: e.start, end: e.end } : null]));
@@ -53,8 +53,10 @@ export function dayLine(staff: Row, day: string, punches: Row[], roster: Roster,
     if (shift) {
         const s = mins(shift.start), e0 = mins(shift.end), e = e0 <= s ? e0 + 1440 : e0;
         planned = Math.max(0, e - s - (shift.break_min || 0));
-        if (first) { const f = mins(first); if (f > s + (shift.grace_min || 0)) late = f - s; }
-        if (last && !open) { const l = mins(last) + (mins(last) < s ? 1440 : 0); if (l < e) early = e - l; }
+        // measured on the full date and time: a check-in at 23:57 for a 00:01 shift (the night before) is early, not a day late
+        const S = at(`${day}T${shift.start}`), E = S + (e - s);
+        if (ins[0]) { const f = at(ins[0].at.slice(0, 16)); if (f > S + (shift.grace_min || 0)) late = Math.round(f - S); }
+        if (last && !open) { const l = at(outs[outs.length - 1].at.slice(0, 16)); if (l < E) early = Math.round(E - l); }
         if (worked > 300) worked = Math.max(0, worked - (shift.break_min || 0));   // the shift's break, once the day is long enough
     }
     const ot = shift ? Math.max(0, worked - planned) : worked;
