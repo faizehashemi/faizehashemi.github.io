@@ -86,7 +86,7 @@ const COL_RX: Record<string, RegExp> = {
     miqaat: /miqaat|ميقات/, amal: /amal|عمل/,
     date: /date|تاريخ/, agenda: /agenda|موضوع/, people: /people|اشخاص/, result: /result|نتيجه/,
     dept: /dep|قسم/, start: /start|بدا/, end: /end|expected|انتهاء/, work: /work|كام|مهينه/,
-    challenge: /challenge|تحدي/, resolution: /resol|solution|حل/,
+    challenge: /challenge|تحدي/, resolution: /resol|solution|حل/, masool: /mas.?[uo]+l|مسئول|مسؤول/,
 };
 const isDateHead = (s: string) => /^(date|التاريخ|تاريخ)$/.test(norm(s)) || /^date\b/.test(norm(s));
 const isNoHead = (s: string) => /^(sno\.?|s\.? ?no\.?|#|no\.?|sr\.? ?no\.?)$/.test(norm(s));

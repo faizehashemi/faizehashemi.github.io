@@ -1,0 +1,107 @@
+import { useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Download, ExternalLink, Search, Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { useCore, useGuard, useSite } from '@/pms/PmsContext';
+
+// Reports → Taabbudaat: what the guests wrote on the public form pms.raajsoftware.com/makkah/forms/2 (the QR code on the itinerary letter and
+// the slip) — tawaf for a saheb, duas and khatmul Quran with a count — for the araz in Huzurala TUS. The totals at the top are the araz;
+// the list below has every entry (a desk can remove a wrong one). Server: GET /api/forms?form=2, DELETE /api/forms/:id.
+
+type Row = Record<string, any>;
+const pad = (n: number) => String(n).padStart(2, '0');
+const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const nice = (s: string) => String(s || '').trim().replace(/\s+/g, ' ');
+const key = (s: string) => nice(s).toLowerCase();
+const hm = (s: string) => (s ? new Date(s).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+const FORM_URL = 'https://pms.raajsoftware.com/makkah/forms/2';
+
+/** the same words written differently ("dua e kamil", "Dua E Kamil ") count together, under the spelling used most */
+function totals(items: Row[], field: string) {
+    const m = new Map<string, { n: number; people: Set<string>; names: Map<string, number> }>();
+    for (const x of items) {
+        const k = key(x[field]); if (!k) continue;
+        const e = m.get(k) || { n: 0, people: new Set(), names: new Map() };
+        e.n += Number(x.count) || 0; e.people.add(x.its); e.names.set(nice(x[field]), (e.names.get(nice(x[field])) || 0) + 1);
+        m.set(k, e);
+    }
+    return [...m.values()].map(e => ({ name: [...e.names].sort((a, b) => b[1] - a[1] || (b[0].match(/[A-Z]/g)?.length || 0) - (a[0].match(/[A-Z]/g)?.length || 0))[0][0], n: e.n, people: e.people.size })).sort((a, b) => b.n - a.n);
+}
+
+export default function TaabbudaatPage() {
+    const { cloud } = useCore() as any;
+    const guard = useGuard();
+    const { site, siteId } = useSite();
+    const qc = useQueryClient();
+    const [from, setFrom] = useState(() => ymd(new Date(Date.now() - 29 * 864e5))), [to, setTo] = useState(() => ymd(new Date()));
+    const [q, setQ] = useState('');
+    const list = useQuery({ queryKey: ['taabbudaat', siteId, from, to], refetchInterval: 60_000,
+        queryFn: async () => (await guard(cloud.request('GET', `/api/forms?site=makkah&form=2&from=${from}&to=${to}`))) as { items: Row[]; can_edit: boolean } });
+    const items = list.data?.items ?? [];
+    const shown = useMemo(() => { const t = q.trim().toLowerCase(); return t ? items.filter(x => [x.its, x.saheb, x.dua].some(v => String(v || '').toLowerCase().includes(t))) : items; }, [items, q]);
+    const tawaf = useMemo(() => totals(shown.filter(x => x.kind === 'tawaf'), 'saheb'), [shown]);
+    const duas = useMemo(() => totals(shown.filter(x => x.kind === 'dua'), 'dua'), [shown]);
+    const tawafN = tawaf.reduce((s, x) => s + x.n, 0), duaN = duas.reduce((s, x) => s + x.n, 0), people = new Set(shown.map(x => x.its)).size;
+
+    const remove = async (x: Row) => {
+        if (!confirm(`Remove this entry (ITS ${x.its}, ${x.kind === 'tawaf' ? `${x.count} tawaf` : `${x.dua} × ${x.count}`})? It cannot be brought back.`)) return;
+        await guard(cloud.request('DELETE', `/api/forms/${x.id}`));
+        void qc.invalidateQueries({ queryKey: ['taabbudaat'] });
+    };
+    const csv = () => {
+        const rows = [['Date', 'Time', 'ITS', 'Kind', 'For / Dua', 'Count'], ...shown.map(x => [x.day, hm(x.at), x.its, x.kind === 'tawaf' ? 'Tawaf' : 'Dua', x.kind === 'tawaf' ? x.saheb : x.dua, x.count])];
+        const text = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = `taabbudaat_${from}_${to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    };
+    const Card = ({ title, icon, unit, list: L }: { title: string; icon: string; unit: string; list: { name: string; n: number; people: number }[] }) => (
+        <section className="rounded-2xl border bg-card p-4 shadow-sm">
+            <h2 className="mb-2 flex items-center gap-2 font-serif text-lg font-semibold">{icon} {title}</h2>
+            {L.length ? <table className="w-full text-sm"><tbody>{L.map(x => <tr key={x.name} className="border-t first:border-0">
+                <td className="py-1.5 pr-2">{x.name}<div className="text-xs text-muted-foreground">{x.people} {x.people === 1 ? 'person' : 'people'}</div></td>
+                <td className="py-1.5 text-right text-lg font-bold tabular-nums">{x.n.toLocaleString('en-US')} <span className="text-xs font-normal text-muted-foreground">{unit}</span></td></tr>)}</tbody></table>
+                : <p className="text-sm text-muted-foreground">Nothing yet.</p>}
+        </section>
+    );
+
+    return (
+        <div className="mx-auto grid max-w-[1400px] gap-4 px-3 pb-12 pt-4 sm:px-5">
+            <header className="relative overflow-hidden rounded-3xl bg-[radial-gradient(120%_150%_at_100%_0%,#7a5a14_0%,#0b1020_60%)] px-6 py-7 text-white shadow-xl sm:px-9">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.32em] text-[#f5d78e]">{site.label} · Reports</div>
+                <h1 className="mt-1 font-serif text-3xl font-semibold">🤲 Taabbudaat</h1>
+                <p className="mt-1 text-sm text-white/80">What the zaereen wrote for araz in Huzurala TUS — from the QR code on the itinerary letter and the slip.</p>
+                <a href={FORM_URL} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-[#f5d78e] hover:underline">Open the guests' form <ExternalLink className="size-3.5" /></a>
+            </header>
+            <div className="flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-3 shadow-sm">
+                <label className="grid gap-1 text-xs font-semibold">From<Input type="date" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></label>
+                <label className="grid gap-1 text-xs font-semibold">To<Input type="date" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></label>
+                <label className="relative grid gap-1 text-xs font-semibold">Search<Search className="pointer-events-none absolute bottom-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="ITS, saheb or dua" value={q} onChange={e => setQ(e.target.value)} /></label>
+                <div className="ml-auto flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={!shown.length} onClick={csv}><Download className="size-4" />Excel (CSV)</Button></div>
+            </div>
+            {list.error ? <p className="text-sm text-destructive">{String((list.error as Error).message || list.error)}</p> : null}
+            <div className="grid gap-3 sm:grid-cols-3">
+                {[['🕋', 'Tawaf', tawafN], ['📿', 'Duas & Khatmul Quran', duaN], ['👤', 'Zaereen (ITS)', people]].map(([i, l, n]) => (
+                    <div key={String(l)} className="rounded-2xl border bg-card p-4 shadow-sm"><div className="text-sm text-muted-foreground">{i} {l}</div><div className="text-3xl font-bold tabular-nums">{Number(n).toLocaleString('en-US')}</div></div>))}
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+                <Card title="Tawaf — for which saheb" icon="🕋" unit="tawaf" list={tawaf} />
+                <Card title="Duas & Khatmul Quran" icon="📿" unit="times" list={duas} />
+            </div>
+            <section className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
+                <table className="w-full text-sm">
+                    <thead className="bg-[#0b1020] text-[#f5d78e]"><tr>{['Date', 'ITS', 'Kind', 'For / Dua', 'Count', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
+                    <tbody>{list.isLoading ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">Loading…</td></tr>
+                        : !shown.length ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No entries in these dates.</td></tr>
+                        : shown.map(x => <tr key={x.id} className="border-t">
+                            <td className="whitespace-nowrap px-3 py-1.5">{x.day} <span className="text-xs text-muted-foreground">{hm(x.at)}</span></td>
+                            <td className="px-3 py-1.5 font-mono">{x.its}</td>
+                            <td className="px-3 py-1.5">{x.kind === 'tawaf' ? '🕋 Tawaf' : '📿 Dua'}</td>
+                            <td className="px-3 py-1.5">{x.kind === 'tawaf' ? x.saheb : x.dua}</td>
+                            <td className="px-3 py-1.5 font-bold tabular-nums">{x.count}</td>
+                            <td className="px-1 text-right">{list.data?.can_edit && <Button size="icon" variant="ghost" aria-label="Remove entry" onClick={() => void remove(x).catch(e => alert(e?.message || e))}><Trash2 className="size-4" /></Button>}</td>
+                        </tr>)}</tbody>
+                </table>
+            </section>
+        </div>
+    );
+}

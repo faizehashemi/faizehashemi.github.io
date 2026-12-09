@@ -508,7 +508,8 @@ async function route(req, env) {
     { const mm = p.match(/^\/api\/public\/signage\/media\/([a-z0-9]{8,32})$/); if (mm && (m === 'GET' || m === 'HEAD')) return getMedia(req, env, mm[1]); }
     if (p === '/api/public/chat-notify' && m === 'POST') return chatNotify(req, env); // no login: guest chatbot
     if (p.startsWith('/iclock/')) return iclock(p, m, url, req, env);   // no login: ZKTeco punching machines (HR → Settings → Punching machines)
-    if (p === '/api/public/service-request' && m === 'POST') return serviceRequestIn(req, env);   // no login: the Mohammedi Makan helpline (chat.html) and the staff maintenance bot (index.html)
+    if (p === '/api/public/service-request' && m === 'POST') return serviceRequestIn(req, env);
+    { const pf = p.match(/^\/api\/public\/forms\/([12])$/); if (pf && m === 'POST') return publicFormIn(req, env, Number(pf[1])); }   // no login: pms.raajsoftware.com/makkah/forms/1 (challenges) and /2 (taabbudaat)   // no login: the Mohammedi Makan helpline (chat.html) and the staff maintenance bot (index.html)
     if (p.startsWith('/api/public/hr/')) { const r = await hrPublic(p, m, url, req, env); if (r) return r; }   // no login: the HR check-in page (PIN, selfie, location)
     { const mj = p.match(/^\/api\/ai\/jobs\/(\d+)\/report$/); if (mj && m === 'POST') return aiJobReport(req, env, mj[1]); } // GitHub workflow, shared secret
 
@@ -603,6 +604,7 @@ async function route(req, env) {
 
     if (p.startsWith('/api/laundry/')) { const r = await laundryRoute(p, m, url, req, env, me); if (r) return r; }
     if (p.startsWith('/api/services')) { const r = await servicesRoute(p, m, url, req, env, me); if (r) return r; }
+    if (p.startsWith('/api/forms')) { const r = await publicFormsRoute(p, m, url, req, env, me); if (r) return r; }
     if (p.startsWith('/api/hr/')) { const r = (await hrDevRoute(p, m, url, req, env, me)) || (await hrRoute(p, m, url, req, env, me)); if (r) return r; }
 
     if (p === '/api/buildings' && m === 'GET') return listBuildings(env);
@@ -965,7 +967,15 @@ async function reportFormsRoute(p, m, url, req, env, me) {
         const month = String(b.month || ''), form = String(b.form || '');
         if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Choose the month.');
         if (!REPORT_FORMS.includes(form)) throw new HttpError(400, 'Unknown form.');
-        const data = JSON.stringify(b.data && typeof b.data === 'object' ? b.data : {});
+        const d0 = b.data && typeof b.data === 'object' ? b.data : {};
+        if (form === 'challenges') {   // a challenge sent from the public form after this page was opened is kept (the desk's copy lacks it); one the desk removed stays removed
+            const cur = await env.DB.prepare('SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = ?').bind(site, month, form).first();
+            let old = []; try { old = JSON.parse(cur?.data || '{}').items || []; } catch { }
+            const have = new Set((d0.items || []).map(x => x && x.sid).filter(Boolean)), gone = new Set(Array.isArray(d0.gone) ? d0.gone : []);
+            const lost = old.filter(x => x && x.sid && !have.has(x.sid) && !gone.has(x.sid));
+            if (lost.length) d0.items = [...(d0.items || []), ...lost];
+        }
+        const data = JSON.stringify(d0);
         if (data.length > 300000) throw new HttpError(413, 'The form is too big.');
         await env.DB.prepare('INSERT INTO report_forms (site, month, form, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site, month, form) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
             .bind(site, month, form, data, now(), me.name).run();
@@ -1109,6 +1119,84 @@ async function serviceRequestIn(req, env) {
     const what = [v.area, v.item, v.slot].filter(Boolean).join(' · ') || v.text.slice(0, 80);
     await activityStmt(env, { id: null, name: v.source === 'staffbot' ? 'Staff bot' : 'Guest helpline' }, site, 'service', { grp: `${v.source === 'staffbot' ? '' : 'Room '}${room}${v.building ? ' · ' + v.building : ''}`, text: `🛎️ ${SVC_LABEL[kind]}: ${what}` }).run().catch(() => { });
     return json({ ok: true, id: r.meta.last_row_id });
+}
+/* ---------------- public forms (no login) ----------------
+   pms.raajsoftware.com/makkah/forms/1 — a department's challenge (department, masool, title, description, photos): kept in public_forms and added
+   to that site's Challenges form (Reports → Monthly report) of the current Misri month. /forms/2 — a guest's taabbudaat (ITS, tawaf for a saheb
+   or a dua / khatmul Quran with a count) for the araz in Huzurala TUS: Reports → Taabbudaat. Photos (≤ 4, made small in the browser) in public_form_photos. */
+const FORM_DEPTS = ['Fakkul Ehraam', 'Accounts', 'Maintenance', 'IT', 'Accommodation', 'Transport', 'Public Relations', 'Mawaid', 'Research & Development', 'Warehouses', 'General Management', 'Housekeeping'];
+const FORM_MASOOL = ['Shk Saifuddin Mutawwif', 'Shk Zohair Indorewala', 'Shk Murtaza Nagpurwala', 'Shk Murtaza Morbiwala', 'Shk Yusuf Shajapurwala', 'Shk Huzaifa Raghib'];
+/** the Misri (Fatimid tabular) Hijri month of a day "YYYY-MM-DD" as "1448-06" — the same calendar as pms/app/core/hijri.js */
+function misriMonth(day) {
+    const [Y, M, D] = day.split('-').map(Number);
+    let y = Y, m = M; if (m < 3) { y -= 1; m += 12; }
+    const a = Math.floor(y / 100), b = 2 - a + Math.floor(a / 4);
+    let days = Math.floor(Math.floor(365.25 * (y + 4716)) + Math.floor(30.6001 * (m + 1)) + D + b - 1524.5 - 1948083.5);
+    const CYC = [354, 708, 1063, 1417, 1771, 2126, 2480, 2834, 3189, 3543, 3898, 4252, 4606, 4961, 5315, 5669, 6024, 6378, 6732, 7087, 7441, 7796, 8150, 8504, 8859, 9213, 9567, 9922, 10276, 10631];
+    const MON = [30, 59, 89, 118, 148, 177, 207, 236, 266, 295, 325];
+    const cycles = Math.floor(days / 10631); days -= cycles * 10631;
+    let yy = 0; while (days > CYC[yy]) yy++;
+    if (yy > 0) days -= CYC[yy - 1];
+    let mm = 0; while (days > MON[mm]) mm++;
+    return `${30 * cycles + yy}-${String(mm + 1).padStart(2, '0')}`;
+}
+async function publicFormIn(req, env, form) {
+    const ip = req.headers.get('CF-Connecting-IP') || 'x';
+    const key = `form|${ip}`, f = await env.DB.prepare('SELECT n, until FROM hr_pin_fails WHERE key = ?').bind(key).first();
+    const win = new Date(Date.now() - 10 * 60e3).toISOString();
+    const n = f && f.until && f.until > win ? f.n + 1 : 1;   // at most 30 forms in 10 minutes from one address
+    await env.DB.prepare('INSERT INTO hr_pin_fails (key, n, until) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET n = excluded.n, until = excluded.until').bind(key, n, n === 1 ? now() : f.until).run();
+    if (n > 30) throw new HttpError(429, 'Too many forms sent — please wait a few minutes.');
+    const b = await body(req);
+    const site = SITES[b.site] ? b.site : 'makkah', at = now(), day = riyadhNow().slice(0, 10);
+    let data, photos = [];
+    if (form === 1) {
+        const dept = FORM_DEPTS.find(x => x === b.dept), masool = FORM_MASOOL.find(x => x === b.masool);
+        if (!dept) throw new HttpError(400, 'Choose your department.');
+        if (!masool) throw new HttpError(400, 'Choose the masool.');
+        const title = text(b.title, 150), description = text(b.description, 4000);
+        if (!title) throw new HttpError(400, 'Write a title.');
+        photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 4).map(x => lostPic(x, 900e3)).filter(Boolean);
+        data = { dept, masool, title, description };
+    } else {
+        const its = String(b.its || '').replace(/\D/g, '');
+        if (!/^\d{8}$/.test(its)) throw new HttpError(400, 'The ITS number has 8 digits.');
+        const kind = b.kind === 'tawaf' ? 'tawaf' : b.kind === 'dua' ? 'dua' : '';
+        if (!kind) throw new HttpError(400, 'Choose Tawaf or Duas & Khatmul Quran.');
+        const count = Math.round(Number(b.count));
+        if (!Number.isFinite(count) || count < 1 || count > 100000) throw new HttpError(400, 'Enter how many.');
+        if (kind === 'tawaf') { const saheb = text(b.saheb, 150); if (!saheb) throw new HttpError(400, 'Write for whom the tawaf was done.'); data = { its, kind, count, saheb }; }
+        else { const dua = text(b.dua, 150); if (!dua) throw new HttpError(400, 'Write the name of the dua.'); data = { its, kind, count, dua }; }
+    }
+    const r = await env.DB.prepare('INSERT INTO public_forms (site, form, data, photos, day, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(site, form, JSON.stringify(data), photos.length, day, at, ip).run();
+    const id = r.meta.last_row_id;
+    if (photos.length) await env.DB.batch(photos.map((ph, i) => env.DB.prepare('INSERT INTO public_form_photos (sub_id, n, photo) VALUES (?, ?, ?)').bind(id, i, ph)));
+    if (form === 1) {   // into the Challenges form of this Misri month
+        const month = misriMonth(day);
+        const cur = await env.DB.prepare(`SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = 'challenges'`).bind(site, month).first();
+        let d = {}; try { d = JSON.parse(cur?.data || '{}') || {}; } catch { }
+        d.items = [...(d.items || []).filter(x => x && Object.values(x).some(v => String(v ?? '').trim())), { dept: data.dept, masool: data.masool, challenge: [data.title, data.description].filter(Boolean).join('\n'), resolution: '', sid: id, photos: photos.length, at }];
+        await env.DB.prepare(`INSERT INTO report_forms (site, month, form, data, updated_at, updated_by) VALUES (?, ?, 'challenges', ?, ?, ?) ON CONFLICT(site, month, form) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+            .bind(site, month, JSON.stringify(d), at, `Form · ${data.dept}`).run();
+        await activityStmt(env, { id: null, name: `Challenges form · ${data.dept}` }, site, 'service', { grp: data.masool, text: `⚠️ Challenge: ${data.title}` }).run().catch(() => { });
+    }
+    return json({ ok: true, id });
+}
+async function publicFormsRoute(p, m, url, req, env, me) {
+    if (p === '/api/forms' && m === 'GET') {
+        const site = lostRead(me, url.searchParams.get('site')), form = Number(url.searchParams.get('form')) || 2;
+        const from = hrDay(url.searchParams.get('from')) || '0000', to = hrDay(url.searchParams.get('to')) || '9999';
+        const { results } = await env.DB.prepare('SELECT id, form, data, photos, day, created_at FROM public_forms WHERE site = ? AND form = ? AND day BETWEEN ? AND ? ORDER BY id DESC LIMIT 5000').bind(site, form, from, to).all();
+        return json({ items: results.map(r => { let d = {}; try { d = JSON.parse(r.data); } catch { } return { id: r.id, form: r.form, day: r.day, at: r.created_at, photos: r.photos, ...d }; }), can_edit: (() => { try { assertWrite(me, site); return true; } catch { return false; } })() });
+    }
+    const mm = /^\/api\/forms\/(\d+)(\/photos)?$/.exec(p);
+    if (!mm) return null;
+    const r = await env.DB.prepare('SELECT id, site FROM public_forms WHERE id = ?').bind(Number(mm[1])).first();
+    if (!r) throw new HttpError(404, 'Not found.');
+    lostRead(me, r.site);
+    if (mm[2] && m === 'GET') { const { results } = await env.DB.prepare('SELECT photo FROM public_form_photos WHERE sub_id = ? ORDER BY n').bind(r.id).all(); return json({ photos: results.map(x => x.photo) }); }
+    if (!mm[2] && m === 'DELETE') { assertWrite(me, r.site); await env.DB.batch([env.DB.prepare('DELETE FROM public_form_photos WHERE sub_id = ?').bind(r.id), env.DB.prepare('DELETE FROM public_forms WHERE id = ?').bind(r.id)]); return json({ ok: true }); }
+    return null;
 }
 const rowToSvc = (r) => ({ ...r, photo: undefined, ip: undefined, has_photo: !!r.has_photo, history: (() => { try { return JSON.parse(r.history || '[]'); } catch { return []; } })() });
 async function svcSet(env, r, status, by, note = '', staffId = null) {

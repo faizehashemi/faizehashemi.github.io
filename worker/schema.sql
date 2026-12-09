@@ -609,3 +609,11 @@ CREATE INDEX IF NOT EXISTS access_otps_desk ON access_otps (desk_id, created_at)
 CREATE TABLE IF NOT EXISTS report_forms (site TEXT NOT NULL, month TEXT NOT NULL, form TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT, updated_by TEXT, PRIMARY KEY (site, month, form));
 -- the Menu Card's menu of each day (kept on the server, for the Daily Menu report form)
 CREATE TABLE IF NOT EXISTS menu_days (site TEXT NOT NULL, day TEXT NOT NULL, lunch TEXT, dinner TEXT, updated_at TEXT, updated_by TEXT, PRIMARY KEY (site, day));
+
+-- Public forms (no login): pms.raajsoftware.com/<site>/forms/1 = a department's challenge (also added to the Challenges monthly form),
+-- /forms/2 = a guest's taabbudaat (ITS, tawaf / dua with a count). Photos of form 1 (data URLs, made small in the browser) apart.
+CREATE TABLE IF NOT EXISTS public_forms (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, form INTEGER NOT NULL, data TEXT NOT NULL, photos INTEGER NOT NULL DEFAULT 0,
+    day TEXT NOT NULL, created_at TEXT NOT NULL, ip TEXT);
+CREATE INDEX IF NOT EXISTS public_forms_site ON public_forms (site, form, day);
+CREATE TABLE IF NOT EXISTS public_form_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, sub_id INTEGER NOT NULL, n INTEGER NOT NULL, photo TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS public_form_photos_sub ON public_form_photos (sub_id);

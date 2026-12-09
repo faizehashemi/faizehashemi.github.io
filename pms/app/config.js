@@ -29,7 +29,7 @@ export const DEFAULT_SITE = 'makkah';
 // The menu bar, router and page frame as React (react/src/shell) instead of core/nav.js + legacy-shell.js. On for everybody since 2026-11-02 (approved after staging);
 // one browser: localStorage pms_react_shell = 1 (on) / 0 (off); one visit: ?shell=react / ?shell=legacy in the address (see main.js).
 export const REACT_SHELL = true;
-export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','grouping','group-export','kg','mawaid','timeline','grid','checkins','transport','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
+export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','grouping','group-export','kg','mawaid','timeline','grid','checkins','transport','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
 
 // Every page. `key` is its default Alt+<key> shortcut (each browser can change them in Settings);
 // `hint` shows in the menus.
@@ -74,6 +74,7 @@ export const VIEWS = [
     { id: 'mr-elaqaat', label: 'Elaqaat Amma', title: 'Elaqaat Amma', hint: 'علاقات عامة — agenda, people met and the result' },
     { id: 'mr-nonregular', label: 'Non-regular work', title: 'Non-regular Work', hint: 'غير دائمي كامو — department, start, expected end, work this month' },
     { id: 'mr-challenges', label: 'Challenges', title: 'Challenges', hint: 'تحديات — department, challenge and resolution' },
+    { id: 'mr-taabbudaat', label: 'Taabbudaat', title: 'Taabbudaat', hint: 'Guests’ tawaf, duas and khatmul Quran for araz in Huzurala TUS — from the QR on the itinerary and slip' },
     { id: 'changelog',    label: 'Change log',         title: 'Change Log',            hint: 'Every deployed change, by feature or day by day' },
     { id: 'setup',        label: 'Setup',              title: 'Setup',                 hint: 'This desk, old data upload, desk logins' },
     { id: 'laundry',      label: 'Laundry POS',        title: 'Laundry POS',           hint: 'New bill, staff only, building linen, logs, pending cash' },
@@ -102,7 +103,7 @@ export const NAV = [
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },
     { id: 'accounts', label: 'Accounts',     views: ['pending-checkouts', 'building-hisaab', 'passport'] },
     { id: 'hr',      label: 'HRM',           views: ['hr'] },
-    { id: 'reports', label: 'Reports',       views: ['reports', 'mr-summary', 'mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges'] },
+    { id: 'reports', label: 'Reports',       views: ['reports', 'mr-summary', 'mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges', 'mr-taabbudaat'] },
     { id: 'data',   label: 'Data',           views: ['slip-search', 'ums', 'admin', 'setup', 'performance', 'backups', 'changelog'] },
 ];
 

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0b1020">
+    <title>Taabbudaat · Faiz e Hashemi</title>
+    <!--
+      Public form 2 (no PMS login): https://pms.raajsoftware.com/makkah/forms/2 — a guest (zaereen) writes their taabbudaat for the araz in
+      Huzurala TUS: ITS (8 digits), then Tawaf (how many, for which saheb) or Duas & Khatmul Quran (the dua, how many). The QR code on the
+      itinerary letter and the slip opens this page (app/core/forms-qr.js). worker.js publicFormIn keeps it; the PMS shows them in
+      Reports → Taabbudaat. The site is the first part of the address (makkah / medina).
+    -->
+    <style>
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { margin: 0; min-height: 100%; background: #0b1020; color: #1c1917; font: 17px/1.45 system-ui, "Segoe UI", sans-serif; }
+        main { max-width: 520px; margin: 0 auto; padding: 18px 14px 48px; }
+        header { text-align: center; color: #f5d78e; margin: 6px 0 16px; }
+        header .org { letter-spacing: .25em; font-size: 12px; text-transform: uppercase; opacity: .85; }
+        header h1 { margin: 4px 0 2px; font: 700 30px Georgia, "Times New Roman", serif; color: #fff; }
+        header p { margin: 0; font-size: 15px; }
+        form, .done { background: #fffdf8; border-radius: 18px; padding: 18px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
+        label { display: block; font-weight: 700; font-size: 15px; margin: 16px 0 6px; color: #2b2217; }
+        label:first-child { margin-top: 0; }
+        label small { font-weight: 400; color: #78716c; }
+        input { width: 100%; font: inherit; padding: 12px; border: 1.5px solid #d6c7a1; border-radius: 12px; background: #fff; color: #1c1917; }
+        input:focus { outline: none; border-color: #b8892a; box-shadow: 0 0 0 3px rgba(212,175,55,.25); }
+        #its { font-size: 22px; letter-spacing: .2em; text-align: center; font-variant-numeric: tabular-nums; }
+        .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .kinds button { padding: 16px 8px; border: 2px solid #e2d3ac; border-radius: 14px; background: #fff; font: 700 16px system-ui, sans-serif; color: #2b2217; cursor: pointer; }
+        .kinds button span { display: block; font-size: 30px; margin-bottom: 4px; }
+        .kinds button[aria-pressed=true] { border-color: #b8892a; background: #fdf3d6; box-shadow: 0 0 0 3px rgba(212,175,55,.3); }
+        .count { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; }
+        .count button { font: 700 24px system-ui, sans-serif; border: 1.5px solid #d6c7a1; border-radius: 12px; background: #fff; cursor: pointer; }
+        .count input { text-align: center; font-size: 22px; }
+        .send { width: 100%; margin-top: 22px; padding: 15px; font: 700 18px system-ui, sans-serif; color: #0b1020; background: linear-gradient(#f5d78e, #d4af37); border: 0; border-radius: 14px; cursor: pointer; }
+        .send:disabled { opacity: .6; }
+        .err { color: #b91c1c; font-weight: 600; margin-top: 12px; min-height: 1em; }
+        .done { text-align: center; }
+        .done .tick { font-size: 54px; }
+        .done h2 { margin: 6px 0; }
+        .done button { margin-top: 14px; padding: 12px 18px; font: 600 16px system-ui, sans-serif; border: 1.5px solid #b8892a; background: #fff; border-radius: 12px; cursor: pointer; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<main>
+    <header><div class="org">Faiz e Hashemi</div><h1>Taabbudaat</h1><p>for araz in Huzurala TUS</p></header>
+    <form id="f" novalidate>
+        <label for="its">ITS number</label>
+        <input id="its" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="off" placeholder="8 digits">
+        <label>What did you do?</label>
+        <div class="kinds" role="group" aria-label="Kind">
+            <button type="button" data-k="tawaf" aria-pressed="false"><span>🕋</span>Tawaf</button>
+            <button type="button" data-k="dua" aria-pressed="false"><span>📿</span>Duas &amp; Khatmul Quran</button>
+        </div>
+        <div id="tawaf" hidden>
+            <label for="tcount">Number of tawaf</label>
+            <div class="count"><button type="button" data-step="-1" data-for="tcount">−</button><input id="tcount" type="number" inputmode="numeric" min="1" value="1"><button type="button" data-step="1" data-for="tcount">+</button></div>
+            <label for="saheb">For which saheb <small>— write the name</small></label>
+            <input id="saheb" list="sahebs" maxlength="150" autocomplete="off" placeholder="e.g. Syedna Mufaddal Saifuddin TUS">
+            <datalist id="sahebs"><option value="Syedna Mufaddal Saifuddin TUS"><option value="Syedi Fakhruddin al-Shaheed"></datalist>
+        </div>
+        <div id="dua" hidden>
+            <label for="duaname">Name of the dua</label>
+            <input id="duaname" list="duas" maxlength="150" autocomplete="off" placeholder="e.g. Dua e Kamil, Dua Nasre wal Mahaba">
+            <datalist id="duas"><option value="Dua e Kamil"><option value="Dua Nasre wal Mahaba"><option value="Khatmul Quran"></datalist>
+            <label for="dcount">How many times</label>
+            <div class="count"><button type="button" data-step="-1" data-for="dcount">−</button><input id="dcount" type="number" inputmode="numeric" min="1" value="1"><button type="button" data-step="1" data-for="dcount">+</button></div>
+        </div>
+        <button class="send" type="submit" id="send">Send</button>
+        <div class="err" id="err" role="alert"></div>
+    </form>
+    <div class="done" id="done" hidden><div class="tick">🤲</div><h2>Shukran</h2><p id="doneText">Your taabbudaat was written for the araz.</p><button type="button" id="again">Add more</button></div>
+</main>
+<script type="module">
+import { API_URL } from '../../app/config.js';
+const api = (() => { try { return localStorage.getItem('pms_api_url') || API_URL; } catch { return API_URL; } })().replace(/\/+$/, '');
+const site = location.pathname.split('/').filter(Boolean)[0] === 'medina' ? 'medina' : 'makkah';
+const $ = (id) => document.getElementById(id);
+let kind = '';
+try { $('its').value = localStorage.getItem('form2_its') || ''; } catch { }
+$('its').addEventListener('input', () => { $('its').value = $('its').value.replace(/\D/g, '').slice(0, 8); });
+document.querySelectorAll('.kinds button').forEach(b => b.addEventListener('click', () => {
+    kind = b.dataset.k;
+    document.querySelectorAll('.kinds button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    $('tawaf').hidden = kind !== 'tawaf'; $('dua').hidden = kind !== 'dua'; $('err').textContent = '';
+}));
+document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { const i = $(b.dataset.for); i.value = Math.max(1, (Number(i.value) || 0) + Number(b.dataset.step)); }));
+$('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    const its = $('its').value.trim();
+    const b = kind === 'tawaf' ? { site, its, kind, count: Number($('tcount').value), saheb: $('saheb').value.trim() } : { site, its, kind, count: Number($('dcount').value), dua: $('duaname').value.trim() };
+    const err = !/^\d{8}$/.test(its) ? 'The ITS number has 8 digits.' : !kind ? 'Choose Tawaf or Duas & Khatmul Quran.' : !(b.count >= 1) ? 'Enter how many.'
+        : kind === 'tawaf' && !b.saheb ? 'Write for which saheb.' : kind === 'dua' && !b.dua ? 'Write the name of the dua.' : '';
+    $('err').textContent = err; if (err) return;
+    $('send').disabled = true; $('send').textContent = 'Sending…';
+    try {
+        const r = await fetch(`${api}/api/public/forms/2`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || `Could not send (${r.status}).`);
+        try { localStorage.setItem('form2_its', its); } catch { }
+        $('doneText').textContent = kind === 'tawaf' ? `${b.count} tawaf for ${b.saheb} — written for the araz.` : `${b.dua} × ${b.count} — written for the araz.`;
+        $('f').hidden = true; $('done').hidden = false; window.scrollTo(0, 0);
+    } catch (x) { $('err').textContent = x.message || 'Could not send — check the internet and try again.'; }
+    finally { $('send').disabled = false; $('send').textContent = 'Send'; }
+});
+$('again').addEventListener('click', () => { $('saheb').value = ''; $('duaname').value = ''; $('tcount').value = 1; $('dcount').value = 1; $('done').hidden = true; $('f').hidden = false; });
+</script>
+</body>
+</html>

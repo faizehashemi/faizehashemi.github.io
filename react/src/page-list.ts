@@ -23,6 +23,7 @@ export const PAGES: Record<string, () => Promise<PageModule>> = {
     'mr-elaqaat': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-elaqaat'] })),
     'mr-nonregular': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-nonregular'] })),
     'mr-challenges': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-challenges'] })),
+    'mr-taabbudaat': () => import('@/pages/taabbudaat/TaabbudaatPage'),
     hr: () => import('@/pages/hr/HrPage'),
     'lost-found': () => import('@/pages/lost-found/LostFoundPage'),
     services: () => import('@/pages/services/ServicesPage'),

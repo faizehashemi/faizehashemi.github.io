@@ -199,6 +199,7 @@ function Downloads({ disabled, title, sheets }: { disabled: boolean; title: stri
 function FormPage({ view }: { view: string }) {
     const { site, siteId } = useSite();
     const { cloud } = useCore() as any;
+    const guard = useGuard();
     const { info, set } = useHijriMonth();
     const def = formOfView(siteId, view);
     const can = useCanWrite(siteId);
@@ -228,7 +229,10 @@ function FormPage({ view }: { view: string }) {
     const setRows = (d: number, fn: (rows: Row[]) => Row[]) => update(x => { const days = x.days || (x.days = {}); const cur = dayRows(x, auto, d).rows.map(r => ({ ...r })); days[d] = fn(cur); return x; });
     const backToAuto = (d: number) => update(x => { if (x.days) delete x.days[d]; return x; });
     const setItem = (i: number, key: string, v: string) => update(x => { const it = x.items || (x.items = []); while (it.length <= i) it.push({}); it[i] = { ...it[i], [key]: v }; return x; });
-    const delItem = (i: number) => update(x => { (x.items || []).splice(i, 1); return x; });
+    // a row sent from the public form (sid) that is removed is remembered as gone, so the server does not put it back (worker report-forms PUT)
+    const delItem = (i: number) => update(x => { const [r] = (x.items || []).splice(i, 1); if (r?.sid) (x as Any).gone = [...((x as Any).gone || []), r.sid]; return x; });
+    const [pics, setPics] = useState<string[] | null>(null);
+    const showPics = (sid: number) => { setPics([]); void (guard(cloud.request('GET', `/api/forms/${sid}/photos`)) as Promise<Any>).then(r => setPics(r.photos || []), e => { setPics(null); alert(e?.message || e); }); };
 
     const numFoot = (key: string) => info ? info.days.reduce((s, x) => s + (Number(cell(D, auto, x.d, key).v) || 0), 0) : 0;
     const ro = !can || !data;
@@ -275,11 +279,17 @@ function FormPage({ view }: { view: string }) {
                     {def.shape === 'list' && <table className="w-full text-sm">
                         <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-10 px-3 py-2 text-left">#</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="w-12" /></tr></thead>
                         <tbody>{Array.from({ length: Math.max((D.items || []).length + 1, def.blankRows || 1) }, (_, i) => { const r = (D.items || [])[i] || {}; return <tr key={i} className={cn('border-t', i % 2 === 1 && 'bg-muted/30')}>
-                            <th className="px-3 py-1 text-left align-top">{i + 1}</th>
+                            <th className="px-3 py-1 text-left align-top">{i + 1}{r.sid && <div className="mt-1 whitespace-nowrap text-[10px] font-normal text-muted-foreground" title="Sent from the public form">📝 form</div>}
+                                {r.sid && Number(r.photos) > 0 && <button type="button" className="mt-0.5 whitespace-nowrap text-xs font-semibold text-amber-700 hover:underline" onClick={() => showPics(Number(r.sid))}>📷 {r.photos}</button>}</th>
                             {def.cols.map(c => <td key={c.key} className="px-1.5 py-1 align-top"><Field kind={c.kind} label={`${c.label} ${i + 1}`} value={r[c.key] || ''} disabled={ro} onChange={v => setItem(i, c.key, v)} /></td>)}
                             <td className="px-1 align-top">{i < (D.items || []).length && can && <Button size="icon" variant="ghost" aria-label="Remove row" onClick={() => delItem(i)}><Trash2 className="size-4" /></Button>}</td>
                         </tr>; })}</tbody>
                     </table>}
+                    <Dialog open={pics !== null} onOpenChange={o => { if (!o) setPics(null); }}>
+                        <DialogContent className="max-h-[92vh] max-w-3xl overflow-auto"><DialogHeader><DialogTitle>Photos</DialogTitle><DialogDescription className="sr-only">Photos sent with the challenge</DialogDescription></DialogHeader>
+                            {pics && !pics.length ? <p className="text-sm text-muted-foreground">Loading…</p> : <div className="grid gap-3 sm:grid-cols-2">{(pics || []).map((p, k) => <a key={k} href={p} target="_blank" rel="noreferrer"><img src={p} alt={`Photo ${k + 1}`} className="w-full rounded-lg border" /></a>)}</div>}
+                        </DialogContent>
+                    </Dialog>
                     {def.shape === 'list' && can && <div className="border-t p-2"><Button size="sm" variant="ghost" onClick={() => update(x => { (x.items || (x.items = [])).push({}); return x; })}><Plus className="size-4" />Add a row</Button></div>}
                 </div>)}
         </div>

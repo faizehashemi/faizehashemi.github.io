@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Taabbudaat — QR poster (A4)</title>
+    <!--
+      A4 portrait poster to print and put on display: the QR code of the guests' Taabbudaat form (forms/2.html, app/core/forms-qr.js).
+      https://pms.raajsoftware.com/makkah/forms/poster — press Print (or Ctrl+P), A4, margins None, Background graphics on.
+    -->
+    <style>
+        @page { size: A4 portrait; margin: 0; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; background: #6b6355; }
+        body { font-family: Georgia, "Times New Roman", serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        .bar { display: flex; justify-content: center; gap: 10px; padding: 12px; font: 15px system-ui, sans-serif; color: #fff; }
+        .bar button { font: 600 15px system-ui, sans-serif; padding: 9px 18px; border-radius: 10px; border: 0; background: #f5d78e; cursor: pointer; }
+        .page { width: 210mm; height: 297mm; margin: 0 auto 20px; position: relative; overflow: hidden; color: #f8f1df;
+            background: radial-gradient(120% 70% at 50% 0%, #2a3358 0%, #0b1020 55%, #070a15 100%); }
+        /* gold double frame with corner ornaments */
+        .frame { position: absolute; inset: 9mm; border: 1.2mm solid #d4af37; border-radius: 4mm; }
+        .frame::after { content: ''; position: absolute; inset: 2.2mm; border: .35mm solid rgba(245,215,142,.7); border-radius: 2.5mm; }
+        .corner { position: absolute; width: 22mm; height: 22mm; color: #d4af37; }
+        .corner svg { width: 100%; height: 100%; }
+        .c1 { top: 5mm; left: 5mm; } .c2 { top: 5mm; right: 5mm; transform: scaleX(-1); } .c3 { bottom: 5mm; left: 5mm; transform: scaleY(-1); } .c4 { bottom: 5mm; right: 5mm; transform: scale(-1); }
+        /* faint geometric star pattern behind */
+        .pattern { position: absolute; inset: 0; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cg fill='none' stroke='%23f5d78e' stroke-width='1'%3E%3Cpath d='M30 4l7 19 19 7-19 7-7 19-7-19-19-7 19-7z'/%3E%3Crect x='17' y='17' width='26' height='26' transform='rotate(45 30 30)'/%3E%3C/g%3E%3C/svg%3E"); background-size: 18mm 18mm; }
+        .in { position: absolute; inset: 18mm 16mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
+        .org { font: 600 10pt system-ui, sans-serif; letter-spacing: .45em; text-transform: uppercase; color: #f5d78e; margin-top: 4mm; }
+        .ar { font-size: 30pt; color: #f5d78e; margin: 5mm 0 0; direction: rtl; font-family: "Al-Kanz", "Traditional Arabic", "Amiri", serif; }
+        h1 { margin: 1mm 0 0; font-size: 50pt; font-weight: 700; letter-spacing: .02em; color: #fff; line-height: 1; }
+        .rule { display: flex; align-items: center; gap: 4mm; color: #d4af37; margin: 5mm 0 4mm; font-size: 14pt; }
+        .rule::before, .rule::after { content: ''; width: 38mm; height: .4mm; background: linear-gradient(90deg, transparent, #d4af37, transparent); }
+        .sub { font-size: 17pt; font-style: italic; color: #f5d78e; margin: 0; }
+        .qrbox { margin: 9mm 0 0; padding: 6mm; background: #fff; border-radius: 6mm; box-shadow: 0 0 0 1.5mm #d4af37, 0 0 0 3mm rgba(212,175,55,.25), 0 6mm 18mm rgba(0,0,0,.5); }
+        .qrbox svg { display: block; }
+        .scan { margin: 8mm 0 0; font: 700 17pt system-ui, sans-serif; color: #fff; display: flex; align-items: center; gap: 3mm; }
+        .scan span { display: inline-grid; place-items: center; width: 10mm; height: 10mm; border-radius: 50%; background: #d4af37; color: #0b1020; font-size: 14pt; }
+        .items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; width: 100%; margin: 8mm 0 0; }
+        .items div { border: .4mm solid rgba(212,175,55,.55); border-radius: 3.5mm; padding: 3.5mm 2mm; background: rgba(255,255,255,.04); font: 600 12.5pt system-ui, sans-serif; color: #fff; }
+        .items b { display: block; font-size: 22pt; margin-bottom: 1mm; }
+        .steps { margin: 7mm 0 0; font: 12pt/1.6 system-ui, sans-serif; color: #e9dfc6; }
+        .steps b { color: #f5d78e; }
+        .url { margin-top: auto; font: 11pt system-ui, sans-serif; color: #b9ab86; letter-spacing: .04em; }
+        @media print { html, body { background: none; } .bar { display: none; } .page { margin: 0; } }
+    </style>
+</head>
+<body>
+<div class="bar">A4 poster · print with margins <b>None</b> and <b>Background graphics</b> on <button type="button" onclick="print()">🖨 Print</button></div>
+<div class="page">
+    <div class="pattern"></div>
+    <div class="frame"></div>
+    <div class="corner c1"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 38V14Q2 2 14 2h24"/><path d="M8 38V18Q8 8 18 8h20"/><circle cx="14" cy="14" r="3.2" fill="currentColor"/></svg></div>
+    <div class="corner c2"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 38V14Q2 2 14 2h24"/><path d="M8 38V18Q8 8 18 8h20"/><circle cx="14" cy="14" r="3.2" fill="currentColor"/></svg></div>
+    <div class="corner c3"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 38V14Q2 2 14 2h24"/><path d="M8 38V18Q8 8 18 8h20"/><circle cx="14" cy="14" r="3.2" fill="currentColor"/></svg></div>
+    <div class="corner c4"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2 38V14Q2 2 14 2h24"/><path d="M8 38V18Q8 8 18 8h20"/><circle cx="14" cy="14" r="3.2" fill="currentColor"/></svg></div>
+    <div class="in">
+        <div class="org">Faiz e Hashemi · Makkah</div>
+        <div class="ar">تعبدات</div>
+        <h1>Taabbudaat</h1>
+        <div class="rule">✦</div>
+        <p class="sub">for araz in Huzurala TUS</p>
+        <div class="qrbox" id="qr"></div>
+        <div class="scan"><span>📷</span>Scan with your phone camera</div>
+        <div class="items"><div><b>🕋</b>Tawaf</div><div><b>📿</b>Duas</div><div><b>📖</b>Khatmul Quran</div></div>
+        <div class="steps">Enter your <b>ITS number</b> · choose <b>Tawaf</b> or <b>Duas &amp; Khatmul Quran</b><br>write for which saheb or which dua, and how many — then <b>Send</b></div>
+        <div class="url">pms.raajsoftware.com/makkah/forms/2</div>
+    </div>
+</div>
+<script type="module">
+import { taabbudaatQr } from '../../app/core/forms-qr.js';
+document.getElementById('qr').innerHTML = taabbudaatQr('92mm');
+</script>
+</body>
+</html>

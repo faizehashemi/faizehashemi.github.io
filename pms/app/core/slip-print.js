@@ -10,6 +10,7 @@ import { arriveMode, leaveMode } from './travel-mode.js';
 import { loadScript } from './lib.js';
 import { loadSettings, DEFAULTS } from './settings.js';
 import { getPrefs } from './prefs.js';
+import { taabbudaatQr } from './forms-qr.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function ymdToDMY(ymd) { if (!ymd) return ''; const [y, m, d] = ymd.split('-'); return `${d}/${m}/${y}`; }
@@ -69,6 +70,9 @@ const ADMIN_BOX = `<table class="grid pair slip-adm" style="margin-top:2mm"><tbo
       <td style="height:13mm;vertical-align:bottom!important;font-size:8px!important;color:#666">Stamp / Sign</td></tr></tbody></table>`;
 const SLIP_NOTE = `<div class="slip-req" style="margin-top:1.5mm;border:1px dashed #111;border-left:3px solid #111;padding:1mm 1.8mm;font-size:9px;line-height:1.25;text-align:left">
       <b>Note:</b> This slip is required during Hisaab / Passport collection / Key card submission and Checkout.</div>`;
+// at the foot of every slip: the guests' Taabbudaat form (pms/makkah/forms/2) as a QR code, for the araz in Huzurala TUS
+const ARAZ_CARD = `<div class="slip-araz" style="margin-top:1.5mm;display:flex;gap:2mm;align-items:center;border:1px solid #111;border-radius:1.5mm;padding:1mm 1.8mm;text-align:left">
+      ${taabbudaatQr('15mm')}<div style="font-size:9px;line-height:1.3"><b style="font-size:10.5px">🤲 Taabbudaat — for araz in Huzurala TUS</b><br>Scan with your phone camera to write the tawaf, duas &amp; khatmul Quran you do (your ITS number is needed).</div></div>`;
 
 /** One copy of the slip; opts.admin = the printed slip (checkout box for the desk) */
 export function slipHTML(rec, rows, opts = {}) {
@@ -117,7 +121,7 @@ export function slipHTML(rec, rows, opts = {}) {
       <table class="mini"><caption>LADIES</caption><thead><tr><th>Room No</th><th>Assigned Beds</th></tr></thead><tbody>${fillRows(ladies)}</tbody></table>
     </div>
     ${noteHTML}
-    ${opts.admin ? ADMIN_BOX : ''}${SLIP_NOTE}
+    ${opts.admin ? ADMIN_BOX : ''}${SLIP_NOTE}${ARAZ_CARD}
   </div>`;
 }
 
