@@ -19,10 +19,10 @@ const key = (s: string) => nice(s).toLowerCase();
 const hm = (s: string) => (s ? new Date(s).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
 const SIPARAS = Array.from({ length: 30 }, (_, i) => i + 1);
 const sips = (x: Row): number[] => (Array.isArray(x.siparas) ? x.siparas.map(Number).filter((n: number) => n >= 1 && n <= 30) : []);
-const COUNTED: Record<string, [string, string, string]> = { tawaf: ['🕋', 'Tawaf', 'tawaf'], balagh: ['🕌', 'Balagh', 'balagh'], umra: ['🤍', 'Umra Mufradah', 'umra'] };
+const COUNTED: Record<string, [string, string]> = { tawaf: ['Tawaf', 'tawaf'], balagh: ['Balagh', 'balagh'], umra: ['Umra Mufradah', 'umra'] };
 const what = (x: Row) => (COUNTED[x.kind] ? x.saheb : x.kind === 'quran' ? `Siparaa ${sips(x).join(', ')}` : x.dua);
-const kindName = (x: Row) => (COUNTED[x.kind]?.[1] ?? (x.kind === 'quran' ? 'Khatmul Quran' : 'Dua'));
-const kindLabel = (x: Row) => `${COUNTED[x.kind]?.[0] ?? (x.kind === 'quran' ? '📖' : '📿')} ${kindName(x)}`;
+const kindName = (x: Row) => (COUNTED[x.kind]?.[0] ?? (x.kind === 'quran' ? 'Khatmul Quran' : 'Dua'));
+const kindLabel = kindName;
 // a saheb picked from the list counts by its id (dai-9, had-23 — some names come more than once); a name written by hand by its spelling
 const sahebKey = (x: Row) => (x.saheb_id ? `#${x.saheb_id}` : key(x.saheb));
 const sahebOrder = (k: string) => { const m = /^#(dai|had)-(\d+)$/.exec(k); return m ? (m[1] === 'dai' ? 0 : 100) + Number(m[2]) : 1000; };
@@ -59,7 +59,7 @@ export default function TaabbudaatPage() {
     const people = new Set(shown.map(x => x.its)).size;
 
     const remove = async (x: Row) => {
-        if (!confirm(`Remove this entry (ITS ${x.its}, ${COUNTED[x.kind] ? `${x.count} ${COUNTED[x.kind][2]}` : what(x)})? It cannot be brought back.`)) return;
+        if (!confirm(`Remove this entry (ITS ${x.its}, ${COUNTED[x.kind] ? `${x.count} ${COUNTED[x.kind][1]}` : what(x)})? It cannot be brought back.`)) return;
         await guard(cloud.request('DELETE', `/api/forms/${x.id}`));
         void qc.invalidateQueries({ queryKey: ['taabbudaat'] });
     };
@@ -68,9 +68,9 @@ export default function TaabbudaatPage() {
         const text = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = `taabbudaat_${from}_${to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     };
-    const Card = ({ title, icon, unit, list: L }: { title: string; icon: string; unit: string; list: { k: string; name: string; n: number; people: number }[] }) => (
+    const Card = ({ title, unit, list: L }: { title: string; unit: string; list: { k: string; name: string; n: number; people: number }[] }) => (
         <section className="rounded-2xl border bg-card p-4 shadow-sm">
-            <h2 className="mb-2 flex items-center gap-2 font-serif text-lg font-semibold">{icon} {title}</h2>
+            <h2 className="mb-2 flex items-center gap-2 font-serif text-lg font-semibold">{title}</h2>
             {L.length ? <table className="w-full text-sm"><tbody>{L.map(x => <tr key={x.k} className="border-t first:border-0">
                 <td className="py-1.5 pr-2">{x.name}<div className="text-xs text-muted-foreground">{x.people} {x.people === 1 ? 'person' : 'people'}</div></td>
                 <td className="py-1.5 text-right text-lg font-bold tabular-nums">{x.n.toLocaleString('en-US')} <span className="text-xs font-normal text-muted-foreground">{unit}</span></td></tr>)}</tbody></table>
@@ -82,7 +82,7 @@ export default function TaabbudaatPage() {
         <div className="mx-auto grid max-w-[1400px] gap-4 px-3 pb-12 pt-4 sm:px-5">
             <header className="relative overflow-hidden rounded-3xl bg-[radial-gradient(120%_150%_at_100%_0%,#7a5a14_0%,#0b1020_60%)] px-6 py-7 text-white shadow-xl sm:px-9">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.32em] text-[#f5d78e]">{site.label} · Reports</div>
-                <h1 className="mt-1 font-serif text-3xl font-semibold">🤲 Taabbudaat</h1>
+                <h1 className="mt-1 font-serif text-3xl font-semibold">Taabbudaat</h1>
                 <p className="mt-1 text-sm text-white/80">Makkah &amp; Madina — what the zaereen wrote for araz in Huzurala TUS: tawaf, balagh, umra mufradah and khatmul Quran. From the QR code on the itinerary letter, the helpline and the poster.</p>
                 <a href={FORM_URL} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-[#f5d78e] hover:underline">Open the guests' form <ExternalLink className="size-3.5" /></a>
             </header>
@@ -94,13 +94,13 @@ export default function TaabbudaatPage() {
             </div>
             {list.error ? <p className="text-sm text-destructive">{String((list.error as Error).message || list.error)}</p> : null}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {[['🕋', 'Tawaf', sum('tawaf')], ['🕌', 'Balagh', sum('balagh')], ['🤍', 'Umra Mufradah', sum('umra')], ['📖', 'Siparaa recited', sipN], ['👤', 'Zaereen (ITS)', people]].map(([i, l, n]) => (
-                    <div key={String(l)} className="rounded-2xl border bg-card p-4 shadow-sm"><div className="text-sm text-muted-foreground">{i} {l}</div><div className="text-3xl font-bold tabular-nums">{Number(n).toLocaleString('en-US')}</div></div>))}
+                {[['Tawaf', sum('tawaf')], ['Balagh', sum('balagh')], ['Umra Mufradah', sum('umra')], ['Siparaa recited', sipN], ['Zaereen (ITS)', people]].map(([l, n]) => (
+                    <div key={String(l)} className="rounded-2xl border bg-card p-4 shadow-sm"><div className="text-sm text-muted-foreground">{l}</div><div className="text-3xl font-bold tabular-nums">{Number(n).toLocaleString('en-US')}</div></div>))}
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
-                {Object.entries(COUNTED).map(([k, [icon, label, unit]]) => <Card key={k} title={`${label} — for which saheb`} icon={icon} unit={unit} list={counted[k]} />)}
+                {Object.entries(COUNTED).map(([k, [label, unit]]) => <Card key={k} title={`${label} — for which saheb`} unit={unit} list={counted[k]} />)}
                 <section className="rounded-2xl border bg-card p-4 shadow-sm">
-                    <h2 className="mb-1 flex items-center gap-2 font-serif text-lg font-semibold">📖 Khatmul Quran — siparaa</h2>
+                    <h2 className="mb-1 flex items-center gap-2 font-serif text-lg font-semibold">Khatmul Quran — siparaa</h2>
                     <p className="mb-3 text-sm text-muted-foreground"><b className="text-foreground">{khatms}</b> full {khatms === 1 ? 'khatm' : 'khatms'} · {sipN.toLocaleString('en-US')} siparaa by {reciters} {reciters === 1 ? 'person' : 'people'}</p>
                     <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10">{SIPARAS.map(n => (
                         <div key={n} className={'rounded-lg border px-1 py-1.5 text-center ' + (sip[n] ? 'border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950' : 'opacity-60')}>

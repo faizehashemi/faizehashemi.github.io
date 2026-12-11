@@ -27,7 +27,8 @@
         .pattern { position: absolute; inset: 0; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60' viewBox='0 0 60 60'%3E%3Cg fill='none' stroke='%23f5d78e' stroke-width='1'%3E%3Cpath d='M30 4l7 19 19 7-19 7-7 19-7-19-19-7 19-7z'/%3E%3Crect x='17' y='17' width='26' height='26' transform='rotate(45 30 30)'/%3E%3C/g%3E%3C/svg%3E"); background-size: 18mm 18mm; }
         .in { position: absolute; inset: 18mm 16mm; display: flex; flex-direction: column; align-items: center; text-align: center; }
         .org { font: 600 10pt system-ui, sans-serif; letter-spacing: .45em; text-transform: uppercase; color: #f5d78e; margin-top: 4mm; }
-        .ar { font-size: 30pt; color: #f5d78e; margin: 5mm 0 0; direction: rtl; font-family: "Al-Kanz", "Traditional Arabic", "Amiri", serif; }
+        .ar { font-size: 30pt; color: #f5d78e; margin: 5mm 0 0; direction: rtl; font-family: "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; }
+        @font-face { font-family: "AlKanzAr"; src: local("AL-KANZ"), url("../../assets/fonts/AlKanz.ttf") format("truetype"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; font-display: swap; }
         h1 { margin: 1mm 0 0; font-size: 50pt; font-weight: 700; letter-spacing: .02em; color: #fff; line-height: 1; }
         .rule { display: flex; align-items: center; gap: 4mm; color: #d4af37; margin: 5mm 0 4mm; font-size: 14pt; }
         .rule::before, .rule::after { content: ''; width: 38mm; height: .4mm; background: linear-gradient(90deg, transparent, #d4af37, transparent); }
@@ -35,17 +36,18 @@
         .qrbox { margin: 9mm 0 0; padding: 6mm; background: #fff; border-radius: 6mm; box-shadow: 0 0 0 1.5mm #d4af37, 0 0 0 3mm rgba(212,175,55,.25), 0 6mm 18mm rgba(0,0,0,.5); }
         .qrbox svg { display: block; }
         .scan { margin: 8mm 0 0; font: 700 17pt system-ui, sans-serif; color: #fff; display: flex; align-items: center; gap: 3mm; }
-        .scan span { display: inline-grid; place-items: center; width: 10mm; height: 10mm; border-radius: 50%; background: #d4af37; color: #0b1020; font-size: 14pt; }
+        .scan { letter-spacing: .04em; }
         .items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4mm; width: 94%; margin: 8mm 0 0; }
         .items div { border: .4mm solid rgba(212,175,55,.55); border-radius: 3.5mm; padding: 3.5mm 2mm; background: rgba(255,255,255,.04); font: 600 12.5pt system-ui, sans-serif; color: #fff; }
-        .items b { display: block; font-size: 22pt; margin-bottom: 1mm; }
+        .items b { display: block; font: 19pt/1.35 "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; color: #f5d78e; margin-bottom: .5mm; }
+        .rule i { width: 2.2mm; height: 2.2mm; background: #d4af37; transform: rotate(45deg); }
         .steps { margin: 7mm 0 0; font: 12pt/1.6 system-ui, sans-serif; color: #e9dfc6; }
         .steps b { color: #f5d78e; }
         @media print { html, body { background: none; } .bar { display: none; } .page { margin: 0; } }
     </style>
 </head>
 <body>
-<div class="bar">A4 poster · print with margins <b>None</b> and <b>Background graphics</b> on <button type="button" onclick="print()">🖨 Print</button></div>
+<div class="bar">A4 poster · print with margins <b>None</b> and <b>Background graphics</b> on <button type="button" onclick="print()">Print</button></div>
 <div class="page">
     <div class="pattern"></div>
     <div class="frame"></div>
@@ -57,11 +59,11 @@
         <div class="org">Faiz e Hashemi · Makkah &amp; Madina</div>
         <div class="ar">تعبدات</div>
         <h1>Taabbudaat</h1>
-        <div class="rule">✦</div>
+        <div class="rule"><i></i></div>
         <p class="sub">for araz in Huzurala TUS</p>
         <div class="qrbox" id="qr"></div>
-        <div class="scan"><span>📷</span>Scan with your phone camera</div>
-        <div class="items"><div><b>🕋</b>Tawaf</div><div><b>🕌</b>Balagh</div><div><b>🤍</b>Umra Mufradah</div><div><b>📖</b>Khatmul Quran</div></div>
+        <div class="scan">Scan with your phone camera</div>
+        <div class="items"><div><b lang="ar">طواف</b>Tawaf</div><div><b lang="ar">بلاغ</b>Balagh</div><div><b lang="ar">عمرة مفردة</b>Umra Mufradah</div><div><b lang="ar">ختم القرآن</b>Khatmul Quran</div></div>
         <div class="steps">Enter your <b>ITS number</b> · choose <b>Tawaf</b>, <b>Balagh</b>, <b>Umra Mufradah</b> or <b>Khatmul Quran</b><br>pick for which saheb, or tick the siparaa you recited — then <b>Send</b></div>
     </div>
 </div>
