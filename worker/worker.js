@@ -132,11 +132,16 @@ async function chatNotify(req, env) {
     const origin = req.headers.get('Origin') || '';
     const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
     if (!allowed.includes(origin) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) throw new HttpError(403, 'Origin not allowed');
-    if (!env.CHAT_BOT_TOKEN_1) throw new HttpError(503, 'Chat bot is not configured');
     const b = await body(req);
     const text = typeof b.text === 'string' ? b.text.trim() : '';
     if (!text) throw new HttpError(400, 'text is required');
     if (text.length > CHAT_MAX_CHARS) throw new HttpError(400, 'text is too long');
+    if (!env.CHAT_BOT_TOKEN_1) {   // the token lives in the older "chat-notify" Worker (the one chat.html used): hand the text to it
+        const r = await fetch('https://chat-notify.tkamlapur.workers.dev/', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://faizehashemi.github.io' }, body: JSON.stringify({ text }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d.ok) { console.error('chat-notify relay failed', r.status, JSON.stringify(d)); throw new HttpError(502, 'Could not reach Telegram'); }
+        return json({ ok: true });
+    }
 
     const send = (extra) => fetch(`https://api.telegram.org/bot${env.CHAT_BOT_TOKEN_1}/sendMessage`, {
         method: 'POST',
@@ -508,8 +513,8 @@ async function route(req, env) {
     { const mm = p.match(/^\/api\/public\/signage\/media\/([a-z0-9]{8,32})$/); if (mm && (m === 'GET' || m === 'HEAD')) return getMedia(req, env, mm[1]); }
     if (p === '/api/public/chat-notify' && m === 'POST') return chatNotify(req, env); // no login: guest chatbot
     if (p.startsWith('/iclock/')) return iclock(p, m, url, req, env);   // no login: ZKTeco punching machines (HR → Settings → Punching machines)
-    if (p === '/api/public/service-request' && m === 'POST') return serviceRequestIn(req, env);
-    { const pf = p.match(/^\/api\/public\/forms\/([12])$/); if (pf && m === 'POST') return publicFormIn(req, env, Number(pf[1])); }   // no login: pms.raajsoftware.com/makkah/forms/1 (challenges) and /2 (taabbudaat)   // no login: the Mohammedi Makan helpline (chat.html) and the staff maintenance bot (index.html)
+    if (p === '/api/public/service-request' && m === 'POST') return serviceRequestIn(req, env);   // no login: the Mohammedi Makan helpline (pms/helpdesk.html; the old chat.html forwards there) and the staff maintenance bot (index.html)
+    { const pf = p.match(/^\/api\/public\/forms\/([12])$/); if (pf && m === 'POST') return publicFormIn(req, env, Number(pf[1])); }   // no login: pms.raajsoftware.com/makkah/forms/1 (challenges) and /2 (taabbudaat)
     if (p.startsWith('/api/public/hr/')) { const r = await hrPublic(p, m, url, req, env); if (r) return r; }   // no login: the HR check-in page (PIN, selfie, location)
     { const mj = p.match(/^\/api\/ai\/jobs\/(\d+)\/report$/); if (mj && m === 'POST') return aiJobReport(req, env, mj[1]); } // GitHub workflow, shared secret
 
@@ -1161,12 +1166,18 @@ async function publicFormIn(req, env, form) {
     } else {
         const its = String(b.its || '').replace(/\D/g, '');
         if (!/^\d{8}$/.test(its)) throw new HttpError(400, 'The ITS number has 8 digits.');
-        const kind = b.kind === 'tawaf' ? 'tawaf' : b.kind === 'dua' ? 'dua' : '';
-        if (!kind) throw new HttpError(400, 'Choose Tawaf or Duas & Khatmul Quran.');
-        const count = Math.round(Number(b.count));
-        if (!Number.isFinite(count) || count < 1 || count > 100000) throw new HttpError(400, 'Enter how many.');
-        if (kind === 'tawaf') { const saheb = text(b.saheb, 150); if (!saheb) throw new HttpError(400, 'Write for whom the tawaf was done.'); data = { its, kind, count, saheb }; }
-        else { const dua = text(b.dua, 150); if (!dua) throw new HttpError(400, 'Write the name of the dua.'); data = { its, kind, count, dua }; }
+        const kind = b.kind === 'tawaf' ? 'tawaf' : b.kind === 'quran' ? 'quran' : '';   // duas were asked until 2026-12-11; khatmul Quran is now the siparaas recited
+        if (!kind) throw new HttpError(400, 'Choose Tawaf or Khatmul Quran.');
+        if (kind === 'tawaf') {
+            const count = Math.round(Number(b.count)), saheb = text(b.saheb, 150);
+            if (!Number.isFinite(count) || count < 1 || count > 100000) throw new HttpError(400, 'Enter how many.');
+            if (!saheb) throw new HttpError(400, 'Write for whom the tawaf was done.');
+            data = { its, kind, count, saheb };
+        } else {
+            const siparas = [...new Set((Array.isArray(b.siparas) ? b.siparas : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 30))].sort((x, y) => x - y);
+            if (!siparas.length) throw new HttpError(400, 'Tick the siparaa you recited.');
+            data = { its, kind, count: siparas.length, siparas };
+        }
     }
     const r = await env.DB.prepare('INSERT INTO public_forms (site, form, data, photos, day, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(site, form, JSON.stringify(data), photos.length, day, at, ip).run();
     const id = r.meta.last_row_id;

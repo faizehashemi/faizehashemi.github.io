@@ -5,9 +5,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useCore, useGuard, useSite } from '@/pms/PmsContext';
 
-// Reports → Taabbudaat: what the guests wrote on the public form pms.raajsoftware.com/makkah/forms/2 (the QR code on the itinerary letter and
-// the slip) — tawaf for a saheb, duas and khatmul Quran with a count — for the araz in Huzurala TUS. The totals at the top are the araz;
-// the list below has every entry (a desk can remove a wrong one). Server: GET /api/forms?form=2, DELETE /api/forms/:id.
+// Reports → Taabbudaat: what the guests wrote on the public form pms.raajsoftware.com/makkah/forms/2 (the QR code on the slip, the helpline
+// and the A4 poster) — tawaf for a saheb, or khatmul Quran: the siparaas (1–30) they recited — for the araz in Huzurala TUS. The totals at
+// the top are the araz; the list below has every entry (a desk can remove a wrong one). Server: GET /api/forms?form=2, DELETE /api/forms/:id.
+// Entries of kind 'dua' (before 2026-12-11 the form asked for duas) still show in the list.
 
 type Row = Record<string, any>;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -15,9 +16,13 @@ const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.ge
 const nice = (s: string) => String(s || '').trim().replace(/\s+/g, ' ');
 const key = (s: string) => nice(s).toLowerCase();
 const hm = (s: string) => (s ? new Date(s).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '');
+const SIPARAS = Array.from({ length: 30 }, (_, i) => i + 1);
+const sips = (x: Row): number[] => (Array.isArray(x.siparas) ? x.siparas.map(Number).filter((n: number) => n >= 1 && n <= 30) : []);
+const what = (x: Row) => (x.kind === 'tawaf' ? x.saheb : x.kind === 'quran' ? `Siparaa ${sips(x).join(', ')}` : x.dua);
+const kindLabel = (x: Row) => (x.kind === 'tawaf' ? '🕋 Tawaf' : x.kind === 'quran' ? '📖 Khatmul Quran' : '📿 Dua');
 const FORM_URL = 'https://pms.raajsoftware.com/makkah/forms/2';
 
-/** the same words written differently ("dua e kamil", "Dua E Kamil ") count together, under the spelling used most */
+/** the same name written differently ("syedna mufaddal saifuddin tus", "Syedna Mufaddal Saifuddin TUS ") counts together, under the spelling used most */
 function totals(items: Row[], field: string) {
     const m = new Map<string, { n: number; people: Set<string>; names: Map<string, number> }>();
     for (const x of items) {
@@ -39,18 +44,20 @@ export default function TaabbudaatPage() {
     const list = useQuery({ queryKey: ['taabbudaat', siteId, from, to], refetchInterval: 60_000,
         queryFn: async () => (await guard(cloud.request('GET', `/api/forms?site=makkah&form=2&from=${from}&to=${to}`))) as { items: Row[]; can_edit: boolean } });
     const items = list.data?.items ?? [];
-    const shown = useMemo(() => { const t = q.trim().toLowerCase(); return t ? items.filter(x => [x.its, x.saheb, x.dua].some(v => String(v || '').toLowerCase().includes(t))) : items; }, [items, q]);
+    const shown = useMemo(() => { const t = q.trim().toLowerCase(); return t ? items.filter(x => [x.its, x.saheb, x.dua, x.kind === 'quran' ? 'quran siparaa' : ''].some(v => String(v || '').toLowerCase().includes(t))) : items; }, [items, q]);
     const tawaf = useMemo(() => totals(shown.filter(x => x.kind === 'tawaf'), 'saheb'), [shown]);
-    const duas = useMemo(() => totals(shown.filter(x => x.kind === 'dua'), 'dua'), [shown]);
-    const tawafN = tawaf.reduce((s, x) => s + x.n, 0), duaN = duas.reduce((s, x) => s + x.n, 0), people = new Set(shown.map(x => x.its)).size;
+    // how many times each siparaa was recited; a full khatm = every one of the 30 recited once more
+    const sip = useMemo(() => { const c = Array(31).fill(0); for (const x of shown) if (x.kind === 'quran') for (const n of sips(x)) c[n]++; return c; }, [shown]);
+    const sipN = sip.reduce((s, n) => s + n, 0), khatms = Math.min(...sip.slice(1)), reciters = new Set(shown.filter(x => x.kind === 'quran').map(x => x.its)).size;
+    const tawafN = tawaf.reduce((s, x) => s + x.n, 0), people = new Set(shown.map(x => x.its)).size;
 
     const remove = async (x: Row) => {
-        if (!confirm(`Remove this entry (ITS ${x.its}, ${x.kind === 'tawaf' ? `${x.count} tawaf` : `${x.dua} × ${x.count}`})? It cannot be brought back.`)) return;
+        if (!confirm(`Remove this entry (ITS ${x.its}, ${x.kind === 'tawaf' ? `${x.count} tawaf` : what(x)})? It cannot be brought back.`)) return;
         await guard(cloud.request('DELETE', `/api/forms/${x.id}`));
         void qc.invalidateQueries({ queryKey: ['taabbudaat'] });
     };
     const csv = () => {
-        const rows = [['Date', 'Time', 'ITS', 'Kind', 'For / Dua', 'Count'], ...shown.map(x => [x.day, hm(x.at), x.its, x.kind === 'tawaf' ? 'Tawaf' : 'Dua', x.kind === 'tawaf' ? x.saheb : x.dua, x.count])];
+        const rows = [['Date', 'Time', 'ITS', 'Kind', 'For / Siparaa', 'Count'], ...shown.map(x => [x.day, hm(x.at), x.its, x.kind === 'tawaf' ? 'Tawaf' : x.kind === 'quran' ? 'Khatmul Quran' : 'Dua', what(x), x.count])];
         const text = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = `taabbudaat_${from}_${to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     };
@@ -69,34 +76,40 @@ export default function TaabbudaatPage() {
             <header className="relative overflow-hidden rounded-3xl bg-[radial-gradient(120%_150%_at_100%_0%,#7a5a14_0%,#0b1020_60%)] px-6 py-7 text-white shadow-xl sm:px-9">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.32em] text-[#f5d78e]">{site.label} · Reports</div>
                 <h1 className="mt-1 font-serif text-3xl font-semibold">🤲 Taabbudaat</h1>
-                <p className="mt-1 text-sm text-white/80">What the zaereen wrote for araz in Huzurala TUS — from the QR code on the itinerary letter and the slip.</p>
+                <p className="mt-1 text-sm text-white/80">What the zaereen wrote for araz in Huzurala TUS — from the QR code on the slip, the helpline and the poster.</p>
                 <a href={FORM_URL} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-[#f5d78e] hover:underline">Open the guests' form <ExternalLink className="size-3.5" /></a>
             </header>
             <div className="flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-3 shadow-sm">
                 <label className="grid gap-1 text-xs font-semibold">From<Input type="date" value={from} onChange={e => e.target.value && setFrom(e.target.value)} /></label>
                 <label className="grid gap-1 text-xs font-semibold">To<Input type="date" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></label>
-                <label className="relative grid gap-1 text-xs font-semibold">Search<Search className="pointer-events-none absolute bottom-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="ITS, saheb or dua" value={q} onChange={e => setQ(e.target.value)} /></label>
+                <label className="relative grid gap-1 text-xs font-semibold">Search<Search className="pointer-events-none absolute bottom-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="ITS or saheb" value={q} onChange={e => setQ(e.target.value)} /></label>
                 <div className="ml-auto flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={!shown.length} onClick={csv}><Download className="size-4" />Excel (CSV)</Button></div>
             </div>
             {list.error ? <p className="text-sm text-destructive">{String((list.error as Error).message || list.error)}</p> : null}
             <div className="grid gap-3 sm:grid-cols-3">
-                {[['🕋', 'Tawaf', tawafN], ['📿', 'Duas & Khatmul Quran', duaN], ['👤', 'Zaereen (ITS)', people]].map(([i, l, n]) => (
+                {[['🕋', 'Tawaf', tawafN], ['📖', 'Siparaa recited', sipN], ['👤', 'Zaereen (ITS)', people]].map(([i, l, n]) => (
                     <div key={String(l)} className="rounded-2xl border bg-card p-4 shadow-sm"><div className="text-sm text-muted-foreground">{i} {l}</div><div className="text-3xl font-bold tabular-nums">{Number(n).toLocaleString('en-US')}</div></div>))}
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
                 <Card title="Tawaf — for which saheb" icon="🕋" unit="tawaf" list={tawaf} />
-                <Card title="Duas & Khatmul Quran" icon="📿" unit="times" list={duas} />
+                <section className="rounded-2xl border bg-card p-4 shadow-sm">
+                    <h2 className="mb-1 flex items-center gap-2 font-serif text-lg font-semibold">📖 Khatmul Quran — siparaa</h2>
+                    <p className="mb-3 text-sm text-muted-foreground"><b className="text-foreground">{khatms}</b> full {khatms === 1 ? 'khatm' : 'khatms'} · {sipN.toLocaleString('en-US')} siparaa by {reciters} {reciters === 1 ? 'person' : 'people'}</p>
+                    <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10">{SIPARAS.map(n => (
+                        <div key={n} className={'rounded-lg border px-1 py-1.5 text-center ' + (sip[n] ? 'border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950' : 'opacity-60')}>
+                            <div className="text-[10px] text-muted-foreground">{n}</div><div className="text-base font-bold tabular-nums">{sip[n]}</div></div>))}</div>
+                </section>
             </div>
             <section className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                 <table className="w-full text-sm">
-                    <thead className="bg-[#0b1020] text-[#f5d78e]"><tr>{['Date', 'ITS', 'Kind', 'For / Dua', 'Count', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
+                    <thead className="bg-[#0b1020] text-[#f5d78e]"><tr>{['Date', 'ITS', 'Kind', 'For / Siparaa', 'Count', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
                     <tbody>{list.isLoading ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">Loading…</td></tr>
                         : !shown.length ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No entries in these dates.</td></tr>
                         : shown.map(x => <tr key={x.id} className="border-t">
                             <td className="whitespace-nowrap px-3 py-1.5">{x.day} <span className="text-xs text-muted-foreground">{hm(x.at)}</span></td>
                             <td className="px-3 py-1.5 font-mono">{x.its}</td>
-                            <td className="px-3 py-1.5">{x.kind === 'tawaf' ? '🕋 Tawaf' : '📿 Dua'}</td>
-                            <td className="px-3 py-1.5">{x.kind === 'tawaf' ? x.saheb : x.dua}</td>
+                            <td className="px-3 py-1.5">{kindLabel(x)}</td>
+                            <td className="px-3 py-1.5">{what(x)}</td>
                             <td className="px-3 py-1.5 font-bold tabular-nums">{x.count}</td>
                             <td className="px-1 text-right">{list.data?.can_edit && <Button size="icon" variant="ghost" aria-label="Remove entry" onClick={() => void remove(x).catch(e => alert(e?.message || e))}><Trash2 className="size-4" /></Button>}</td>
                         </tr>)}</tbody>

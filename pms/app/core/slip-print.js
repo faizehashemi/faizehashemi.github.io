@@ -72,7 +72,7 @@ const SLIP_NOTE = `<div class="slip-req" style="margin-top:1.5mm;border:1px dash
       <b>Note:</b> This slip is required during Hisaab / Passport collection / Key card submission and Checkout.</div>`;
 // at the foot of every slip: the guests' Taabbudaat form (pms/makkah/forms/2) as a QR code, for the araz in Huzurala TUS
 const ARAZ_CARD = `<div class="slip-araz" style="margin-top:1.5mm;display:flex;gap:2mm;align-items:center;border:1px solid #111;border-radius:1.5mm;padding:1mm 1.8mm;text-align:left">
-      ${taabbudaatQr('15mm')}<div style="font-size:9px;line-height:1.3"><b style="font-size:10.5px">🤲 Taabbudaat — for araz in Huzurala TUS</b><br>Scan with your phone camera to write the tawaf, duas &amp; khatmul Quran you do (your ITS number is needed).</div></div>`;
+      ${taabbudaatQr('15mm')}<div style="font-size:9px;line-height:1.3"><b style="font-size:10.5px">🤲 Taabbudaat — for araz in Huzurala TUS</b><br>Scan with your phone camera to write the tawaf and khatmul Quran (siparaa) you do (your ITS number is needed).</div></div>`;
 
 /** One copy of the slip; opts.admin = the printed slip (checkout box for the desk) */
 export function slipHTML(rec, rows, opts = {}) {

@@ -6,7 +6,6 @@
 import { SITES, UMS } from '../config.js';
 import { shiftTime, umsConfigNow } from './settings.js';
 import { byRoad, baseSh, departAt } from './ums.js';
-import { taabbudaatQr } from './forms-qr.js';
 
 const CITY_LABEL = { MAKKAH: 'Makkah', MADINA: 'Medina' };
 const SITE_CITY = (site) => SITES[site]?.umsCity || String(site || '').toUpperCase();
@@ -144,6 +143,7 @@ export const ITINERARY_CSS = `
 .itin .kc h3 { margin: 1.6mm 0 1mm; font-size: 12pt; color: #2b2217; font-weight: 800; }
 .itin .kc p { margin: 0; font-size: 10pt; color: #3d3226; line-height: 1.4; }
 .itin .kc p b { color: #1f1a12; }
+/* Taabbudaat QR card: taken off the letter 2026-12-11 "for now" — the markup (before .foot in itineraryHTML, Makkah only) is in git commit 97f7989 */
 .itin .araz { display: flex; gap: 4mm; align-items: center; margin-top: 4mm; padding: 3mm 4mm; border: 1px solid #e6d6a8; border-radius: 3mm; background: linear-gradient(90deg, #fbf4e0, #fffdf7); break-inside: avoid; }
 .itin .araz svg { flex: none; background: #fff; padding: 1mm; border-radius: 1.5mm; border: 1px solid #e6d6a8; }
 .itin .araz .tag { display: inline-block; font-size: 7.5pt; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #7a5a10; background: #fff; border-radius: 1.5mm; padding: .5mm 1.8mm; }
@@ -187,9 +187,6 @@ export function itineraryHTML(trip) {
   <h2>Pax</h2>
   <div class="pax"><div><span>Gents</span><b>${p.gents}</b></div><div><span>Ladies</span><b>${p.ladies}</b></div><div><span>Children</span><b>${p.children}</b></div><div><span>Infants</span><b>${p.infants}</b></div><div class="tot"><span>Total</span><b>${p.total}</b></div>${trip.site === 'medina' ? `<div class="crd"><span>Cards given</span><b>${p.gents + p.ladies}</b></div>` : ''}</div>
   ${instructions(trip.site, trip.wada)}
-  ${trip.site !== 'makkah' ? '' : `<div class="araz">${taabbudaatQr('26mm')}<div><span class="tag">🤲 For araz in Huzurala TUS</span><h3>Taabbudaat</h3>
-    <p>Write the <b>tawaf</b>, <b>duas</b> and <b>khatmul Quran</b> you do here: scan the code with your phone camera and enter your ITS number. They are presented for araz in Huzurala TUS.</p>
-    <small>pms.raajsoftware.com/makkah/forms/2</small></div></div>`}
   <div class="foot">${trip.hasMakkah ? 'Makkah Atraaf Ziyarat time will be informed later.<br>' : ''}<b>Please complete your checkout / Lawazim formalities at least 24 hours before your checkout date &amp; time.</b><br>Lawazim to be paid in Saudi Arabian Riyals only (cash or credit card).</div>
 </div></section>`;
 }
