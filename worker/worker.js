@@ -973,7 +973,7 @@ async function reportFormsRoute(p, m, url, req, env, me) {
         if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Choose the month.');
         if (!REPORT_FORMS.includes(form)) throw new HttpError(400, 'Unknown form.');
         const d0 = b.data && typeof b.data === 'object' ? b.data : {};
-        if (form === 'challenges') {   // a challenge sent from the public form after this page was opened is kept (the desk's copy lacks it); one the desk removed stays removed
+        if (form === 'challenges' || form === 'nonregular') {   // a row sent from the public form after this page was opened is kept (the desk's copy lacks it); one the desk removed stays removed
             const cur = await env.DB.prepare('SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = ?').bind(site, month, form).first();
             let old = []; try { old = JSON.parse(cur?.data || '{}').items || []; } catch { }
             const have = new Set((d0.items || []).map(x => x && x.sid).filter(Boolean)), gone = new Set(Array.isArray(d0.gone) ? d0.gone : []);
@@ -1119,8 +1119,8 @@ async function serviceRequestIn(req, env) {
     const at = now();
     const v = { source: b.source === 'staffbot' ? 'staffbot' : 'helpline', building: text(b.building, 60), area: text(b.area, 80), item: text(b.item, 300), slot: text(b.slot, 60), phone: text(b.phone, 30), text: text(b.text, 3000) };
     let photo = ''; try { photo = hrPic(b.photo, 600e3); } catch { photo = ''; }
-    const r = await env.DB.prepare(`INSERT INTO service_requests (site, source, kind, room, building, area, item, slot, phone, text, photo, status, history, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?)`)
-        .bind(site, v.source, kind, room, v.building, v.area, v.item, v.slot, v.phone, v.text, photo, JSON.stringify([{ at, action: 'new', by: v.source === 'staffbot' ? room : 'Guest' }]), at, ip).run();
+    const r = await env.DB.prepare(`INSERT INTO service_requests (site, source, kind, room, building, area, item, slot, phone, text, photo, status, history, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)   // feedback is a permanent record (status 'record'), not work to take and finish
+        .bind(site, v.source, kind, room, v.building, v.area, v.item, v.slot, v.phone, v.text, photo, kind === 'feedback' ? 'record' : 'new', JSON.stringify([{ at, action: 'new', by: v.source === 'staffbot' ? room : 'Guest' }]), at, ip).run();
     const what = [v.area, v.item, v.slot].filter(Boolean).join(' · ') || v.text.slice(0, 80);
     await activityStmt(env, { id: null, name: v.source === 'staffbot' ? 'Staff bot' : 'Guest helpline' }, site, 'service', { grp: `${v.source === 'staffbot' ? '' : 'Room '}${room}${v.building ? ' · ' + v.building : ''}`, text: `🛎️ ${SVC_LABEL[kind]}: ${what}` }).run().catch(() => { });
     return json({ ok: true, id: r.meta.last_row_id });
@@ -1130,7 +1130,8 @@ async function serviceRequestIn(req, env) {
    to that site's Challenges form (Reports → Monthly report) of the current Misri month. /forms/2 — a guest's taabbudaat (ITS, tawaf for a saheb
    or a dua / khatmul Quran with a count) for the araz in Huzurala TUS: Reports → Taabbudaat. Photos (≤ 4, made small in the browser) in public_form_photos. */
 const FORM_DEPTS = ['Fakkul Ehraam', 'Accounts', 'Maintenance', 'IT', 'Accommodation', 'Transport', 'Public Relations', 'Mawaid', 'Research & Development', 'Warehouses', 'General Management', 'Housekeeping'];
-const FORM_MASOOL = ['Shk Saifuddin Mutawwif', 'Shk Zohair Indorewala', 'Shk Murtaza Nagpurwala', 'Shk Murtaza Morbiwala', 'Shk Yusuf Shajapurwala', 'Shk Huzaifa Raghib'];
+const FORM_MASOOL = { makkah: ['Shk Saifuddin Mutawwif', 'Shk Zohair Indorewala', 'Shk Murtaza Nagpurwala', 'Shk Murtaza Morbiwala', 'Shk Yusuf Shajapurwala', 'Shk Huzaifa Raghib'],
+    medina: ['Shk Ammar Diwan', 'Shk Taha Bhai', 'Shk Mustafa Poonawala'] };   // the masool / HOD a report goes to, per site (the same lists are in pms/makkah/forms/1.html)
 /** the Misri (Fatimid tabular) Hijri month of a day "YYYY-MM-DD" as "1448-06" — the same calendar as pms/app/core/hijri.js */
 function misriMonth(day) {
     const [Y, M, D] = day.split('-').map(Number);
@@ -1155,14 +1156,21 @@ async function publicFormIn(req, env, form) {
     const b = await body(req);
     const site = SITES[b.site] ? b.site : 'makkah', at = now(), day = riyadhNow().slice(0, 10);
     let data, photos = [];
-    if (form === 1) {
-        const dept = FORM_DEPTS.find(x => x === b.dept), masool = FORM_MASOOL.find(x => x === b.masool);
+    if (form === 1) {   // a report: Challenges or Non-regular work (غير دائمي), for Makkah or Madina
+        const type = b.type === 'nonregular' ? 'nonregular' : 'challenges';
+        const dept = FORM_DEPTS.find(x => x === b.dept), masool = FORM_MASOOL[site].find(x => x === b.masool);
         if (!dept) throw new HttpError(400, 'Choose your department.');
         if (!masool) throw new HttpError(400, 'Choose the masool.');
-        const title = text(b.title, 150), description = text(b.description, 4000);
-        if (!title) throw new HttpError(400, 'Write a title.');
         photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 4).map(x => lostPic(x, 900e3)).filter(Boolean);
-        data = { dept, masool, title, description };
+        if (type === 'challenges') {
+            const title = text(b.title, 150), description = text(b.description, 4000);
+            if (!title) throw new HttpError(400, 'Write a title.');
+            data = { type, dept, masool, title, description };
+        } else {
+            const start = text(b.start, 60), end = text(b.end, 60), work = text(b.work, 4000);
+            if (!work) throw new HttpError(400, 'Write the work done.');
+            data = { type, dept, masool, start, end, work };
+        }
     } else {
         const its = String(b.its || '').replace(/\D/g, '');
         if (!/^\d{8}$/.test(its)) throw new HttpError(400, 'The ITS number has 8 digits.');
@@ -1182,14 +1190,16 @@ async function publicFormIn(req, env, form) {
     const r = await env.DB.prepare('INSERT INTO public_forms (site, form, data, photos, day, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(site, form, JSON.stringify(data), photos.length, day, at, ip).run();
     const id = r.meta.last_row_id;
     if (photos.length) await env.DB.batch(photos.map((ph, i) => env.DB.prepare('INSERT INTO public_form_photos (sub_id, n, photo) VALUES (?, ?, ?)').bind(id, i, ph)));
-    if (form === 1) {   // into the Challenges form of this Misri month
-        const month = misriMonth(day);
-        const cur = await env.DB.prepare(`SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = 'challenges'`).bind(site, month).first();
+    if (form === 1) {   // into that site's Challenges or Non-regular form of this Misri month
+        const month = misriMonth(day), rf = data.type;
+        const cur = await env.DB.prepare(`SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = ?`).bind(site, month, rf).first();
         let d = {}; try { d = JSON.parse(cur?.data || '{}') || {}; } catch { }
-        d.items = [...(d.items || []).filter(x => x && Object.values(x).some(v => String(v ?? '').trim())), { dept: data.dept, masool: data.masool, challenge: [data.title, data.description].filter(Boolean).join('\n'), resolution: '', sid: id, photos: photos.length, at }];
-        await env.DB.prepare(`INSERT INTO report_forms (site, month, form, data, updated_at, updated_by) VALUES (?, ?, 'challenges', ?, ?, ?) ON CONFLICT(site, month, form) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
-            .bind(site, month, JSON.stringify(d), at, `Form · ${data.dept}`).run();
-        await activityStmt(env, { id: null, name: `Challenges form · ${data.dept}` }, site, 'service', { grp: data.masool, text: `⚠️ Challenge: ${data.title}` }).run().catch(() => { });
+        const row = rf === 'challenges' ? { dept: data.dept, masool: data.masool, challenge: [data.title, data.description].filter(Boolean).join('\n'), resolution: '' }
+            : { dept: data.dept, masool: data.masool, start: data.start, end: data.end, work: data.work };
+        d.items = [...(d.items || []).filter(x => x && Object.values(x).some(v => String(v ?? '').trim())), { ...row, sid: id, photos: photos.length, at }];
+        await env.DB.prepare(`INSERT INTO report_forms (site, month, form, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site, month, form) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+            .bind(site, month, rf, JSON.stringify(d), at, `Form · ${data.dept}`).run();
+        await activityStmt(env, { id: null, name: `${rf === 'challenges' ? 'Challenges' : 'Non-regular'} form · ${data.dept}` }, site, 'service', { grp: data.masool, text: rf === 'challenges' ? `⚠️ Challenge: ${data.title}` : `🛠️ Non-regular work: ${data.work.slice(0, 80)}` }).run().catch(() => { });
     }
     return json({ ok: true, id });
 }
@@ -1211,6 +1221,7 @@ async function publicFormsRoute(p, m, url, req, env, me) {
 }
 const rowToSvc = (r) => ({ ...r, photo: undefined, ip: undefined, has_photo: !!r.has_photo, history: (() => { try { return JSON.parse(r.history || '[]'); } catch { return []; } })() });
 async function svcSet(env, r, status, by, note = '', staffId = null) {
+    if (r.kind === 'feedback' || r.status === 'record') throw new HttpError(400, 'Feedback is kept as a record — it is not taken or done.');
     const t = now(), h = rowToSvc(r).history;
     h.push({ at: t, action: status, by, ...(note ? { note } : {}) });
     await env.DB.prepare(`UPDATE service_requests SET status = ?, history = ?, note = CASE WHEN ? != '' THEN ? ELSE note END,
@@ -3019,7 +3030,7 @@ async function updateDesk(req, env, me, id) {
     if (b.pages !== undefined) {
         if (b.pages === null) extra.push(env.DB.prepare('DELETE FROM desk_pages WHERE desk_id = ?').bind(id));
         else {
-            if (!Array.isArray(b.pages) || b.pages.length > 60 || !b.pages.every(x => typeof x === 'string' && /^[a-z][a-z-]{0,29}$/.test(x))) throw new HttpError(400, 'pages must be a list of page ids.');
+            if (!Array.isArray(b.pages) || b.pages.length > 150 || !b.pages.every(x => typeof x === 'string' && /^[a-z][a-z-]{0,29}$/.test(x))) throw new HttpError(400, 'pages must be a list of page ids.');
             extra.push(env.DB.prepare('INSERT INTO desk_pages (desk_id, pages, updated_at) VALUES (?, ?, ?) ON CONFLICT(desk_id) DO UPDATE SET pages = excluded.pages, updated_at = excluded.updated_at')
                 .bind(id, JSON.stringify([...new Set(b.pages)]), now()));
         }

@@ -121,7 +121,7 @@ export default function AdminPage() {
             <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-3 lg:grid-cols-5 print:hidden">
                 {fld('Search (tour / leader / building / SH)', <Input placeholder="type to filter…" value={f.q} onChange={set('q')} />)}
                 {fld('Search by room', <Input placeholder="e.g., 501 or 12A" value={f.room} onChange={set('room')} />)}
-                {fld('Building', <select className="h-9 rounded-md border bg-background px-2 text-sm" value={f.bld} onChange={set('bld')}><option value="">All buildings</option>{buildings.map(b => <option key={b}>{b}</option>)}</select>)}
+                {fld('Building', <select className="h-9 rounded-md border bg-background px-2 text-sm" value={f.bld} onChange={set('bld')}><option value="">All buildings</option>{buildings.map(b => <option key={b} value={b}>{b}</option>)}</select>)}
                 {fld('Created from', <Input type="date" value={f.from} onChange={set('from')} />)}{fld('Created to', <Input type="date" value={f.to} onChange={set('to')} />)}
                 <div className="col-span-full flex flex-wrap gap-2">
                     <Button variant="outline" onClick={() => void refresh()}>Refresh</Button><Button variant="outline" onClick={() => void exportJson()}>Export JSON</Button>

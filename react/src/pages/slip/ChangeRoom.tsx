@@ -58,7 +58,7 @@ export function ChangeRoom({ row, form, gents, ladies, mine, slips, buildings, n
                     <div className="grid gap-1"><Label htmlFor="crTime">At</Label><Input id="crTime" type="time" value={at.time} onChange={e => { setAt(a => ({ ...a, time: e.target.value })); setPick(''); }} /></div>
                 </div>
                 <div className="grid gap-1"><Label htmlFor="crBld">Building</Label>
-                    <select id="crBld" className="h-9 rounded-md border bg-background px-2 text-sm" value={bld} onChange={e => { setBld(e.target.value); setPick(''); }}>{[...new Set([here, ...names])].map(n => <option key={n}>{n}</option>)}</select></div>
+                    <select id="crBld" className="h-9 rounded-md border bg-background px-2 text-sm" value={bld} onChange={e => { setBld(e.target.value); setPick(''); }}>{[...new Set([here, ...names])].map(n => <option key={n} value={n}>{n}</option>)}</select></div>
                 {problem ? <p className="text-sm text-destructive">{problem}</p> : <div className="grid gap-1"><Label htmlFor="crRoom">New room</Label>
                     <select id="crRoom" size={8} className="rounded-md border bg-background p-1 text-sm" value={pick} onChange={e => setPick(e.target.value)}>
                         {list.map(x => <option key={x.no} value={x.no} disabled={!!x.why}>{x.no} — {x.why || `${x.free} of ${x.cap} beds free`}</option>)}</select>

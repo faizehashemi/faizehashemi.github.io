@@ -52,7 +52,14 @@ export function firstPage(desk = currentDesk(), order = []) {
 export function canOpen(viewId, desk = currentDesk()) {
     if (!desk || desk.role === 'admin' || ALWAYS_OPEN.includes(viewId)) return true;
     // the monthly report forms (mr-…) come with Reports
-    return !Array.isArray(desk.pages) || desk.pages.includes(viewId) || (viewId.startsWith('mr-') && desk.pages.includes('reports'));
+    return !Array.isArray(desk.pages) || desk.pages.includes(viewId) || (viewId.startsWith('mr-') && desk.pages.includes('reports') && !desk.pages.some(p => p.startsWith('rep-')));   // once the Reports cards are limited, each monthly form needs its own tick
+}
+
+/** Reports page: may this login use one report card? Setup → Page access ticks each card under
+ *  Reports as 'rep-<card id>'; a login with no 'rep-…' entry may use every card ('rep-none' = Reports page, no card). */
+export function canReport(cardId, desk = currentDesk()) {
+    if (!desk || desk.role === 'admin' || !Array.isArray(desk.pages)) return true;
+    return !desk.pages.some(p => p.startsWith('rep-')) || desk.pages.includes('rep-' + cardId);
 }
 
 /** The site this login works on: its own; only an admin may look at another. */

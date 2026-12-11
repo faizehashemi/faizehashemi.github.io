@@ -53,10 +53,11 @@ export function formsFor(siteId: string): FormDef[] {
         { id: 'elaqaat', view: 'mr-elaqaat', title: 'Elaqaat Amma', ar: 'علاقات عامة', icon: '🤝', hue: '#be123c', shape: 'list', blankRows: 4,
             cols: [l('agenda', 'Agenda'), l('people', 'اشخاص (People, one per line)'), l('result', 'نتيجة (Result)')], metrics: [{ key: 'meetings', label: 'Meetings' }, { key: 'people', label: 'People met' }] },
         { id: 'nonregular', view: 'mr-nonregular', title: 'Non-regular work', ar: 'غير دائمي كامو', icon: '🛠️', hue: '#0369a1', shape: 'list', blankRows: 10,
-            cols: [t('dept', 'Department'), t('start', 'Work started on'), t('end', 'Expected end date'), l('work', 'Work done this month')], metrics: [{ key: 'works', label: 'Works' }] },
+            // the public form pms.raajsoftware.com/makkah/forms/1 (Report → Non-regular) adds rows here, with the masool / HOD and photos
+            cols: [t('dept', 'Department'), t('masool', 'Masool'), t('start', 'Work started on'), t('end', 'Expected end date'), l('work', 'Work done this month')], metrics: [{ key: 'works', label: 'Works' }] },
         { id: 'challenges', view: 'mr-challenges', title: 'Challenges', ar: 'تحديات', icon: '⚠️', hue: '#c2410c', shape: 'list', blankRows: 6,
-            // Makkah: the public form pms.raajsoftware.com/makkah/forms/1 adds rows here (with the masool and photos)
-            cols: mk ? [t('dept', 'Department'), t('masool', 'Masool'), l('challenge', 'Challenge'), l('resolution', 'Resolution')] : [t('dept', 'Department'), l('challenge', 'Challenge'), l('resolution', 'Resolution')], metrics: [{ key: 'challenges', label: 'Challenges' }, { key: 'resolved', label: 'With a resolution' }] },
+            // the public form pms.raajsoftware.com/makkah/forms/1 (Report → Challenges, either site) adds rows here, with the masool / HOD and photos
+            cols: [t('dept', 'Department'), t('masool', 'Masool'), l('challenge', 'Challenge'), l('resolution', 'Resolution')], metrics: [{ key: 'challenges', label: 'Challenges' }, { key: 'resolved', label: 'With a resolution' }] },
     ];
     return all.filter(f => !f.sites || f.sites.includes(siteId));
 }

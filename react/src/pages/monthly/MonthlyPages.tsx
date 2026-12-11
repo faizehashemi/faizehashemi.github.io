@@ -23,6 +23,22 @@ const MONTH_KEY = 'pms_mr_month';
 const SITE_LIST = [{ id: 'makkah', label: 'Makkah' }, { id: 'medina', label: 'Madina' }];
 
 /** the Hijri month being looked at (kept while moving between the form pages) and its days */
+/** the photos sent with rows of the public form (sid → data URLs), fetched once each, for View / PDF */
+function useFormPhotos(items: Row[]) {
+    const { cloud } = useCore() as any;
+    const guard = useGuard();
+    const sids = [...new Set(items.filter(r => r?.sid && Number(r.photos) > 0).map(r => Number(r.sid)))].sort((a, b) => a - b);
+    const [map, setMap] = useState<Record<number, string[]>>({});
+    useEffect(() => {
+        const need = sids.filter(x => !(x in map)); if (!need.length) return;
+        let off = false;
+        void Promise.all(need.map(x => (guard(cloud.request('GET', `/api/forms/${x}/photos`)) as Promise<Row>).then(r => [x, ((r.photos as unknown) as string[]) || []] as const, () => [x, [] as string[]] as const)))
+            .then(list => { if (!off) setMap(m => ({ ...m, ...Object.fromEntries(list) })); });
+        return () => { off = true; };
+    }, [sids.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return map;
+}
+
 function useHijriMonth() {
     useEffect(() => ensureFonts(), []);
     const loadCore = useLoadCore();
@@ -220,6 +236,8 @@ function FormPage({ view }: { view: string }) {
         if (JSON.stringify(snap) !== JSON.stringify(data.auto || {})) void cloud.request('PUT', '/api/report-forms', { site: siteId, month: info.key, form: 'thaal', data: { ...data, auto: snap } }).catch(() => { });
     }, [auto, data === null]);   // eslint-disable-line react-hooks/exhaustive-deps
 
+    const [pics, setPics] = useState<string[] | null>(null);
+    const photos = useFormPhotos(def?.shape === 'list' ? data?.items || [] : []);   // for View / PDF
     if (!def) return <div className="p-6 text-muted-foreground">This form is not used on {site.label}.</div>;
     const D: FormData = { ...(data || {}), ...(fe ? { fe } : {}) };
     const sums = info && data ? summarize(def, D, auto, info.n) : null;
@@ -231,7 +249,6 @@ function FormPage({ view }: { view: string }) {
     const setItem = (i: number, key: string, v: string) => update(x => { const it = x.items || (x.items = []); while (it.length <= i) it.push({}); it[i] = { ...it[i], [key]: v }; return x; });
     // a row sent from the public form (sid) that is removed is remembered as gone, so the server does not put it back (worker report-forms PUT)
     const delItem = (i: number) => update(x => { const [r] = (x.items || []).splice(i, 1); if (r?.sid) (x as Any).gone = [...((x as Any).gone || []), r.sid]; return x; });
-    const [pics, setPics] = useState<string[] | null>(null);
     const showPics = (sid: number) => { setPics([]); void (guard(cloud.request('GET', `/api/forms/${sid}/photos`)) as Promise<Any>).then(r => setPics(r.photos || []), e => { setPics(null); alert(e?.message || e); }); };
 
     const numFoot = (key: string) => info ? info.days.reduce((s, x) => s + (Number(cell(D, auto, x.d, key).v) || 0), 0) : 0;
@@ -242,7 +259,7 @@ function FormPage({ view }: { view: string }) {
             <Header def={def} site={site.label} />
             {info && <MonthBar info={info} set={set}>
                 <span className={cn('text-sm', state.bad ? 'text-destructive' : 'text-muted-foreground')}>{state.text}</span>
-                <Downloads disabled={!data} title={`${def.title} · ${site.label} · ${info.label}`} sheets={() => ({ file: `${def.title} ${site.label} ${info.label}`, pdf: [formSheet(def, siteId, site.label, info, D, auto)] })} />
+                <Downloads disabled={!data} title={`${def.title} · ${site.label} · ${info.label}`} sheets={() => ({ file: `${def.title} ${site.label} ${info.label}`, pdf: [formSheet(def, siteId, site.label, info, D, auto, photos)] })} />
             </MonthBar>}
             {!can && <p className="text-sm text-muted-foreground">View only — this login cannot change {site.label}'s forms.</p>}
             {sums && <div className="flex flex-wrap gap-2">{def.metrics.map(m => <div key={m.key} className="rounded-xl border bg-card px-4 py-2 shadow-sm"><div className="text-xl font-bold" style={{ color: def.hue }}>{(sums[m.key] ?? 0).toLocaleString('en-US')}</div><div className="text-xs text-muted-foreground">{m.label}</div></div>)}</div>}
@@ -471,6 +488,7 @@ function SummaryPage() {
     const auto = useAuto(formOfView(siteId, 'mr-thaal'), info, siteId);   // this site's live thaals (the other site's come saved with its form)
     const fe = useFe(info);   // on Makkah: the Fakkul Ehraam groups worked out now (else as saved with the Arkaan form)
     const formData = (st: string, id: string): FormData => { const d = res?.sites?.[st]?.forms?.[id] || {}; return st === 'makkah' && id === 'arkaan' && fe ? { ...d, fe } : d; };
+    const photos = useFormPhotos(SITE_LIST.flatMap(st => ['challenges', 'nonregular'].flatMap(id => (res?.sites?.[st.id]?.forms?.[id]?.items as Row[]) || [])));
     useEffect(() => {
         if (!info) return;
         let live = true; setRes(null); setErr('');
@@ -509,7 +527,7 @@ function SummaryPage() {
                 const sites = SITE_LIST.filter(s => which === 'all' || s.id === which);
                 const all = [...(sites.length > 1 ? [coverSheet(info, sites.map(s => s.id), sites.map(s => `${s.label} — ${formsFor(s.id).length} forms`))] : []),
                     ...sites.flatMap(st => [coverSheet(info, [st.id], formsFor(st.id).map(d => d.title)),
-                        ...formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id]))])];
+                        ...formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id], photos))])];
                 return { file: `Monthly report ${sites.length > 1 ? 'Makkah & Madina' : sites[0].label} ${info.label}`, pdf: all, xlsx: all };
             }} /></MonthBar>}
             {err && <p className="text-sm text-destructive">{err}</p>}

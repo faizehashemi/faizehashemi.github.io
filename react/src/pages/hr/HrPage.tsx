@@ -474,7 +474,7 @@ function Leave(c: Ctx) {
             </table></Card>
             {add && <Dialog open onOpenChange={() => setAdd(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Add leave</DialogTitle></DialogHeader>
                 <select className={sel} value={add.staff_id ?? ''} onChange={e => setAdd({ ...add, staff_id: Number(e.target.value) })}><option value="">Person…</option><PersonOpts c={c} list={c.active} /></select>
-                <select className={sel} value={add.type} onChange={e => setAdd({ ...add, type: e.target.value })}>{['annual', 'sick', 'emergency', 'unpaid', 'other'].map(t => <option key={t}>{t}</option>)}</select>
+                <select className={sel} value={add.type} onChange={e => setAdd({ ...add, type: e.target.value })}>{[['annual', 'Annual'], ['sick', 'Sick'], ['emergency', 'Emergency'], ['unpaid', 'Unpaid'], ['other', 'Other']].map(([t, l]) => <option key={t} value={t}>{l}</option>)}</select>
                 <div className="grid grid-cols-2 gap-2"><Input type="date" value={add.from_day} onChange={e => setAdd({ ...add, from_day: e.target.value })} /><Input type="date" value={add.to_day} onChange={e => setAdd({ ...add, to_day: e.target.value })} /></div>
                 <Input placeholder="Reason" value={add.reason ?? ''} onChange={e => setAdd({ ...add, reason: e.target.value })} />
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!add.approved} onChange={e => setAdd({ ...add, approved: e.target.checked })} />Approved</label>

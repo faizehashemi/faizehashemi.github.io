@@ -71,7 +71,8 @@ export function BillsTab({ who = 'guest' }: { who?: 'guest' | 'staff' }) {
     const { sar, jeddahDay, jeddahTime, jeddahDate } = libs;
     const [from, setFrom] = useState<string | null>(null), [to, setTo] = useState(jeddahDay());
     const [sel, setSel] = useState<Set<number>>(new Set()), [collect, setCollect] = useState(''), [note, setNote] = useState(''), [unpaidFirst, setUnpaidFirst] = useState(true);
-    const { data: bills, err, reload, set } = useLoad<Row[]>(async () => {
+    const [person, setPerson] = useState('');   // staff bills: one person's bills only (to take their payment)
+    const { data: bills0, err, reload, set } = useLoad<Row[]>(async () => {
         let f = from;
         if (f === null) { try { const d = (await api('GET', `/api/laundry/oldest-unpaid?site=${site}`)).day; f = d || libs.addDays(jeddahDay(), -6); } catch { f = libs.addDays(jeddahDay(), -6); } setFrom(f); }
         const list = ((await api('GET', `/api/laundry/bills?site=${site}&from=${f}&to=${to}&kind=paid&all=1`)).bills as Row[]).filter(b => !b.voided && (staffPart ? !!b.staff_id : !b.staff_id)).sort((a, b) => a.given_at.localeCompare(b.given_at));
@@ -80,21 +81,25 @@ export function BillsTab({ who = 'guest' }: { who?: 'guest' | 'staff' }) {
         return list;
     }, [from, to]);
     if (err) return <Err e={err} />;
-    if (!bills) return <Loading />;
+    if (!bills0) return <Loading />;
+    const nameOf = (b: Row) => String(b.staff_name || b.customer?.name || '').trim();
+    const people = staffPart ? [...new Set(bills0.map(nameOf).filter(Boolean))].sort((a, b) => a.localeCompare(b)) : [];
+    const pq = person.trim().toLowerCase();
+    const bills = staffPart && pq ? bills0.filter(b => people.includes(person.trim()) ? nameOf(b) === person.trim() : nameOf(b).toLowerCase().includes(pq) || String(b.customer?.room || '').toLowerCase() === pq) : bills0;
     const unpaid = bills.filter(b => !b.settled_at), paid = bills.filter(b => b.settled_at);
     const sum = (a: Row[]) => a.reduce((n, b) => n + b.paid, 0);
     const picked = unpaid.filter(b => sel.has(b.id));
     const shown = unpaidFirst ? [...unpaid, ...paid] : bills;   // unpaid bills on top (each group stays oldest first)
 
     async function settle(ids: number[], paidFlag = true) {
-        const list = bills!.filter(b => ids.includes(b.id));
+        const list = bills0!.filter(b => ids.includes(b.id));
         if (!list.length) return;
         const ok = await confirm({ title: paidFlag ? `Mark ${list.length} bill${list.length === 1 ? '' : 's'} PAID?` : 'Mark UNPAID again?', confirmLabel: paidFlag ? 'Mark paid' : 'Mark unpaid',
             body: paidFlag ? `${sar(list.reduce((n, b) => n + b.paid, 0))} SAR received from the worker.` : list.map(b => b.receipt_no).join(', ') });
         if (!ok) return;
         try {
             const r = await api('POST', '/api/laundry/settle', { ids, paid: paidFlag });
-            set(bills!.map(b => r.bills.find((x: Row) => x.id === b.id) || b));
+            set(bills0!.map(b => r.bills.find((x: Row) => x.id === b.id) || b));
             for (const b of r.bills) billIndex.current.set(b.id, b);
             setSel(s => { const n = new Set(s); ids.forEach(i => n.delete(i)); return n; });
         } catch (e: any) { setNote(e.message); }
@@ -113,7 +118,12 @@ export function BillsTab({ who = 'guest' }: { who?: 'guest' | 'staff' }) {
                 <div className="grid gap-1"><Label>To</Label><Input type="date" value={to} onChange={e => { const t = e.target.value || from || jeddahDay(); setTo(t); if (from && t < from) setFrom(t); }} /></div>
                 <Button variant="outline" onClick={reload}>Refresh</Button>
                 <Label className="gap-2"><Checkbox checked={unpaidFirst} onCheckedChange={v => setUnpaidFirst(v === true)} />Unpaid first</Label>
+                {staffPart && <div className="grid gap-1"><Label htmlFor="laPerson">Person</Label><div className="flex items-center gap-1">
+                    <Input id="laPerson" list="laPeople" className="w-64" placeholder="🔎 Search a name or room" value={person} onChange={e => { setPerson(e.target.value); setSel(new Set()); }} />
+                    <datalist id="laPeople">{people.map(n => <option key={n} value={n} />)}</datalist>
+                    {person && <Button size="sm" variant="ghost" onClick={() => { setPerson(''); setSel(new Set()); }}>✕ Everyone</Button>}</div></div>}
             </div>
+            {staffPart && pq && <p className="text-sm">Showing <b>{people.includes(person.trim()) ? person.trim() : `“${person.trim()}”`}</b> only — {nBills(unpaid.length)} unpaid, {sar(sum(unpaid))} SAR. Select all unpaid, then Mark selected paid.</p>}
             <div className="flex flex-wrap gap-2"><Kpi icon="⏳" value={sar(sum(unpaid))} label={`unpaid SAR · ${nBills(unpaid.length)}`} tone="bigneg" /><Kpi icon="✅" value={sar(sum(paid))} label={`paid SAR · ${nBills(paid.length)}`} tone="big" /><Kpi icon="🧾" value={sar(sum(bills))} label={`cash SAR · ${nBills(bills.length)}`} /></div>
             {canPay && <div className="flex flex-wrap items-center gap-2 rounded-xl border bg-card p-2">
                 <Button size="sm" variant="outline" onClick={() => setSel(unpaid.length && picked.length === unpaid.length ? new Set() : new Set(unpaid.map(b => b.id)))}>{unpaid.length && picked.length === unpaid.length ? '☐ Clear selection' : '☑ Select all unpaid'}</Button>

@@ -360,7 +360,7 @@ export default function SlipPage() {
                 <label className="excl-on" title="Keep the whole room for these guests"><input type="checkbox" className="excl-chk" aria-label="Exclusive room" checked={!!r.exclusive}
                     onChange={e => { const on = e.target.checked; patchRow(g, r.uid, { exclusive: on, ...(on ? {} : { building: '' }) }); if (on) { const c = exclCapacity({ ...r, exclusive: true }); if (c) setCap(g, r.uid, c); } }} /> <span>Excl.</span></label>
                 {r.exclusive && <select className="excl-bld" aria-label="Building of this exclusive room" value={r.building || ''} onChange={e => { patchRow(g, r.uid, { building: e.target.value }); const c = exclCapacity({ ...r, building: e.target.value }); if (c) setCap(g, r.uid, c); }}>
-                    <option value="">Same as the slip</option>{(r.building && !names.some(n => (stay as any).normB(n) === (stay as any).normB(r.building)) ? [...names, r.building] : names).map(n => <option key={n}>{n}</option>)}</select>}
+                    <option value="">Same as the slip</option>{(r.building && !names.some(n => (stay as any).normB(n) === (stay as any).normB(r.building)) ? [...names, r.building] : names).map(n => <option key={n} value={n}>{n}</option>)}</select>}
             </td>
             <td className="out-cell">
                 <input type="date" className="out-date" aria-label="Leaves on" value={r.out_date} onChange={e => patchRow(g, r.uid, { out_date: e.target.value })} />
@@ -413,7 +413,7 @@ export default function SlipPage() {
                         <td colSpan={4}><input placeholder="Group Leader Name" id="group_leader" type="text" value={form.group_leader} onChange={set('group_leader')} /></td>
                         <th>G</th><td><input placeholder="Gents" id="gents" type="number" inputMode="numeric" min={0} step={1} value={form.gents} onChange={set('gents')} /></td>
                         <th>L</th><td><input placeholder="Ladies" id="ladies" type="number" inputMode="numeric" min={0} step={1} value={form.ladies} onChange={set('ladies')} /></td>
-                        <td colSpan={2}><select id="building" value={form.building} onChange={set('building')}><option value="">Select building…</option>{buildingOpts.map(b => <option key={b}>{b}</option>)}</select></td>
+                        <td colSpan={2}><select id="building" value={form.building} onChange={set('building')}><option value="">Select building…</option>{buildingOpts.map(b => <option key={b} value={b}>{b}</option>)}</select></td>
                     </tr>
                     <tr>
                         <th>CHECK IN</th><td><input id="checkin_date" type="date" value={form.checkin_date} onChange={set('checkin_date')} /></td><td colSpan={2}>{T('checkin_time', 'checkin_time')}</td>
@@ -423,8 +423,8 @@ export default function SlipPage() {
                         <th>C</th><td><input placeholder="Children" id="children" type="number" inputMode="numeric" min={0} step={1} value={form.children} onChange={set('children')} /></td>
                     </tr>
                     {prefs.slipFromTo && <tr id="fromToRow">
-                        <th>FROM</th><td colSpan={6}><select id="from_place" aria-label="Coming from" value={form.from_place} onChange={set('from_place')}><option value="">—</option>{[...PLACES, ...(form.from_place && !PLACES.includes(form.from_place) ? [form.from_place] : [])].map(p => <option key={p}>{p}</option>)}</select></td>
-                        <th>TO</th><td colSpan={6}><select id="to_place" aria-label="Going to" value={form.to_place} onChange={set('to_place')}><option value="">—</option>{[...PLACES, ...(form.to_place && !PLACES.includes(form.to_place) ? [form.to_place] : [])].map(p => <option key={p}>{p}</option>)}</select></td>
+                        <th>FROM</th><td colSpan={6}><select id="from_place" aria-label="Coming from" value={form.from_place} onChange={set('from_place')}><option value="">—</option>{[...PLACES, ...(form.from_place && !PLACES.includes(form.from_place) ? [form.from_place] : [])].map(p => <option key={p} value={p}>{p}</option>)}</select></td>
+                        <th>TO</th><td colSpan={6}><select id="to_place" aria-label="Going to" value={form.to_place} onChange={set('to_place')}><option value="">—</option>{[...PLACES, ...(form.to_place && !PLACES.includes(form.to_place) ? [form.to_place] : [])].map(p => <option key={p} value={p}>{p}</option>)}</select></td>
                     </tr>}
                     <tr><th>NOTES</th><td colSpan={13}><textarea id="notes" rows={2} maxLength={500} placeholder="Notes for this slip (printed on the slip and the GL copy)" aria-label="Notes" value={form.notes} onChange={set('notes')} /></td></tr>
                 </tbody></table>

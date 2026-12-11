@@ -33,6 +33,17 @@ export default function ReportsPage() {
     const [from, setFrom] = useState(today.slice(0, 8) + '01'), [to, setTo] = useState(today);
     const [busy, setBusy] = useState(''), [err, setErr] = useState(''), [view, setView] = useState<{ title: string; html: string } | null>(null);
     const rep = REPORTS.find(r => r.id === open);
+    // cards this login may use (Setup → Page access: the ticks under Reports); the monthly forms it may open
+    const cards = REPORTS.filter(r => cloud.canReport?.(r.id) !== false);
+    const forms = formsFor(siteId).filter(f => cloud.canOpen(f.view)), summary = cloud.canOpen('mr-summary'), monthly = summary || forms.length > 0;
+    // HRM attendance: one department, or all
+    const [dept, setDept] = useState('');
+    const depts = useQuery({ queryKey: ['hr-depts', siteId], enabled: open === 'hrm-attendance', queryFn: async () => {
+        const all = (await guard(cloud.request('GET', `/api/hr/data?site=${siteId}`))) as Row;
+        const order: string[] = Array.isArray(all.settings?.depts) ? all.settings.depts : [];
+        const have = [...new Set(((all.staff || []) as Row[]).filter(s => s.active).map(s => String(s.dept || '').trim() || 'No department'))];
+        return [...order.filter(d => have.some(h => h.toLowerCase() === d.toLowerCase())), ...have.filter(h => !order.some(d => d.toLowerCase() === h.toLowerCase())).sort()];
+    } });
     const span = daysOf(from, to).length;
     const tooLong = !!rep?.maxDays && span > rep.maxDays;
 
@@ -72,8 +83,9 @@ export default function ReportsPage() {
                 id === 'hrm-tasks' ? q(`/api/hr/tasks?site=${siteId}&from=${f}&to=${t}`) : { tasks: [] },
             ]);
             const rooms = id === 'hrm-rooms' ? ((await q(`/api/hr/room-logs?site=${siteId}&from=${f}&to=${t}`)).logs || []) : [];
-            const D: HrmData = { staff: all.staff || [], shifts: all.shifts || [], roles: all.roles || [], settings: all.settings || {}, punches: a.punches || [], leaves: l.leaves || [], entries: s.entries || [], tasks: tk.tasks || [], rooms };
-            const r = REPORTS.find(x => x.id === id)!, hb = { id, title: r.title, icon: r.icon, hue: r.hue, site: site.label, from: f, to: t };
+            const pickDept = id === 'hrm-attendance' && dept ? dept : '';
+            const D: HrmData = { staff: ((all.staff || []) as Row[]).filter(s => !pickDept || (String(s.dept || '').trim() || 'No department').toLowerCase() === pickDept.toLowerCase()), shifts: all.shifts || [], roles: all.roles || [], settings: all.settings || {}, punches: a.punches || [], leaves: l.leaves || [], entries: s.entries || [], tasks: tk.tasks || [], rooms };
+            const r = REPORTS.find(x => x.id === id)!, hb = { id, title: pickDept ? `${r.title} · ${pickDept}` : r.title, icon: r.icon, hue: r.hue, site: site.label, from: f, to: t };
             return id === 'hrm-staff' ? hrmStaffDoc(hb, D) : id === 'hrm-attendance' ? hrmAttendanceDoc(hb, D) : id === 'hrm-roster' ? hrmRosterDoc(hb, D) : id === 'hrm-leave' ? hrmLeaveDoc(hb, D) : id === 'hrm-rooms' ? hrmRoomsDoc(hb, D) : hrmTasksDoc(hb, D);
         }
         if (id === 'lost') return lostDoc(b, ((await guard(cloud.request('GET', `/api/lost?site=${siteId}`))) as Row).items || []);
@@ -118,7 +130,8 @@ export default function ReportsPage() {
                 <div className="pointer-events-none absolute -bottom-24 -right-16 size-72 rounded-full border border-white/15 shadow-[0_0_0_28px_rgba(255,255,255,0.03),0_0_0_56px_rgba(255,255,255,0.02)]" />
             </header>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {REPORTS.map(r => (
+                {!cards.length && <p className="text-sm text-muted-foreground">No report cards are open for this login — ask an admin (Setup → Page access).</p>}
+                {cards.map(r => (
                     <button key={r.id} type="button" onClick={() => { setOpen(r.id); setErr(''); }}
                         className="group relative flex min-h-44 flex-col gap-2 overflow-hidden rounded-2xl border bg-card p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2"
                         style={{ borderTop: `6px solid ${r.hue}` }}>
@@ -128,14 +141,14 @@ export default function ReportsPage() {
                         <span className="mt-auto pt-2 text-sm font-semibold" style={{ color: r.hue }}>Choose dates → PDF</span>
                     </button>))}
             </div>
-            <section className="grid gap-3">
+            {monthly && <section className="grid gap-3">
                 <h2 className="font-serif text-2xl font-bold">Monthly report forms <span className="text-base font-normal text-muted-foreground">· by Misri Hijri month</span></h2>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                    <a href={href('mr-summary')} className="flex items-center gap-3 rounded-2xl border bg-[#0b1020] p-4 text-[#f5d78e] shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"><span className="text-2xl" aria-hidden>📊</span><span><b className="font-serif text-lg">Monthly summary</b><span className="block text-xs text-[#fde7b0]/80">Each site and both combined</span></span></a>
-                    {formsFor(siteId).map(f => <a key={f.id} href={href(f.view)} className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg" style={{ borderLeft: `6px solid ${f.hue}` }}>
+                    {summary && <a href={href('mr-summary')} className="flex items-center gap-3 rounded-2xl border bg-[#0b1020] p-4 text-[#f5d78e] shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"><span className="text-2xl" aria-hidden>📊</span><span><b className="font-serif text-lg">Monthly summary</b><span className="block text-xs text-[#fde7b0]/80">Each site and both combined</span></span></a>}
+                    {forms.map(f => <a key={f.id} href={href(f.view)} className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg" style={{ borderLeft: `6px solid ${f.hue}` }}>
                         <span className="text-2xl" aria-hidden>{f.icon}</span><span className="min-w-0"><b className="font-serif text-lg leading-tight">{f.title}</b><span dir="rtl" className="block truncate text-sm text-muted-foreground" style={{ fontFamily: FONT }}>{f.ar}</span></span></a>)}
                 </div>
-            </section>
+            </section>}
             {err && !open && <p className="text-sm text-destructive">{err}</p>}
             <Dialog open={!!open} onOpenChange={o => { if (!o) setOpen(null); }}>
                 <DialogContent className="max-w-md">
@@ -152,6 +165,9 @@ export default function ReportsPage() {
                             <Button size="sm" variant="outline" onClick={() => preset(ms, today)}>This month</Button>
                             <Button size="sm" variant="outline" onClick={() => preset(lastEnd.slice(0, 8) + '01', lastEnd)}>Last month</Button>
                         </div>
+                        {rep.id === 'hrm-attendance' && <div className="grid gap-1"><Label htmlFor="rdept">Department</Label>
+                            <select id="rdept" className="h-9 rounded-md border bg-background px-2 text-sm" value={dept} onChange={e => setDept(e.target.value)}>
+                                <option value="">All departments</option>{(depts.data ?? []).map(d => <option key={d} value={d}>{d}</option>)}</select></div>}
                         {tooLong && <p className="text-sm text-destructive">At most {rep.maxDays} days for this report — {span} chosen.</p>}
                         {rep.id === 'website' && <p className="text-xs text-muted-foreground">The site keeps page visits for 90 days.</p>}
                         {err && <p className="text-sm text-destructive">{err}</p>}

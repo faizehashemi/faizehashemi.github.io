@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { usePrompt } from '@/components/PromptDialog';
 import { useCore, useGuard, useLoadApp, useLoadCore } from '@/pms/PmsContext';
+import { REPORTS } from '@/pages/reports/reports';
 
 // Setup: this desk's login and sync; (admin) the rules every desk shares — travel times, KG events, Fakkul Ehraam windows, delayed-departure hold, SH prefixes,
 // GL copy colours — then the one-time upload of this browser's old data, and (admin) desk logins, page access and the audit log.
@@ -310,11 +311,18 @@ function Desks({ cfg, me, label, confirm, prompt }: { cfg: { SITES: Row; VIEWS: 
 function Access({ desks, cfg, label, confirm, onSaved }: { desks: Row[]; cfg: { VIEWS: Row[]; NAV: Row[] }; label: (s: string) => string; confirm: (o: any) => Promise<boolean>; onSaved: (d: Row[]) => void }) {
     const { cloud } = useCore(); const c = cloud as any; const guard = useGuard();
     // pages an admin can give or take (Home, Login and Settings are always open)
-    const groups = useMemo(() => [{ label: 'Start', views: ['home'] }, ...cfg.NAV.map(n => ({ label: n.label as string, views: (n.views as string[]).filter(id => !c.ALWAYS_OPEN.includes(id)) }))].filter(g => g.views.length), [cfg]);   // eslint-disable-line react-hooks/exhaustive-deps
+    // each card of the Reports page is its own tick ('rep-<card>'), right under Reports; all ticked = no 'rep-…' saved (every card, new ones too)
+    const REP = useMemo(() => REPORTS.map(r => 'rep-' + r.id), []);
+    const groups = useMemo(() => [{ label: 'Start', views: ['home'] }, ...cfg.NAV.map(n => ({ label: n.label as string, views: (n.views as string[]).filter(id => !c.ALWAYS_OPEN.includes(id)).flatMap(id => (id === 'reports' ? [id, ...REP] : [id])) }))].filter(g => g.views.length), [cfg, REP]);   // eslint-disable-line react-hooks/exhaustive-deps
     const ALL = useMemo(() => groups.flatMap(g => g.views), [groups]);
-    const pageLabel = (id: string) => cfg.VIEWS.find(v => v.id === id)?.label || id;
+    const pageLabel = (id: string) => { if (id.startsWith('rep-')) { const r = REPORTS.find(x => 'rep-' + x.id === id); return r ? `↳ ${r.icon} ${r.title}` : id; } return cfg.VIEWS.find(v => v.id === id)?.label || id; };
     const accessDesks = desks.filter(d => d.role !== 'admin');
-    const savedOf = (d: Row) => new Set<string>(Array.isArray(d.pages) ? d.pages.filter((p: string) => ALL.includes(p)) : ALL);
+    const savedOf = (d: Row) => {
+        if (!Array.isArray(d.pages)) return new Set<string>(ALL);
+        const s = new Set<string>(d.pages.filter((p: string) => ALL.includes(p)));
+        if (!d.pages.some((p: string) => p.startsWith('rep-'))) REP.forEach(r => s.add(r));   // no card limits saved = every card
+        return s;
+    };
     const [edit, setEdit] = useState<Record<number, Set<string>>>({});
     const [who, setWho] = useState<number | 'all' | null>(null), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
     const cur = (d: Row) => edit[d.id] ?? savedOf(d);
@@ -328,7 +336,9 @@ function Access({ desks, cfg, label, confirm, onSaved }: { desks: Row[]; cfg: { 
         if (empty.length && !(await confirm({ title: `${empty.join(', ')} will see no page (only Settings). Save anyway?`, confirmLabel: 'Save anyway' }))) return;
         setBusy(true); setMsg('Saving…'); let last: Row[] | null = null; const failed: string[] = [];
         for (const d of dirty) {
-            const set = edit[d.id], pages = ALL.every(p => set.has(p)) ? null : ALL.filter(p => set.has(p));   // every page ticked = no limit (pages added later are open too)
+            const set = edit[d.id];
+            let pages: string[] | null = ALL.every(p => set.has(p)) ? null : ALL.filter(p => set.has(p));   // every page ticked = no limit (pages added later are open too)
+            if (pages) { const cards = REP.filter(r => set.has(r)); pages = pages.filter(p => !p.startsWith('rep-')); if (cards.length < REP.length) pages.push(...(cards.length ? cards : ['rep-none'])); }
             try { last = (await guard<any>(c.request('PATCH', `/api/desks/${d.id}`, { pages }))).desks; } catch (e: any) { failed.push(`${d.name}: ${e.message}`); }
         }
         if (last) { setEdit({}); onSaved(last); }

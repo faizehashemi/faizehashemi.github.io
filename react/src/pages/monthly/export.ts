@@ -19,6 +19,7 @@ const hasAr = (s: string) => /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/.test(s);
 /** a table to download: `null` in a cell = that cell continues the one above (merged); the first column says where a day starts */
 export type Sheet = { name: string; title: string; ar: string; site: string; venueAr: string; month: string; monthAr: string; range: string; hue: string; head: string[]; rows: (string | null)[][]; foot: string[]; num?: number[];
     sr?: boolean;   // the first column is a serial number (Sr. No.): kept narrow
+    pics?: { n: string; src: string }[];   // photos sent with rows (public form 1), under the table in View / PDF (not in Excel)
     cover?: { sites: { en: string; ar: string }[]; contents: string[] } };   // a front page instead of a table
 export type MonthInfoLite = { n: number; y: number; label: string; ar: string; key: string; days: { d: number; iso: string }[] };
 
@@ -26,8 +27,8 @@ export type MonthInfoLite = { n: number; y: number; label: string; ar: string; k
 const rangeOf = (info: MonthInfoLite) => `1 – ${info.n} ${info.label}`;
 const dayLabel = (info: MonthInfoLite, d: number) => `${d} ${info.label.replace(/\s*\d+H$/, '')}`;
 
-export function formSheet(def: FormDef, siteId: string, siteLabel: string, info: MonthInfoLite, data: FormData, auto: Auto | undefined): Sheet {
-    const rows: (string | null)[][] = [];
+export function formSheet(def: FormDef, siteId: string, siteLabel: string, info: MonthInfoLite, data: FormData, auto: Auto | undefined, photos?: Record<number, string[]>): Sheet {
+    const rows: (string | null)[][] = [], pics: { n: string; src: string }[] = [];
     const has = (v: unknown) => String(v ?? '').trim() !== '';
     // a day with nothing written is left out of the files
     if (def.shape === 'day') for (const x of info.days) { const v = def.cols.map(c => cell(data, auto, x.d, c.key).v); if (v.some(has)) rows.push([dayLabel(info, x.d), ...v]); }
@@ -39,12 +40,15 @@ export function formSheet(def: FormDef, siteId: string, siteLabel: string, info:
             return i > 0 ? null : g.v;   // one cell for the day
         })]));
     }
-    else (data.items || []).filter(r => Object.values(r || {}).some(v => String(v).trim())).forEach((r, i) => rows.push([String(i + 1), ...def.cols.map(c => r[c.key] || '')]));
+    else (data.items || []).filter(r => Object.entries(r || {}).some(([k, v]) => !['sid', 'photos', 'at'].includes(k) && String(v).trim())).forEach((r, i) => {
+        rows.push([String(i + 1), ...def.cols.map(c => r[c.key] || '')]);
+        for (const src of (r.sid && photos?.[Number(r.sid)]) || []) pics.push({ n: String(i + 1), src });
+    });
     const sums = summarize(def, data, auto, info.n);
     return {
         name: `${siteLabel} ${def.title}`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31), title: def.title, ar: def.ar, site: siteLabel, venueAr: VENUE_AR[siteId] || '', month: info.label, monthAr: `${info.ar} ${info.y}`, range: rangeOf(info), hue: def.hue,
         head: [def.shape === 'list' ? 'Sr. No.' : 'Date', ...def.cols.map(c => c.label)], rows, sr: def.shape === 'list', foot: def.metrics.map(m => `${(sums[m.key] ?? 0).toLocaleString('en-US')} ${m.label}`),
-        num: def.cols.map((c, i) => (c.kind === 'num' ? i + 1 : -1)).filter(i => i > 0),
+        num: def.cols.map((c, i) => (c.kind === 'num' ? i + 1 : -1)).filter(i => i > 0), ...(pics.length ? { pics } : {}),
     };
 }
 export function summarySheet(info: MonthInfoLite, sites: { label: string }[], rows: { title: string; ar: string; metrics: { label: string; v: (number | null)[] }[] }[]): Sheet {
@@ -148,10 +152,13 @@ ${sh.cover.contents.length ? `<div class="toc">${sh.cover.contents.map(c => `<sp
 <div class="r"><div class="arh">${nl(sh.venueAr)}</div><b>${esc(sh.month)}</b><div class="arh">${nl(sh.monthAr)}</div></div></div>
 <div class="meta">Faiz e Hashemi · ${esc(sh.site)} · ${esc(sh.range)}</div>
 <table${sh.sr ? ' class="sr"' : ''}><thead><tr>${sh.head.map(h => `<th style="background:${sh.hue}">${nl(h)}</th>`).join('')}</tr></thead><tbody>${body || `<tr><td colspan="${sh.head.length}">Nothing entered.</td></tr>`}</tbody></table>
-${sh.foot.length ? `<div class="sum">${sh.foot.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : ''}</section>`;
+${sh.foot.length ? `<div class="sum">${sh.foot.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : ''}
+${sh.pics?.length ? `<div class="pics"><h3 style="color:${sh.hue}">Photos</h3><div class="pg">${sh.pics.map(x => `<figure><img src="${esc(x.src)}" alt="Photo of Sr. No. ${esc(x.n)}"><figcaption>Sr. No. ${esc(x.n)}</figcaption></figure>`).join('')}</div></div>` : ''}</section>`;
     }).join('');
 }
 export const SHEET_CSS = `.mrdoc{font:11pt/1.35 ${FONT};color:#1c1917;background:#fff;width:190mm;padding:0}
+.mrdoc .pics{margin-top:5mm}.mrdoc .pics h3{font:700 13pt ${FONT};margin:0 0 2mm}.mrdoc .pics .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}
+.mrdoc .pics figure{margin:0;page-break-inside:avoid;text-align:center}.mrdoc .pics img{width:100%;height:48mm;object-fit:contain;border:1px solid #d6d3d1;background:#fafaf9}.mrdoc .pics figcaption{font-size:9.5pt;color:#57534e}
 .mrdoc h1{font:700 19pt ${FONT};margin:0}.mrdoc .arh{font:400 16pt ${FONT};direction:rtl}.mrdoc .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid;padding-bottom:4px;margin-bottom:4px}
 .mrdoc .cover .frame{height:272mm;box-sizing:border-box;background:#0b1020;padding:7mm;color:#fff}
 .mrdoc .cover .in{height:100%;box-sizing:border-box;border:2px solid #c9a54a;outline:1px solid #c9a54a;outline-offset:-6px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3mm;padding:10mm}
