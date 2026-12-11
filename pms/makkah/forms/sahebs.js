@@ -1,6 +1,6 @@
 // The names for "for which saheb" on the Taabbudaat form (forms/2.html), English and Arabic, in order: the Du'at Mutlaqeen first, then the
 // Mazooneen, Mukasireen and Hudood Kiraam. Read from the Fateha pages of the Du'at al-Mutlaqeen (1–51) and of the Mazooneen, Mukasireen and
-// Hudood; 52 and 53 added. Honorifics: the late Du'at RA (رضي الله عنه), the 53rd Dai TUS (طال عمره الشريف), the Hudood QR (قدس الله سره).
+// Hudood; 52 and 53 added. Honorifics: the late Du'at RA (رض), the 53rd Dai TUS (ط ع), the Hudood QR (قس).
 // The id ("dai-9", "had-23") is what the PMS counts by — some names come more than once (Syedna Ali, Syedi Qazi Khan …), so never count by name.
 const DAI = [
     ['Zoeb', 'ذؤيب'], ['Ibrahim', 'إبراهيم'], ['Hatim', 'حاتم'], ['Ali bin Hatim', 'علي بن حاتم'],
@@ -38,10 +38,10 @@ const AR_DIGITS = (n) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]
 export const SAHEBS = [
     ...DAI.map(([en, ar], i) => {
         const n = i + 1, living = n === 53;
-        return { id: `dai-${n}`, group: 'dai', n, en: `Syedna ${en} ${living ? 'TUS' : 'RA'}`, ar: `سيدنا ${ar} ${living ? 'طال عمره الشريف' : 'رضي الله عنه'}`,
+        return { id: `dai-${n}`, group: 'dai', n, en: `Syedna ${en} ${living ? 'TUS' : 'RA'}`, ar: `سيدنا ${ar} ${living ? 'ط ع' : 'رض'}`,
             sub: `${ord(n)} Dai al-Mutlaq`, subAr: `الداعي المطلق ${AR_DIGITS(n)}` };
     }),
-    ...HAD.map(([en, ar], i) => ({ id: `had-${i + 1}`, group: 'had', n: i + 1, en: `${en} QR`, ar: `${ar} قدس الله سره`, sub: 'Mazoon · Mukasir · Hadd', subAr: 'من الحدود الكرام' })),
+    ...HAD.map(([en, ar], i) => ({ id: `had-${i + 1}`, group: 'had', n: i + 1, en: `${en} QR`, ar: `${ar} قس`, sub: 'Mazoon · Mukasir · Hadd', subAr: 'من الحدود الكرام' })),
 ];
 /** what is kept on the entry: the English name, with the Dai's number so the nine "Syedna Ali RA" stay apart */
 export const sahebLabel = (s) => (s.group === 'dai' ? `${s.en} (${s.sub})` : s.en);

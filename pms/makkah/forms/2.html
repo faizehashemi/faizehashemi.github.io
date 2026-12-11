@@ -65,8 +65,13 @@
         .list button i { font-style: normal; flex: none; min-width: 28px; height: 28px; border-radius: 50%; background: #f3ead2; color: #7a5a10; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; }
         .list button span small { display: block; font-size: 12.5px; color: #78716c; }
         .list .none { padding: 12px; color: #78716c; font-size: 15px; }
-        .ar, [dir=rtl] { font-family: "Al-Kanz", "Traditional Arabic", "Amiri", "Segoe UI", serif; }
-        [dir=rtl] .list button, .list[dir=rtl] button { font-size: 19px; }
+        @font-face { font-family: "AlKanzAr"; src: local("AL-KANZ"), url("../../assets/fonts/AlKanz.ttf") format("truetype"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; font-display: swap; }
+        .ar, [dir=rtl] { font-family: "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; }
+        [dir=rtl] { font-size: 21px; }
+        .list[dir=rtl] button, .list[dir=rtl] h4, .list[dir=rtl] .none, #chosenT[dir=rtl], .lang .ar { font-family: "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; }
+        .list[dir=rtl] button { font-size: 22px; }
+        .list[dir=rtl] h4 { font-size: 16px; letter-spacing: 0; }
+        .list[dir=rtl] button i { font-size: 15px; }
         [hidden] { display: none !important; }
     </style>
 </head>
@@ -135,11 +140,11 @@ const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;
 const norm = (t) => String(t).toLowerCase().replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ').trim();
 const AR_NUM = (t) => String(t).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 const hay = SAHEBS.map(x => norm(`${x.en} ${x.ar} ${x.sub} ${x.subAr} ${x.n}`));
-const nameOf = (x) => (lang === 'ar' ? x.ar : x.en), subOf = (x) => (lang === 'ar' ? x.subAr : x.sub);
+const nameOf = (x) => (lang === 'ar' ? x.ar : x.en);
 const drawList = () => {
     const words = norm(AR_NUM($('q').value)).split(' ').filter(Boolean);
     const hit = SAHEBS.filter((x, i) => words.every(w => /^\d+$/.test(w) ? String(x.n) === w || hay[i].includes(` ${w}`) : hay[i].includes(w)));
-    const group = (g, title) => { const L = hit.filter(x => x.group === g); return L.length ? `<h4>${title}</h4>` + L.map(x => `<button type="button" role="option" data-id="${x.id}"><i>${lang === 'ar' ? AR_DIGITS(x.n) : x.n}</i><span>${esc(nameOf(x))}<small>${esc(subOf(x))}</small></span></button>`).join('') : ''; };
+    const group = (g, title) => { const L = hit.filter(x => x.group === g); return L.length ? `<h4>${title}</h4>` + L.map(x => `<button type="button" role="option" data-id="${x.id}"><i>${lang === 'ar' ? AR_DIGITS(x.n) : x.n}</i><span>${esc(nameOf(x))}</span></button>`).join('') : ''; };
     $('list').dir = lang === 'ar' ? 'rtl' : 'ltr';
     $('list').innerHTML = group('dai', lang === 'ar' ? 'الدعاة المطلقون' : "Du'at Mutlaqeen") + group('had', lang === 'ar' ? 'المأذونون والمكاسرون والحدود الكرام' : 'Mazooneen · Mukasireen · Hudood Kiraam')
         + (hit.length ? '' : `<div class="none">${lang === 'ar' ? 'لا يوجد هذا الاسم' : 'No name matches.'}</div>`)
@@ -148,7 +153,7 @@ const drawList = () => {
 const AR_DIGITS = (n) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const drawPick = () => {
     $('chosen').hidden = !pick || pick.id === 'other'; $('picker').hidden = !!pick && pick.id !== 'other'; $('otherBox').hidden = pick?.id !== 'other';
-    if (pick && pick.id !== 'other') { $('chosenT').textContent = nameOf(pick); $('chosenT').dir = lang === 'ar' ? 'rtl' : 'ltr'; $('chosenT').title = subOf(pick); }
+    if (pick && pick.id !== 'other') { $('chosenT').textContent = nameOf(pick); $('chosenT').dir = lang === 'ar' ? 'rtl' : 'ltr'; }
     document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
     $('q').placeholder = lang === 'ar' ? 'ابحث عن اسم أو رقم' : 'Search a name or number — e.g. Burhanuddin, 51';
     drawList();
