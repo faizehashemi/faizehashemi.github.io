@@ -74,7 +74,7 @@ export const VIEWS = [
     { id: 'mr-elaqaat', label: 'Elaqaat Amma', title: 'Elaqaat Amma', hint: 'علاقات عامة — agenda, people met and the result' },
     { id: 'mr-nonregular', label: 'Non-regular work', title: 'Non-regular Work', hint: 'غير دائمي كامو — department, start, expected end, work this month' },
     { id: 'mr-challenges', label: 'Challenges', title: 'Challenges', hint: 'تحديات — department, challenge and resolution' },
-    { id: 'mr-taabbudaat', label: 'Taabbudaat', title: 'Taabbudaat', hint: 'Guests’ tawaf, duas and khatmul Quran for araz in Huzurala TUS — from the QR on the itinerary and slip' },
+    { id: 'mr-taabbudaat', label: 'Taabbudaat', title: 'Taabbudaat', hint: 'Guests’ tawaf and khatmul Quran for araz in Huzurala TUS — from the QR on the Makkah itinerary letter' },
     { id: 'changelog',    label: 'Change log',         title: 'Change Log',            hint: 'Every deployed change, by feature or day by day' },
     { id: 'setup',        label: 'Setup',              title: 'Setup',                 hint: 'This desk, old data upload, desk logins' },
     { id: 'laundry',      label: 'Laundry POS',        title: 'Laundry POS',           hint: 'New bill, staff only, building linen, logs, pending cash' },
