@@ -1127,8 +1127,8 @@ async function serviceRequestIn(req, env) {
 }
 /* ---------------- public forms (no login) ----------------
    pms.raajsoftware.com/makkah/forms/1 — a department's challenge (department, masool, title, description, photos): kept in public_forms and added
-   to that site's Challenges form (Reports → Monthly report) of the current Misri month. /forms/2 — a guest's taabbudaat (ITS, tawaf for a saheb
-   or a dua / khatmul Quran with a count) for the araz in Huzurala TUS: Reports → Taabbudaat. Photos (≤ 4, made small in the browser) in public_form_photos. */
+   to that site's Challenges form (Reports → Monthly report) of the current Misri month. /forms/2 — a guest's taabbudaat (ITS; tawaf, balagh or umra
+   mufradah for a saheb, or the khatmul Quran siparaas) for the araz in Huzurala TUS: Reports → Taabbudaat. Photos (≤ 4, made small in the browser) in public_form_photos. */
 const FORM_DEPTS = ['Fakkul Ehraam', 'Accounts', 'Maintenance', 'IT', 'Accommodation', 'Transport', 'Public Relations', 'Mawaid', 'Research & Development', 'Warehouses', 'General Management', 'Housekeeping'];
 const FORM_MASOOL = { makkah: ['Shk Saifuddin Mutawwif', 'Shk Zohair Indorewala', 'Shk Murtaza Nagpurwala', 'Shk Murtaza Morbiwala', 'Shk Yusuf Shajapurwala', 'Shk Huzaifa Raghib'],
     medina: ['Shk Ammar Diwan', 'Shk Taha Bhai', 'Shk Mustafa Poonawala'] };   // the masool / HOD a report goes to, per site (the same lists are in pms/makkah/forms/1.html)
@@ -1174,13 +1174,15 @@ async function publicFormIn(req, env, form) {
     } else {
         const its = String(b.its || '').replace(/\D/g, '');
         if (!/^\d{8}$/.test(its)) throw new HttpError(400, 'The ITS number has 8 digits.');
-        const kind = b.kind === 'tawaf' ? 'tawaf' : b.kind === 'quran' ? 'quran' : '';   // duas were asked until 2026-12-11; khatmul Quran is now the siparaas recited
-        if (!kind) throw new HttpError(400, 'Choose Tawaf or Khatmul Quran.');
-        if (kind === 'tawaf') {
-            const count = Math.round(Number(b.count)), saheb = text(b.saheb, 150);
+        // tawaf (Makkah), balagh (Madina), umra (Umra Mufradah): how many, for which saheb (saheb_id = the Dai / Hadd picked from pms/makkah/forms/sahebs.js,
+        // empty for a name written by hand); quran: the siparaas recited. Duas were asked until 2026-12-11.
+        const kind = ['tawaf', 'balagh', 'umra', 'quran'].includes(b.kind) ? b.kind : '';
+        if (!kind) throw new HttpError(400, 'Choose Tawaf, Balagh, Umra Mufradah or Khatmul Quran.');
+        if (kind !== 'quran') {
+            const count = Math.round(Number(b.count)), saheb = text(b.saheb, 150), sahebId = /^(dai|had)-\d{1,2}$/.test(String(b.saheb_id || '')) ? String(b.saheb_id) : '';
             if (!Number.isFinite(count) || count < 1 || count > 100000) throw new HttpError(400, 'Enter how many.');
-            if (!saheb) throw new HttpError(400, 'Write for whom the tawaf was done.');
-            data = { its, kind, count, saheb };
+            if (!saheb) throw new HttpError(400, 'Choose for which saheb.');
+            data = { its, kind, count, saheb, ...(sahebId ? { saheb_id: sahebId } : {}) };
         } else {
             const siparas = [...new Set((Array.isArray(b.siparas) ? b.siparas : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 30))].sort((x, y) => x - y);
             if (!siparas.length) throw new HttpError(400, 'Tick the siparaa you recited.');

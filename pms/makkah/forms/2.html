@@ -4,11 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0b1020">
-    <title>Taabbudaat · Faiz e Hashemi</title>
+    <title>Taabbudaat · Makkah & Madina · Faiz e Hashemi</title>
     <!--
       Public form 2 (no PMS login): https://pms.raajsoftware.com/makkah/forms/2 — a guest (zaereen) writes their taabbudaat for the araz in
-      Huzurala TUS: ITS (8 digits), then Tawaf (how many, for which saheb) or Khatmul Quran (tick the siparaa recited, 1–30). The QR code on
-      the slip, the helpline and the A4 poster (forms/poster.html) opens this page (app/core/forms-qr.js). worker.js publicFormIn keeps it; the PMS shows them in
+      Huzurala TUS: ITS (8 digits), then Tawaf (Makkah), Balagh (Madina) or Umra Mufradah — how many and for which saheb, picked from the
+      Du'at Mutlaqeen and Hudood Kiraam (sahebs.js, English / Arabic, searchable; or another name written) — or Khatmul Quran (tick the siparaa
+      recited, 1–30). The QR code on the Makkah itinerary letter, the helpline and the A4 poster (forms/poster.html) opens this page (app/core/forms-qr.js). worker.js publicFormIn keeps it; the PMS shows them in
       Reports → Taabbudaat. The site is the first part of the address (makkah / medina).
     -->
     <style>
@@ -48,26 +49,51 @@
         .done .tick { font-size: 54px; }
         .done h2 { margin: 6px 0; }
         .done button { margin-top: 14px; padding: 12px 18px; font: 600 16px system-ui, sans-serif; border: 1.5px solid #b8892a; background: #fff; border-radius: 12px; cursor: pointer; }
+        .kinds button small { display: block; font-weight: 500; font-size: 13px; color: #78716c; margin-top: 2px; }
+        .pickhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin: 16px 0 6px; }
+        .pickhead label { margin: 0; }
+        .lang { display: inline-flex; border: 1.5px solid #d6c7a1; border-radius: 10px; overflow: hidden; flex: none; }
+        .lang button { border: 0; background: #fff; padding: 6px 10px; font: 700 14px system-ui, sans-serif; color: #57534e; cursor: pointer; }
+        .lang button[aria-pressed=true] { background: #d4af37; color: #0b1020; }
+        .chosen { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 2px solid #b8892a; background: #fdf3d6; border-radius: 12px; margin-bottom: 8px; }
+        .chosen b { flex: 1; }
+        .chosen button { border: 0; background: none; color: #7a5a10; font: 600 14px system-ui, sans-serif; text-decoration: underline; cursor: pointer; }
+        .list { max-height: 330px; overflow-y: auto; border: 1.5px solid #e7dcc4; border-radius: 12px; margin-top: 8px; background: #fff; }
+        .list h4 { position: sticky; top: 0; margin: 0; padding: 6px 12px; background: #0b1020; color: #f5d78e; font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; }
+        .list button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: start; border: 0; border-top: 1px solid #f1e8d2; background: #fff; padding: 10px 12px; font: 16px system-ui, sans-serif; color: #1c1917; cursor: pointer; }
+        .list button:hover, .list button:focus-visible { background: #fdf3d6; outline: none; }
+        .list button i { font-style: normal; flex: none; min-width: 28px; height: 28px; border-radius: 50%; background: #f3ead2; color: #7a5a10; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; }
+        .list button span small { display: block; font-size: 12.5px; color: #78716c; }
+        .list .none { padding: 12px; color: #78716c; font-size: 15px; }
+        .ar, [dir=rtl] { font-family: "Al-Kanz", "Traditional Arabic", "Amiri", "Segoe UI", serif; }
+        [dir=rtl] .list button, .list[dir=rtl] button { font-size: 19px; }
         [hidden] { display: none !important; }
     </style>
 </head>
 <body>
 <main>
-    <header><div class="org">Faiz e Hashemi</div><h1>Taabbudaat</h1><p>for araz in Huzurala TUS</p></header>
+    <header><div class="org">Faiz e Hashemi · Makkah &amp; Madina</div><h1>Taabbudaat</h1><p>Makkah al-Mukarramah &amp; Madina al-Munawwarah — for araz in Huzurala TUS</p></header>
     <form id="f" novalidate>
         <label for="its">ITS number</label>
         <input id="its" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="off" placeholder="8 digits">
         <label>What did you do?</label>
         <div class="kinds" role="group" aria-label="Kind">
-            <button type="button" data-k="tawaf" aria-pressed="false"><span>🕋</span>Tawaf</button>
+            <button type="button" data-k="tawaf" aria-pressed="false"><span>🕋</span>Tawaf<small>Makkah</small></button>
+            <button type="button" data-k="balagh" aria-pressed="false"><span>🕌</span>Balagh<small>Madina</small></button>
+            <button type="button" data-k="umra" aria-pressed="false"><span>🤍</span>Umra Mufradah</button>
             <button type="button" data-k="quran" aria-pressed="false"><span>📖</span>Khatmul Quran</button>
         </div>
-        <div id="tawaf" hidden>
-            <label for="tcount">Number of tawaf</label>
+        <div id="count" hidden>
+            <label for="tcount" id="countL">Number of tawaf</label>
             <div class="count"><button type="button" data-step="-1" data-for="tcount">−</button><input id="tcount" type="number" inputmode="numeric" min="1" value="1"><button type="button" data-step="1" data-for="tcount">+</button></div>
-            <label for="saheb">For which saheb <small>— write the name</small></label>
-            <input id="saheb" list="sahebs" maxlength="150" autocomplete="off" placeholder="e.g. Syedna Mufaddal Saifuddin TUS">
-            <datalist id="sahebs"><option value="Syedna Mufaddal Saifuddin TUS"><option value="Syedi Fakhruddin al-Shaheed"></datalist>
+            <div class="pickhead"><label for="q">For which saheb</label>
+                <div class="lang" role="group" aria-label="Language of the names"><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="ar" aria-pressed="false" class="ar">عربي</button></div></div>
+            <div class="chosen" id="chosen" hidden><b id="chosenT"></b><button type="button" id="change">Change</button></div>
+            <div id="picker">
+                <input id="q" type="search" autocomplete="off" placeholder="Search a name or number — e.g. Burhanuddin, 51">
+                <div class="list" id="list" role="listbox" aria-label="Sahebs"></div>
+            </div>
+            <div id="otherBox" hidden><label for="saheb">Write the name</label><input id="saheb" maxlength="150" autocomplete="off" placeholder="The saheb's name"></div>
         </div>
         <div id="quran" hidden>
             <label>Tick the siparaa you recited</label>
@@ -81,6 +107,7 @@
 </main>
 <script type="module">
 import { API_URL } from '../../app/config.js';
+import { SAHEBS, sahebLabel } from './sahebs.js';
 const api = (() => { try { return localStorage.getItem('pms_api_url') || API_URL; } catch { return API_URL; } })().replace(/\/+$/, '');
 const site = location.pathname.split('/').filter(Boolean)[0] === 'medina' ? 'medina' : 'makkah';
 const $ = (id) => document.getElementById(id);
@@ -90,21 +117,59 @@ const sipCount = () => { const n = ticked().length; $('sipn').textContent = n ? 
 $('sips').addEventListener('change', sipCount);
 $('sipAll').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = true; }); sipCount(); });
 $('sipNone').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); });
-let kind = '';
+let kind = '', pick = null;   // pick: an entry of SAHEBS, or { id: 'other' } for a name written by hand
+const KIND = { tawaf: ['Tawaf', 'Number of tawaf', 'tawaf'], balagh: ['Balagh', 'Number of balagh', 'balagh'], umra: ['Umra Mufradah', 'Number of umra', 'umra'], quran: ['Khatmul Quran'] };
 try { $('its').value = localStorage.getItem('form2_its') || ''; } catch { }
 $('its').addEventListener('input', () => { $('its').value = $('its').value.replace(/\D/g, '').slice(0, 8); });
 document.querySelectorAll('.kinds button').forEach(b => b.addEventListener('click', () => {
     kind = b.dataset.k;
     document.querySelectorAll('.kinds button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    $('tawaf').hidden = kind !== 'tawaf'; $('quran').hidden = kind !== 'quran'; $('err').textContent = '';
+    $('count').hidden = kind === 'quran'; $('quran').hidden = kind !== 'quran'; $('err').textContent = '';
+    if (KIND[kind][1]) $('countL').textContent = KIND[kind][1];
 }));
 document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { const i = $(b.dataset.for); i.value = Math.max(1, (Number(i.value) || 0) + Number(b.dataset.step)); }));
+
+// ---- the saheb list: Du'at Mutlaqeen, then Hudood Kiraam; English or Arabic; searched in both ----
+let lang = (() => { try { return localStorage.getItem('form2_lang') === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } })();
+const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const norm = (t) => String(t).toLowerCase().replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[^a-z0-9\u0600-\u06FF]+/g, ' ').trim();
+const AR_NUM = (t) => String(t).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+const hay = SAHEBS.map(x => norm(`${x.en} ${x.ar} ${x.sub} ${x.subAr} ${x.n}`));
+const nameOf = (x) => (lang === 'ar' ? x.ar : x.en), subOf = (x) => (lang === 'ar' ? x.subAr : x.sub);
+const drawList = () => {
+    const words = norm(AR_NUM($('q').value)).split(' ').filter(Boolean);
+    const hit = SAHEBS.filter((x, i) => words.every(w => /^\d+$/.test(w) ? String(x.n) === w || hay[i].includes(` ${w}`) : hay[i].includes(w)));
+    const group = (g, title) => { const L = hit.filter(x => x.group === g); return L.length ? `<h4>${title}</h4>` + L.map(x => `<button type="button" role="option" data-id="${x.id}"><i>${lang === 'ar' ? AR_DIGITS(x.n) : x.n}</i><span>${esc(nameOf(x))}<small>${esc(subOf(x))}</small></span></button>`).join('') : ''; };
+    $('list').dir = lang === 'ar' ? 'rtl' : 'ltr';
+    $('list').innerHTML = group('dai', lang === 'ar' ? 'الدعاة المطلقون' : "Du'at Mutlaqeen") + group('had', lang === 'ar' ? 'المأذونون والمكاسرون والحدود الكرام' : 'Mazooneen · Mukasireen · Hudood Kiraam')
+        + (hit.length ? '' : `<div class="none">${lang === 'ar' ? 'لا يوجد هذا الاسم' : 'No name matches.'}</div>`)
+        + `<h4>${lang === 'ar' ? 'غير ذلك' : 'Someone else'}</h4><button type="button" role="option" data-id="other"><i>✎</i><span>${lang === 'ar' ? 'اكتب الاسم' : 'Write the name'}</span></button>`;
+};
+const AR_DIGITS = (n) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+const drawPick = () => {
+    $('chosen').hidden = !pick || pick.id === 'other'; $('picker').hidden = !!pick && pick.id !== 'other'; $('otherBox').hidden = pick?.id !== 'other';
+    if (pick && pick.id !== 'other') { $('chosenT').textContent = nameOf(pick); $('chosenT').dir = lang === 'ar' ? 'rtl' : 'ltr'; $('chosenT').title = subOf(pick); }
+    document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
+    $('q').placeholder = lang === 'ar' ? 'ابحث عن اسم أو رقم' : 'Search a name or number — e.g. Burhanuddin, 51';
+    drawList();
+};
+$('q').addEventListener('input', drawList);
+$('list').addEventListener('click', e => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    pick = b.dataset.id === 'other' ? { id: 'other' } : SAHEBS.find(x => x.id === b.dataset.id); $('err').textContent = ''; drawPick();
+    if (pick.id === 'other') $('saheb').focus();
+});
+$('change').addEventListener('click', () => { pick = null; $('q').value = ''; drawPick(); $('q').focus(); });
+document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => { lang = b.dataset.lang; try { localStorage.setItem('form2_lang', lang); } catch { } drawPick(); }));
+drawPick();
 $('f').addEventListener('submit', async e => {
     e.preventDefault();
     const its = $('its').value.trim();
-    const b = kind === 'tawaf' ? { site, its, kind, count: Number($('tcount').value), saheb: $('saheb').value.trim() } : { site, its, kind, siparas: ticked() };
-    const err = !/^\d{8}$/.test(its) ? 'The ITS number has 8 digits.' : !kind ? 'Choose Tawaf or Khatmul Quran.'
-        : kind === 'tawaf' && !(b.count >= 1) ? 'Enter how many.' : kind === 'tawaf' && !b.saheb ? 'Write for which saheb.' : kind === 'quran' && !b.siparas.length ? 'Tick the siparaa you recited.' : '';
+    const counted = kind && kind !== 'quran';
+    const saheb = !pick ? '' : pick.id === 'other' ? $('saheb').value.trim() : sahebLabel(pick);
+    const b = counted ? { site, its, kind, count: Number($('tcount').value), saheb, saheb_id: pick && pick.id !== 'other' ? pick.id : '' } : { site, its, kind, siparas: ticked() };
+    const err = !/^\d{8}$/.test(its) ? 'The ITS number has 8 digits.' : !kind ? 'Choose Tawaf, Balagh, Umra Mufradah or Khatmul Quran.'
+        : counted && !(b.count >= 1) ? 'Enter how many.' : counted && !pick ? 'Choose for which saheb.' : counted && !saheb ? 'Write the saheb\u2019s name.' : kind === 'quran' && !b.siparas.length ? 'Tick the siparaa you recited.' : '';
     $('err').textContent = err; if (err) return;
     $('send').disabled = true; $('send').textContent = 'Sending…';
     try {
@@ -112,12 +177,12 @@ $('f').addEventListener('submit', async e => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || `Could not send (${r.status}).`);
         try { localStorage.setItem('form2_its', its); } catch { }
-        $('doneText').textContent = kind === 'tawaf' ? `${b.count} tawaf for ${b.saheb} — written for the araz.` : `${b.siparas.length === 30 ? 'A full khatm' : `Siparaa ${b.siparas.join(', ')}`} — written for the araz.`;
+        $('doneText').textContent = counted ? `${b.count} ${KIND[kind][2]} for ${pick.id === 'other' ? b.saheb : nameOf(pick)} — written for the araz.` : `${b.siparas.length === 30 ? 'A full khatm' : `Siparaa ${b.siparas.join(', ')}`} — written for the araz.`;
         $('f').hidden = true; $('done').hidden = false; window.scrollTo(0, 0);
     } catch (x) { $('err').textContent = x.message || 'Could not send — check the internet and try again.'; }
     finally { $('send').disabled = false; $('send').textContent = 'Send'; }
 });
-$('again').addEventListener('click', () => { $('saheb').value = ''; $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; });
+$('again').addEventListener('click', () => { $('saheb').value = ''; pick = null; $('q').value = ''; drawPick(); $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; });
 </script>
 </body>
 </html>

@@ -191,7 +191,7 @@ export function itineraryHTML(trip) {
   <div class="pax"><div><span>Gents</span><b>${p.gents}</b></div><div><span>Ladies</span><b>${p.ladies}</b></div><div><span>Children</span><b>${p.children}</b></div><div><span>Infants</span><b>${p.infants}</b></div><div class="tot"><span>Total</span><b>${p.total}</b></div>${trip.site === 'medina' ? `<div class="crd"><span>Cards given</span><b>${p.gents + p.ladies}</b></div>` : ''}</div>
   ${instructions(trip.site, trip.wada)}
   ${trip.site !== 'makkah' ? '' : `<div class="araz">${taabbudaatQr('24mm')}<div><span class="tag">🤲 For araz in Huzurala TUS</span><h3>Taabbudaat</h3>
-    <p>Write the <b>tawaf</b> and <b>khatmul Quran</b> (the siparaa you recite) here: scan the code with your phone camera and enter your ITS number. They are presented for araz in Huzurala TUS.</p></div></div>`}
+    <p>Write the <b>tawaf</b>, <b>balagh</b>, <b>umra mufradah</b> and <b>khatmul Quran</b> (siparaa) you do, in Makkah and Madina: scan the code with your phone camera and enter your ITS number. They are presented for araz in Huzurala TUS.</p></div></div>`}
   <div class="foot">${trip.hasMakkah ? 'Makkah Atraaf Ziyarat time will be informed later.<br>' : ''}<b>Please complete your checkout / Lawazim formalities at least 24 hours before your checkout date &amp; time.</b><br>Lawazim to be paid in Saudi Arabian Riyals only (cash or credit card).</div>
 </div></section>`;
 }
