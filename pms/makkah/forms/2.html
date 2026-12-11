@@ -12,103 +12,133 @@
       recited, 1–30). The QR code on the Makkah itinerary letter, the helpline and the A4 poster (forms/poster.html) opens this page (app/core/forms-qr.js). worker.js publicFormIn keeps it; the PMS shows them in
       Reports → Taabbudaat. The site is the first part of the address (makkah / medina).
     -->
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600;700&display=swap">
     <style>
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        html, body { margin: 0; min-height: 100%; background: #0b1020; color: #1c1917; font: 17px/1.45 system-ui, "Segoe UI", sans-serif; }
-        main { max-width: 520px; margin: 0 auto; padding: 18px 14px 48px; }
-        header { text-align: center; color: #f5d78e; margin: 6px 0 16px; }
-        header .org { letter-spacing: .25em; font-size: 12px; text-transform: uppercase; opacity: .85; }
-        header h1 { margin: 4px 0 2px; font: 700 30px Georgia, "Times New Roman", serif; color: #fff; }
-        header p { margin: 0; font-size: 15px; }
-        form, .done { background: #fffdf8; border-radius: 18px; padding: 18px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
-        label { display: block; font-weight: 700; font-size: 15px; margin: 16px 0 6px; color: #2b2217; }
-        label:first-child { margin-top: 0; }
-        label small { font-weight: 400; color: #78716c; }
-        input { width: 100%; font: inherit; padding: 12px; border: 1.5px solid #d6c7a1; border-radius: 12px; background: #fff; color: #1c1917; }
-        input:focus { outline: none; border-color: #b8892a; box-shadow: 0 0 0 3px rgba(212,175,55,.25); }
-        #its { font-size: 22px; letter-spacing: .2em; text-align: center; font-variant-numeric: tabular-nums; }
-        .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .kinds button { padding: 16px 8px; border: 2px solid #e2d3ac; border-radius: 14px; background: #fff; font: 700 16px system-ui, sans-serif; color: #2b2217; cursor: pointer; }
-        .kinds button span { display: block; font-size: 30px; margin-bottom: 4px; }
-        .kinds button[aria-pressed=true] { border-color: #b8892a; background: #fdf3d6; box-shadow: 0 0 0 3px rgba(212,175,55,.3); }
-        .count { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; }
-        .count button { font: 700 24px system-ui, sans-serif; border: 1.5px solid #d6c7a1; border-radius: 12px; background: #fff; cursor: pointer; }
-        .count input { text-align: center; font-size: 22px; }
-        .sips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
-        .sips label { margin: 0; position: relative; }
-        .sips input { position: absolute; opacity: 0; pointer-events: none; }
-        .sips span { display: grid; place-items: center; height: 50px; border: 1.5px solid #d6c7a1; border-radius: 12px; background: #fff; font: 700 18px system-ui, sans-serif; color: #2b2217; cursor: pointer; user-select: none; }
-        .sips input:checked + span { background: #d4af37; border-color: #b8892a; color: #0b1020; box-shadow: 0 0 0 2px rgba(212,175,55,.35); }
-        .sips input:focus-visible + span { outline: 3px solid #b8892a; outline-offset: 2px; }
-        .sipbar { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 0; font-size: 14px; color: #57534e; }
-        .sipbar button { font: 600 14px system-ui, sans-serif; border: 0; background: none; color: #7a5a10; text-decoration: underline; cursor: pointer; padding: 4px; }
-        .send { width: 100%; margin-top: 22px; padding: 15px; font: 700 18px system-ui, sans-serif; color: #0b1020; background: linear-gradient(#f5d78e, #d4af37); border: 0; border-radius: 14px; cursor: pointer; }
-        .send:disabled { opacity: .6; }
-        .err { color: #b91c1c; font-weight: 600; margin-top: 12px; min-height: 1em; }
-        .done { text-align: center; }
-        .done .tick { font-size: 54px; }
-        .done h2 { margin: 6px 0; }
-        .done button { margin-top: 14px; padding: 12px 18px; font: 600 16px system-ui, sans-serif; border: 1.5px solid #b8892a; background: #fff; border-radius: 12px; cursor: pointer; }
-        .kinds button small { display: block; font-weight: 500; font-size: 13px; color: #78716c; margin-top: 2px; }
-        .pickhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin: 16px 0 6px; }
-        .pickhead label { margin: 0; }
-        .lang { display: inline-flex; border: 1.5px solid #d6c7a1; border-radius: 10px; overflow: hidden; flex: none; }
-        .lang button { border: 0; background: #fff; padding: 6px 10px; font: 700 14px system-ui, sans-serif; color: #57534e; cursor: pointer; }
-        .lang button[aria-pressed=true] { background: #d4af37; color: #0b1020; }
-        .chosen { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 2px solid #b8892a; background: #fdf3d6; border-radius: 12px; margin-bottom: 8px; }
-        .chosen b { flex: 1; }
-        .chosen button { border: 0; background: none; color: #7a5a10; font: 600 14px system-ui, sans-serif; text-decoration: underline; cursor: pointer; }
-        .list { max-height: 330px; overflow-y: auto; border: 1.5px solid #e7dcc4; border-radius: 12px; margin-top: 8px; background: #fff; }
-        .list h4 { position: sticky; top: 0; margin: 0; padding: 6px 12px; background: #0b1020; color: #f5d78e; font-size: 12.5px; letter-spacing: .08em; text-transform: uppercase; }
-        .list button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: start; border: 0; border-top: 1px solid #f1e8d2; background: #fff; padding: 10px 12px; font: 16px system-ui, sans-serif; color: #1c1917; cursor: pointer; }
-        .list button:hover, .list button:focus-visible { background: #fdf3d6; outline: none; }
-        .list button i { font-style: normal; flex: none; min-width: 28px; height: 28px; border-radius: 50%; background: #f3ead2; color: #7a5a10; display: grid; place-items: center; font-size: 12.5px; font-weight: 700; }
-        .list button span small { display: block; font-size: 12.5px; color: #78716c; }
-        .list .none { padding: 12px; color: #78716c; font-size: 15px; }
         @font-face { font-family: "AlKanzAr"; src: local("AL-KANZ"), url("../../assets/fonts/AlKanz.ttf") format("truetype"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; font-display: swap; }
-        .ar, [dir=rtl] { font-family: "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; }
-        [dir=rtl] { font-size: 21px; }
-        .list[dir=rtl] button, .list[dir=rtl] h4, .list[dir=rtl] .none, #chosenT[dir=rtl], .lang .ar { font-family: "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; }
-        .list[dir=rtl] button { font-size: 22px; }
-        .list[dir=rtl] h4 { font-size: 16px; letter-spacing: 0; }
-        .list[dir=rtl] button i { font-size: 15px; }
+        :root { --ink: #1d1a14; --muted: #6f675a; --line: #ddd3bf; --paper: #fbf8f1; --navy: #0f1830; --gold: #b38a2e; --gold-l: #d9bf7a; --serif: "AlKanzAr", "EB Garamond", Garamond, Georgia, serif; --sans: "AlKanzAr", system-ui, "Segoe UI", Roboto, sans-serif; --ar: "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { margin: 0; min-height: 100%; background: var(--navy); color: var(--ink); font: 16px/1.5 var(--sans); }
+        main { max-width: 540px; margin: 0 auto; padding: 28px 16px 56px; }
+        .ar, [dir=rtl] { font-family: var(--ar); }
+        header { text-align: center; color: var(--gold-l); margin-bottom: 22px; }
+        header .org { font: 500 11.5px var(--sans); letter-spacing: .32em; text-transform: uppercase; color: #a9a08c; }
+        header .title-ar { font: 40px/1.3 var(--ar); color: var(--gold-l); margin: 12px 0 0; }
+        header h1 { margin: 0; font: 600 30px/1.15 var(--serif); letter-spacing: .06em; color: #f4efe2; }
+        header .rule { width: 120px; height: 1px; margin: 14px auto; background: linear-gradient(90deg, transparent, var(--gold-l), transparent); }
+        header p { margin: 0; font: italic 17px var(--serif); color: #cfc6b1; }
+        form, .done { background: var(--paper); border-radius: 6px; padding: 26px 22px 24px; border-top: 3px solid var(--gold); box-shadow: 0 18px 40px rgba(0,0,0,.35); }
+        .step { margin-top: 26px; }
+        .step:first-child { margin-top: 0; }
+        .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+        .head label, .head .t { display: flex; align-items: baseline; gap: 10px; margin: 0; font: 600 19px var(--serif); color: var(--ink); }
+        .head .n { font: 600 13px var(--sans); color: var(--gold); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+        .head small { font: 400 13px var(--sans); color: var(--muted); }
+        label { display: block; }
+        input { width: 100%; font: inherit; padding: 12px 14px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); }
+        input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(179,138,46,.15); }
+        #its { font: 500 24px var(--sans); letter-spacing: .28em; text-align: center; font-variant-numeric: tabular-nums; }
+        .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .kinds button { padding: 14px 10px 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; text-align: center; transition: background .15s, border-color .15s; }
+        .kinds button b { display: block; font: 600 18px var(--serif); }
+        .kinds button .ar { display: block; font-size: 22px; line-height: 1.4; color: var(--gold); }
+        .kinds button small { display: block; font: 500 10.5px var(--sans); letter-spacing: .2em; text-transform: uppercase; color: var(--muted); margin-top: 2px; min-height: 1em; }
+        .kinds button[aria-pressed=true] { background: var(--navy); border-color: var(--navy); color: #f4efe2; }
+        .kinds button[aria-pressed=true] .ar { color: var(--gold-l); }
+        .kinds button[aria-pressed=true] small { color: #a9a08c; }
+        .count { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; }
+        .count button { font: 400 24px var(--sans); border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; }
+        .count input { text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
+        .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; flex: none; align-self: center; }
+        .lang button { border: 0; background: #fff; padding: 4px 12px; font: 500 13px var(--sans); color: var(--muted); cursor: pointer; }
+        .lang button.ar { font: 17px var(--ar); padding: 1px 12px 3px; }
+        .lang button[aria-pressed=true] { background: var(--navy); color: #f4efe2; }
+        .chosen { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--gold); border-left-width: 3px; background: #fff; border-radius: 4px; }
+        .chosen b { flex: 1; font: 600 18px var(--serif); }
+        .chosen b[dir=rtl] { font: 23px/1.4 var(--ar); }
+        .chosen button, .link { border: 0; background: none; color: var(--gold); font: 500 14px var(--sans); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 4px; }
+        .list { max-height: 340px; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; margin-top: 8px; background: #fff; }
+        .list h4 { position: sticky; top: 0; z-index: 1; margin: 0; padding: 7px 14px; background: #f3eee2; border-bottom: 1px solid var(--line); color: var(--gold); font: 600 11px var(--sans); letter-spacing: .18em; text-transform: uppercase; }
+        .list button { display: flex; width: 100%; gap: 14px; align-items: baseline; text-align: start; border: 0; border-top: 1px solid #f0ebdf; background: #fff; padding: 11px 14px; font: 500 17px var(--serif); color: var(--ink); cursor: pointer; }
+        .list h4 + button { border-top: 0; }
+        .list button:hover, .list button:focus-visible { background: #faf5e8; outline: none; }
+        .list button i { font: 500 12.5px var(--sans); font-style: normal; flex: none; min-width: 22px; color: var(--gold); font-variant-numeric: tabular-nums; text-align: end; }
+        .list .none { padding: 14px; color: var(--muted); font-size: 15px; }
+        .list[dir=rtl] button { font: 23px/1.45 var(--ar); }
+        .list[dir=rtl] h4 { font: 17px var(--ar); letter-spacing: 0; }
+        .list[dir=rtl] button i { font: 16px var(--ar); }
+        #otherBox { margin-top: 12px; }
+        #otherBox label { font: 500 14px var(--sans); color: var(--muted); margin-bottom: 6px; }
+        .sips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+        .sips label { position: relative; }
+        .sips input { position: absolute; opacity: 0; pointer-events: none; }
+        .sips span { display: grid; place-items: center; height: 46px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font: 500 17px var(--sans); color: var(--ink); cursor: pointer; user-select: none; font-variant-numeric: tabular-nums; }
+        .sips input:checked + span { background: var(--navy); border-color: var(--navy); color: #f4efe2; }
+        .sips input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+        .sipbar { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 14px; color: var(--muted); }
+        .send { width: 100%; margin-top: 28px; padding: 15px; font: 600 15px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: #f4efe2; background: var(--navy); border: 0; border-radius: 4px; cursor: pointer; }
+        .send:hover { background: #18244a; }
+        .send:disabled { opacity: .6; }
+        .err { color: #a3261c; font-weight: 500; margin-top: 12px; min-height: 1em; font-size: 15px; }
+        .done { text-align: center; padding: 34px 24px 30px; }
+        .done .ar { font-size: 34px; color: var(--gold); line-height: 1.3; }
+        .done h2 { margin: 2px 0 0; font: 600 26px var(--serif); }
+        .done .rule { width: 80px; height: 1px; margin: 16px auto; background: var(--gold); }
+        .done p { margin: 0; font: 17px/1.5 var(--serif); color: #3d3629; }
+        .done button { margin-top: 22px; padding: 11px 22px; font: 500 14px var(--sans); letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--navy); background: transparent; color: var(--navy); border-radius: 4px; cursor: pointer; }
+        footer { text-align: center; margin-top: 18px; font-size: 12.5px; color: #8a8270; }
         [hidden] { display: none !important; }
     </style>
 </head>
 <body>
 <main>
-    <header><div class="org">Faiz e Hashemi · Makkah &amp; Madina</div><h1>Taabbudaat</h1><p>Makkah al-Mukarramah &amp; Madina al-Munawwarah — for araz in Huzurala TUS</p></header>
+    <header>
+        <div class="org">Faiz e Hashemi &middot; Makkah &amp; Madina</div>
+        <div class="title-ar ar" lang="ar">تعبدات</div>
+        <h1>Taabbudaat</h1>
+        <div class="rule"></div>
+        <p>Makkah al-Mukarramah &amp; Madina al-Munawwarah<br>for araz in Huzurala TUS</p>
+    </header>
     <form id="f" novalidate>
-        <label for="its">ITS number</label>
-        <input id="its" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="off" placeholder="8 digits">
-        <label>What did you do?</label>
-        <div class="kinds" role="group" aria-label="Kind">
-            <button type="button" data-k="tawaf" aria-pressed="false"><span>🕋</span>Tawaf<small>Makkah</small></button>
-            <button type="button" data-k="balagh" aria-pressed="false"><span>🕌</span>Balagh<small>Madina</small></button>
-            <button type="button" data-k="umra" aria-pressed="false"><span>🤍</span>Umra Mufradah</button>
-            <button type="button" data-k="quran" aria-pressed="false"><span>📖</span>Khatmul Quran</button>
-        </div>
-        <div id="count" hidden>
-            <label for="tcount" id="countL">Number of tawaf</label>
-            <div class="count"><button type="button" data-step="-1" data-for="tcount">−</button><input id="tcount" type="number" inputmode="numeric" min="1" value="1"><button type="button" data-step="1" data-for="tcount">+</button></div>
-            <div class="pickhead"><label for="q">For which saheb</label>
-                <div class="lang" role="group" aria-label="Language of the names"><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="ar" aria-pressed="false" class="ar">عربي</button></div></div>
-            <div class="chosen" id="chosen" hidden><b id="chosenT"></b><button type="button" id="change">Change</button></div>
-            <div id="picker">
-                <input id="q" type="search" autocomplete="off" placeholder="Search a name or number — e.g. Burhanuddin, 51">
-                <div class="list" id="list" role="listbox" aria-label="Sahebs"></div>
+        <section class="step">
+            <div class="head"><label for="its"><span class="n">01</span>ITS number</label></div>
+            <input id="its" inputmode="numeric" pattern="\d{8}" maxlength="8" autocomplete="off" placeholder="8 digits">
+        </section>
+        <section class="step">
+            <div class="head"><span class="t"><span class="n">02</span>Taabbud</span></div>
+            <div class="kinds" role="group" aria-label="Kind">
+                <button type="button" data-k="tawaf" aria-pressed="false"><span class="ar" lang="ar">طواف</span><b>Tawaf</b><small>Makkah</small></button>
+                <button type="button" data-k="balagh" aria-pressed="false"><span class="ar" lang="ar">بلاغ</span><b>Balagh</b><small>Madina</small></button>
+                <button type="button" data-k="umra" aria-pressed="false"><span class="ar" lang="ar">عمرة مفردة</span><b>Umra Mufradah</b><small></small></button>
+                <button type="button" data-k="quran" aria-pressed="false"><span class="ar" lang="ar">ختم القرآن</span><b>Khatmul Quran</b><small></small></button>
             </div>
-            <div id="otherBox" hidden><label for="saheb">Write the name</label><input id="saheb" maxlength="150" autocomplete="off" placeholder="The saheb's name"></div>
+        </section>
+        <div id="count" hidden>
+            <section class="step">
+                <div class="head"><label for="tcount" id="countL"><span class="n">03</span>Number of tawaf</label></div>
+                <div class="count"><button type="button" data-step="-1" data-for="tcount" aria-label="One less">&minus;</button><input id="tcount" type="number" inputmode="numeric" min="1" value="1"><button type="button" data-step="1" data-for="tcount" aria-label="One more">+</button></div>
+            </section>
+            <section class="step">
+                <div class="head"><label for="q"><span class="n">04</span>For which saheb</label>
+                    <div class="lang" role="group" aria-label="Language of the names"><button type="button" data-lang="en" aria-pressed="true">English</button><button type="button" data-lang="ar" aria-pressed="false" class="ar">عربي</button></div></div>
+                <div class="chosen" id="chosen" hidden><b id="chosenT"></b><button type="button" id="change">Change</button></div>
+                <div id="picker">
+                    <input id="q" type="search" autocomplete="off" placeholder="Search a name or number, e.g. Burhanuddin or 51">
+                    <div class="list" id="list" role="listbox" aria-label="Sahebs"></div>
+                </div>
+                <div id="otherBox" hidden><label for="saheb">Name of the saheb</label><input id="saheb" maxlength="150" autocomplete="off"></div>
+            </section>
         </div>
-        <div id="quran" hidden>
-            <label>Tick the siparaa you recited</label>
+        <section class="step" id="quran" hidden>
+            <div class="head"><span class="t"><span class="n">03</span>Siparaa recited</span><small>Tick each one</small></div>
             <div class="sips" id="sips" role="group" aria-label="Siparaa 1 to 30"></div>
-            <div class="sipbar"><span id="sipn">None ticked</span><span><button type="button" id="sipAll">Tick all 30</button> <button type="button" id="sipNone">Clear</button></span></div>
-        </div>
+            <div class="sipbar"><span id="sipn">None ticked</span><span><button type="button" class="link" id="sipAll">Tick all 30</button> <button type="button" class="link" id="sipNone">Clear</button></span></div>
+        </section>
         <button class="send" type="submit" id="send">Send</button>
         <div class="err" id="err" role="alert"></div>
     </form>
-    <div class="done" id="done" hidden><div class="tick">🤲</div><h2>Shukran</h2><p id="doneText">Your taabbudaat was written for the araz.</p><button type="button" id="again">Add more</button></div>
+    <div class="done" id="done" hidden><div class="ar" lang="ar">جزاكم الله خيرا</div><h2>Received</h2><div class="rule"></div><p id="doneText">Your taabbudaat has been recorded for the araz.</p><button type="button" id="again">Add another</button></div>
+    <footer>Your entry is recorded with your ITS number and presented for araz in Huzurala TUS.</footer>
 </main>
 <script type="module">
 import { API_URL } from '../../app/config.js';
@@ -118,7 +148,7 @@ const site = location.pathname.split('/').filter(Boolean)[0] === 'medina' ? 'med
 const $ = (id) => document.getElementById(id);
 $('sips').innerHTML = Array.from({ length: 30 }, (_, i) => `<label><input type="checkbox" value="${i + 1}"><span>${i + 1}</span></label>`).join('');
 const ticked = () => [...document.querySelectorAll('#sips input:checked')].map(x => Number(x.value));
-const sipCount = () => { const n = ticked().length; $('sipn').textContent = n ? `${n} ${n === 1 ? 'siparaa' : 'siparaa'} ticked${n === 30 ? ' — a full khatm' : ''}` : 'None ticked'; };
+const sipCount = () => { const n = ticked().length; $('sipn').textContent = n ? `${n} of 30 ticked${n === 30 ? ' (a full khatm)' : ''}` : 'None ticked'; };
 $('sips').addEventListener('change', sipCount);
 $('sipAll').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = true; }); sipCount(); });
 $('sipNone').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); });
@@ -130,7 +160,7 @@ document.querySelectorAll('.kinds button').forEach(b => b.addEventListener('clic
     kind = b.dataset.k;
     document.querySelectorAll('.kinds button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
     $('count').hidden = kind === 'quran'; $('quran').hidden = kind !== 'quran'; $('err').textContent = '';
-    if (KIND[kind][1]) $('countL').textContent = KIND[kind][1];
+    if (KIND[kind][1]) $('countL').innerHTML = `<span class="n">03</span>${KIND[kind][1]}`;
 }));
 document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { const i = $(b.dataset.for); i.value = Math.max(1, (Number(i.value) || 0) + Number(b.dataset.step)); }));
 
@@ -148,14 +178,14 @@ const drawList = () => {
     $('list').dir = lang === 'ar' ? 'rtl' : 'ltr';
     $('list').innerHTML = group('dai', lang === 'ar' ? 'الدعاة المطلقون' : "Du'at Mutlaqeen") + group('had', lang === 'ar' ? 'المأذونون والمكاسرون والحدود الكرام' : 'Mazooneen · Mukasireen · Hudood Kiraam')
         + (hit.length ? '' : `<div class="none">${lang === 'ar' ? 'لا يوجد هذا الاسم' : 'No name matches.'}</div>`)
-        + `<h4>${lang === 'ar' ? 'غير ذلك' : 'Someone else'}</h4><button type="button" role="option" data-id="other"><i>✎</i><span>${lang === 'ar' ? 'اكتب الاسم' : 'Write the name'}</span></button>`;
+        + `<h4>${lang === 'ar' ? 'غير ذلك' : 'Someone else'}</h4><button type="button" role="option" data-id="other"><i></i><span>${lang === 'ar' ? 'اكتب الاسم' : 'Write the name'}</span></button>`;
 };
 const AR_DIGITS = (n) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const drawPick = () => {
     $('chosen').hidden = !pick || pick.id === 'other'; $('picker').hidden = !!pick && pick.id !== 'other'; $('otherBox').hidden = pick?.id !== 'other';
     if (pick && pick.id !== 'other') { $('chosenT').textContent = nameOf(pick); $('chosenT').dir = lang === 'ar' ? 'rtl' : 'ltr'; }
     document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
-    $('q').placeholder = lang === 'ar' ? 'ابحث عن اسم أو رقم' : 'Search a name or number — e.g. Burhanuddin, 51';
+    $('q').placeholder = lang === 'ar' ? 'ابحث عن اسم أو رقم' : 'Search a name or number, e.g. Burhanuddin or 51';
     drawList();
 };
 $('q').addEventListener('input', drawList);
@@ -182,12 +212,12 @@ $('f').addEventListener('submit', async e => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || `Could not send (${r.status}).`);
         try { localStorage.setItem('form2_its', its); } catch { }
-        $('doneText').textContent = counted ? `${b.count} ${KIND[kind][2]} for ${pick.id === 'other' ? b.saheb : nameOf(pick)} — written for the araz.` : `${b.siparas.length === 30 ? 'A full khatm' : `Siparaa ${b.siparas.join(', ')}`} — written for the araz.`;
-        $('f').hidden = true; $('done').hidden = false; window.scrollTo(0, 0);
+        $('doneText').textContent = counted ? `${b.count} ${KIND[kind][2]} for ${pick.id === 'other' ? b.saheb : nameOf(pick)} has been recorded for the araz.` : `${b.siparas.length === 30 ? 'A full khatm' : `Siparaa ${b.siparas.join(', ')}`} has been recorded for the araz.`;
+        $('f').hidden = true; $('done').hidden = false; document.querySelector('footer').hidden = true; window.scrollTo(0, 0);
     } catch (x) { $('err').textContent = x.message || 'Could not send — check the internet and try again.'; }
     finally { $('send').disabled = false; $('send').textContent = 'Send'; }
 });
-$('again').addEventListener('click', () => { $('saheb').value = ''; pick = null; $('q').value = ''; drawPick(); $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; });
+$('again').addEventListener('click', () => { $('saheb').value = ''; pick = null; $('q').value = ''; drawPick(); $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; document.querySelector('footer').hidden = false; });
 </script>
 </body>
 </html>
