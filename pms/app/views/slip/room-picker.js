@@ -13,6 +13,7 @@
 import { findBuilding, normRoom, floorOf, handedAt } from '../../core/rooms.js';
 import { rowsOf, normB } from '../../core/stay.js';
 import { fmtDT } from '../../core/timefmt.js';
+import { westernWCTag } from '../../core/western-wc.js';
 
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' });
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -215,7 +216,7 @@ export function openRoomPicker(o) {
                 const left = r.free - (a ? a.beds : 0);
                 return `<button type="button" class="rp-tile ${state} ${selected === k ? 'sel' : ''}" data-room="${esc(k)}"
                     title="${esc(r.room_no)}: ${r.known === 'removed' ? 'not an active room in Rooms & Buildings — take it off this slip' : `${r.free} of ${r.cap} beds free for the whole stay`}${r.events.length ? ` · shared with ${r.events.map(e => 'SH ' + e.sh).join(', ')}` : ''}">
-                    <span class="rp-no">${esc(r.room_no)}${r.type ? `<em>${esc(r.type[0].toUpperCase())}</em>` : ''}</span>
+                    <span class="rp-no"><span>${esc(r.room_no)}${westernWCTag(bld, r.room_no)}</span>${r.type ? `<em>${esc(r.type[0].toUpperCase())}</em>` : ''}</span>
                     <span class="rp-free">${r.known === 'removed' ? `${a ? `${SIDES[a.side][0]} ${a.beds} · ` : ''}removed` : a ? `${a.gl ? 'GL · ' : ''}${SIDES[a.side][0]} ${a.beds}${a.excl ? ' · Exclusive' : ` · ${left} left`}${wrongSide(r, a.side) ? ' · ⚠ wrong side' : ''}` : (o.occupiedStyle ? `${r.cap - r.free} occupied · ${r.free} free` : `${r.free}/${r.cap} free`)}</span>
                     ${bar(r)}
                 </button>`;
@@ -230,7 +231,7 @@ export function openRoomPicker(o) {
         const clash = wrongSide(r, side);
         const canExcl = r.known !== 'removed' && r.cap > 0 && r.free === r.cap;          // the whole room must be free for the stay
         $('rpDetail').innerHTML = `
-            <div class="rp-dhead"><b>Room ${esc(r.room_no)}</b><span>${r.cap} bed${r.cap === 1 ? '' : 's'}${r.type ? ' · ' + esc(r.type) : ''}${r.known === 'slips' ? ' · capacity from old slips' : ''}</span></div>
+            <div class="rp-dhead"><b>Room ${esc(r.room_no)}${westernWCTag(bld, r.room_no)}</b><span>${r.cap} bed${r.cap === 1 ? '' : 's'}${r.type ? ' · ' + esc(r.type) : ''}${r.known === 'slips' ? ' · capacity from old slips' : ''}</span></div>
             ${r.known === 'removed' ? '<p class="rp-warn">This room is deleted or switched off in Rooms &amp; Buildings. Take it off this slip and pick another.</p>' : ''}
             <p class="rp-big">${r.free} free for the whole stay${r.peakSeg && r.peak ? ` <span class="rp-muted">(busiest ${esc(fmt(new Date(r.peakSeg.from)))} → ${esc(fmt(new Date(r.peakSeg.to)))}: ${r.peak} taken)</span>` : ''}</p>
             ${bar(r, true)}
