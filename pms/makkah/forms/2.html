@@ -8,7 +8,7 @@
     <!--
       Public form 2 (no PMS login): https://pms.raajsoftware.com/makkah/forms/2 — a guest (zaereen) writes their taabbudaat for the araz in
       Huzurala TUS: ITS (8 digits), then Tawaf (Makkah), Balagh (Madina) or Umra Mufradah — how many and for which saheb, picked from the
-      Du'at Mutlaqeen and Hudood Kiraam (sahebs.js, English / Arabic, searchable; or another name written) — or Khatmul Quran (tick the siparaa
+      Du'at Mutlaqeen and Hudood Kiraam (sahebs.js, English / Arabic, searchable; only names from the list — a missing name goes to the admin) — or Khatmul Quran (tick the siparaa
       recited, 1–30). The QR code on the Makkah itinerary letter, the helpline and the A4 poster (forms/poster.html) opens this page (app/core/forms-qr.js). worker.js publicFormIn keeps it; the PMS shows them in
       Reports → Taabbudaat. The site is the first part of the address (makkah / medina).
     -->
@@ -67,8 +67,8 @@
         .list[dir=rtl] button { font: 23px/1.45 var(--ar); }
         .list[dir=rtl] h4 { font: 17px var(--ar); letter-spacing: 0; }
         .list[dir=rtl] button i { font: 16px var(--ar); }
-        #otherBox { margin-top: 12px; }
-        #otherBox label { font: 500 14px var(--sans); color: var(--muted); margin-bottom: 6px; }
+        .missing { margin: 10px 0 0; font: 14.5px/1.45 var(--sans); color: var(--muted); }
+        .missing a { color: var(--navy); font-weight: 600; white-space: nowrap; text-decoration: none; border-bottom: 1px solid var(--gold); }
         .sips { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
         .sips label { position: relative; }
         .sips input { position: absolute; opacity: 0; pointer-events: none; }
@@ -126,7 +126,7 @@
                     <input id="q" type="search" autocomplete="off" placeholder="Search a name or number, e.g. Burhanuddin or 51">
                     <div class="list" id="list" role="listbox" aria-label="Sahebs"></div>
                 </div>
-                <div id="otherBox" hidden><label for="saheb">Name of the saheb</label><input id="saheb" maxlength="150" autocomplete="off"></div>
+                <p class="missing" id="missing">Please contact admin if a name is not listed <a href="tel:+919687413437">+91 96874 13437</a></p>
             </section>
         </div>
         <section class="step" id="quran" hidden>
@@ -152,7 +152,7 @@ const sipCount = () => { const n = ticked().length; $('sipn').textContent = n ? 
 $('sips').addEventListener('change', sipCount);
 $('sipAll').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = true; }); sipCount(); });
 $('sipNone').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); });
-let kind = '', pick = null;   // pick: an entry of SAHEBS, or { id: 'other' } for a name written by hand
+let kind = '', pick = null;   // pick: an entry of SAHEBS (names can't be written by hand — a missing name goes to the admin)
 const KIND = { tawaf: ['Tawaf', 'Number of tawaf', 'tawaf'], balagh: ['Balagh', 'Number of balagh', 'balagh'], umra: ['Umra Mufradah', 'Number of umra', 'umra'], quran: ['Khatmul Quran'] };
 try { $('its').value = localStorage.getItem('form2_its') || ''; } catch { }
 $('its').addEventListener('input', () => { $('its').value = $('its').value.replace(/\D/g, '').slice(0, 8); });
@@ -177,13 +177,12 @@ const drawList = () => {
     const group = (g, title) => { const L = hit.filter(x => x.group === g); return L.length ? `<h4>${title}</h4>` + L.map(x => `<button type="button" role="option" data-id="${x.id}"><i>${lang === 'ar' ? AR_DIGITS(x.n) : x.n}</i><span>${esc(nameOf(x))}</span></button>`).join('') : ''; };
     $('list').dir = lang === 'ar' ? 'rtl' : 'ltr';
     $('list').innerHTML = group('dai', lang === 'ar' ? 'الدعاة المطلقون' : "Du'at Mutlaqeen") + group('had', lang === 'ar' ? 'المأذونون والمكاسرون والحدود الكرام' : 'Mazooneen · Mukasireen · Hudood Kiraam')
-        + (hit.length ? '' : `<div class="none">${lang === 'ar' ? 'لا يوجد هذا الاسم' : 'No name matches.'}</div>`)
-        + `<h4>${lang === 'ar' ? 'غير ذلك' : 'Someone else'}</h4><button type="button" role="option" data-id="other"><i></i><span>${lang === 'ar' ? 'اكتب الاسم' : 'Write the name'}</span></button>`;
+        + (hit.length ? '' : `<div class="none">${lang === 'ar' ? 'لا يوجد هذا الاسم' : 'No name matches.'}</div>`);
 };
 const AR_DIGITS = (n) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const drawPick = () => {
-    $('chosen').hidden = !pick || pick.id === 'other'; $('picker').hidden = !!pick && pick.id !== 'other'; $('otherBox').hidden = pick?.id !== 'other';
-    if (pick && pick.id !== 'other') { $('chosenT').textContent = nameOf(pick); $('chosenT').dir = lang === 'ar' ? 'rtl' : 'ltr'; }
+    $('chosen').hidden = !pick; $('picker').hidden = !!pick; $('missing').hidden = !!pick;
+    if (pick) { $('chosenT').textContent = nameOf(pick); $('chosenT').dir = lang === 'ar' ? 'rtl' : 'ltr'; }
     document.querySelectorAll('.lang button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === lang)));
     $('q').placeholder = lang === 'ar' ? 'ابحث عن اسم أو رقم' : 'Search a name or number, e.g. Burhanuddin or 51';
     drawList();
@@ -191,8 +190,7 @@ const drawPick = () => {
 $('q').addEventListener('input', drawList);
 $('list').addEventListener('click', e => {
     const b = e.target.closest('button[data-id]'); if (!b) return;
-    pick = b.dataset.id === 'other' ? { id: 'other' } : SAHEBS.find(x => x.id === b.dataset.id); $('err').textContent = ''; drawPick();
-    if (pick.id === 'other') $('saheb').focus();
+    pick = SAHEBS.find(x => x.id === b.dataset.id) || null; $('err').textContent = ''; drawPick();
 });
 $('change').addEventListener('click', () => { pick = null; $('q').value = ''; drawPick(); $('q').focus(); });
 document.querySelectorAll('.lang button').forEach(b => b.addEventListener('click', () => { lang = b.dataset.lang; try { localStorage.setItem('form2_lang', lang); } catch { } drawPick(); }));
@@ -201,10 +199,10 @@ $('f').addEventListener('submit', async e => {
     e.preventDefault();
     const its = $('its').value.trim();
     const counted = kind && kind !== 'quran';
-    const saheb = !pick ? '' : pick.id === 'other' ? $('saheb').value.trim() : sahebLabel(pick);
-    const b = counted ? { site, its, kind, count: Number($('tcount').value), saheb, saheb_id: pick && pick.id !== 'other' ? pick.id : '' } : { site, its, kind, siparas: ticked() };
+    const saheb = pick ? sahebLabel(pick) : '';
+    const b = counted ? { site, its, kind, count: Number($('tcount').value), saheb, saheb_id: pick ? pick.id : '' } : { site, its, kind, siparas: ticked() };
     const err = !/^\d{8}$/.test(its) ? 'The ITS number has 8 digits.' : !kind ? 'Choose Tawaf, Balagh, Umra Mufradah or Khatmul Quran.'
-        : counted && !(b.count >= 1) ? 'Enter how many.' : counted && !pick ? 'Choose for which saheb.' : counted && !saheb ? 'Write the saheb\u2019s name.' : kind === 'quran' && !b.siparas.length ? 'Tick the siparaa you recited.' : '';
+        : counted && !(b.count >= 1) ? 'Enter how many.' : counted && !pick ? 'Choose for which saheb from the list.' : kind === 'quran' && !b.siparas.length ? 'Tick the siparaa you recited.' : '';
     $('err').textContent = err; if (err) return;
     $('send').disabled = true; $('send').textContent = 'Sending…';
     try {
@@ -212,12 +210,12 @@ $('f').addEventListener('submit', async e => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || `Could not send (${r.status}).`);
         try { localStorage.setItem('form2_its', its); } catch { }
-        $('doneText').textContent = counted ? `${b.count} ${KIND[kind][2]} for ${pick.id === 'other' ? b.saheb : nameOf(pick)} has been recorded for the araz.` : `${b.siparas.length === 30 ? 'A full khatm' : `Siparaa ${b.siparas.join(', ')}`} has been recorded for the araz.`;
+        $('doneText').textContent = counted ? `${b.count} ${KIND[kind][2]} for ${nameOf(pick)} has been recorded for the araz.` : `${b.siparas.length === 30 ? 'A full khatm' : `Siparaa ${b.siparas.join(', ')}`} has been recorded for the araz.`;
         $('f').hidden = true; $('done').hidden = false; document.querySelector('footer').hidden = true; window.scrollTo(0, 0);
     } catch (x) { $('err').textContent = x.message || 'Could not send — check the internet and try again.'; }
     finally { $('send').disabled = false; $('send').textContent = 'Send'; }
 });
-$('again').addEventListener('click', () => { $('saheb').value = ''; pick = null; $('q').value = ''; drawPick(); $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; document.querySelector('footer').hidden = false; });
+$('again').addEventListener('click', () => { pick = null; $('q').value = ''; drawPick(); $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; document.querySelector('footer').hidden = false; });
 </script>
 </body>
 </html>

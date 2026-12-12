@@ -1175,14 +1175,14 @@ async function publicFormIn(req, env, form) {
         const its = String(b.its || '').replace(/\D/g, '');
         if (!/^\d{8}$/.test(its)) throw new HttpError(400, 'The ITS number has 8 digits.');
         // tawaf (Makkah), balagh (Madina), umra (Umra Mufradah): how many, for which saheb (saheb_id = the Dai / Hadd picked from pms/makkah/forms/sahebs.js,
-        // empty for a name written by hand); quran: the siparaas recited. Duas were asked until 2026-12-11.
+        // required since 2026-12-12 — names can no longer be written by hand; older hand-written ones were merged into ids); quran: the siparaas recited. Duas were asked until 2026-12-11.
         const kind = ['tawaf', 'balagh', 'umra', 'quran'].includes(b.kind) ? b.kind : '';
         if (!kind) throw new HttpError(400, 'Choose Tawaf, Balagh, Umra Mufradah or Khatmul Quran.');
         if (kind !== 'quran') {
             const count = Math.round(Number(b.count)), saheb = text(b.saheb, 150), sahebId = /^(dai|had)-\d{1,2}$/.test(String(b.saheb_id || '')) ? String(b.saheb_id) : '';
             if (!Number.isFinite(count) || count < 1 || count > 100000) throw new HttpError(400, 'Enter how many.');
-            if (!saheb) throw new HttpError(400, 'Choose for which saheb.');
-            data = { its, kind, count, saheb, ...(sahebId ? { saheb_id: sahebId } : {}) };
+            if (!saheb || !sahebId) throw new HttpError(400, 'Choose for which saheb from the list. Please contact admin if a name is not listed +91 96874 13437');
+            data = { its, kind, count, saheb, saheb_id: sahebId };
         } else {
             const siparas = [...new Set((Array.isArray(b.siparas) ? b.siparas : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 30))].sort((x, y) => x - y);
             if (!siparas.length) throw new HttpError(400, 'Tick the siparaa you recited.');
