@@ -607,6 +607,9 @@ CREATE INDEX IF NOT EXISTS access_otps_desk ON access_otps (desk_id, created_at)
 
 -- 2026-12-06: monthly report forms (Reports → one page per form), per site and Misri Hijri month ("1448-06"); data = the form's JSON
 CREATE TABLE IF NOT EXISTS report_forms (site TEXT NOT NULL, month TEXT NOT NULL, form TEXT NOT NULL, data TEXT NOT NULL, updated_at TEXT, updated_by TEXT, PRIMARY KEY (site, month, form));
+-- photos on the rows of the monthly report forms (a row's _pics field lists their ids)
+CREATE TABLE IF NOT EXISTS report_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, month TEXT NOT NULL, form TEXT NOT NULL, photo TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT);
+CREATE INDEX IF NOT EXISTS report_photos_month ON report_photos (month, site, form);
 -- the Menu Card's menu of each day (kept on the server, for the Daily Menu report form)
 CREATE TABLE IF NOT EXISTS menu_days (site TEXT NOT NULL, day TEXT NOT NULL, lunch TEXT, dinner TEXT, updated_at TEXT, updated_by TEXT, PRIMARY KEY (site, day));
 

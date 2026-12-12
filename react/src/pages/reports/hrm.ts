@@ -1,6 +1,6 @@
 // HRM reports (main menu → Reports): staff & departments, attendance, roster & shifts, leave, tasks — department by department, in the
 // department order of HRM → Settings. The day maths are HRM's own (pages/hr/hr.ts dayLine), so the report and the HRM page agree.
-import { dayLine, hm, hoursText, offDays, rosterOf, saudiNow, setGrace, usualHours, type Row, type Shift } from '../hr/hr';
+import { dayLine, FLAG, hm, hoursText, offDays, rosterOf, saudiNow, setGrace, STATUS, usualHours, type Row, type Shift } from '../hr/hr';
 import { bars, columns, daysOf, esc, fmtDay, n0, n1, sum, table, type Doc } from './reports';
 
 export type HrmData = { staff: Row[]; shifts: Shift[]; roles: Row[]; settings: Row; punches: Row[]; leaves: Row[]; entries: Row[]; tasks: Row[]; rooms?: Row[] };
@@ -41,7 +41,8 @@ export function hrmStaffDoc(b: Base, D: HrmData): Doc {
 }
 
 /* ---------------- attendance ---------------- */
-export function hrmAttendanceDoc(b: Base, D: HrmData): Doc {
+/** dept: the department picked on the card — the report then also lists every day of every person in it (like HRM → Attendance) */
+export function hrmAttendanceDoc(b: Base, D: HrmData, dept = ''): Doc {
     setGrace(D.settings?.graceMin);
     const list = active(D), now = saudiNow(), days = daysOf(b.from, b.to).filter(d => d <= now.slice(0, 10));
     const roster = rosterOf(D.entries);
@@ -61,12 +62,16 @@ export function hrmAttendanceDoc(b: Base, D: HrmData): Doc {
             { label: 'Late arrivals', value: n0(all.late), sub: `${n0(all.lateMin)} min in all` }, { label: 'Overtime', value: hm(all.ot), sub: `worked ${hm(all.worked)}` }],
         sections: [
             { title: 'Came and absent, per day', html: columns(days, days.map(d => came(lines.filter(l => l.day === d))), b.hue, days.map(d => st(lines.filter(l => l.day === d), 'absent')), ['Came', 'Absent']) },
-            { title: 'Departments', html: table(['Department', 'People', 'Days worked', 'Absent', 'Late (times · min)', 'Worked', 'Overtime', 'Leave days'],
-                G.map(g => { const x = per(g.items); return [esc(g.dept), new Set(g.items.map(l => l.staff.id)).size, x.came, x.absent, `${x.late} · ${x.lateMin}`, hm(x.worked), hm(x.ot), x.leave]; }),
-                ['All', list.length, all.came, all.absent, `${all.late} · ${all.lateMin}`, hm(all.worked), hm(all.ot), all.leave]) },
+            { title: 'Departments', html: table(['Department', 'People', 'Days worked', 'Absent', 'Late (times)', 'Late (min)', 'Worked', 'Overtime', 'Leave days'],
+                G.map(g => { const x = per(g.items); return [esc(g.dept), new Set(g.items.map(l => l.staff.id)).size, x.came, x.absent, x.late, x.lateMin, hm(x.worked), hm(x.ot), x.leave]; }),
+                ['All', list.length, all.came, all.absent, all.late, all.lateMin, hm(all.worked), hm(all.ot), all.leave]) },
             { title: 'How they checked in', html: bars([...src].map(([k, v]) => ({ label: k, value: v })), b.hue) + (refused.length ? `<p class="note">${refused.length} check-ins refused (face, location) — kept with the selfie in HRM.</p>` : '') },
-            { title: 'Every person, department by department', html: table(['Name', 'Days', 'Absent', 'Late', 'Worked', 'Overtime', 'Leave'],
-                deptGroups(D, [...people.values()], ls => ls[0].staff).flatMap(g => [deptRow(g.dept, 7), ...g.items.map(ls => { const x = per(ls); return [esc(ls[0].staff.name), x.came, x.absent, x.late ? `${x.late} · ${x.lateMin} min` : '', hm(x.worked), x.ot ? hm(x.ot) : '', x.leave || '']; })]), undefined, 1) },
+            { title: 'Every person, department by department', html: table(['Name', 'Days', 'Absent', 'Late (times)', 'Late (min)', 'Worked', 'Overtime', 'Leave'],
+                deptGroups(D, [...people.values()], ls => ls[0].staff).flatMap(g => [deptRow(g.dept, 8), ...g.items.map(ls => { const x = per(ls); return [esc(ls[0].staff.name), x.came, x.absent, x.late || '', x.late ? x.lateMin : '', hm(x.worked), x.ot ? hm(x.ot) : '', x.leave || '']; })]), undefined, 1) },
+            ...(dept ? [{ title: 'Day by day, person by person', note: 'Newest day first. Late and early are in minutes.', html: table(['Day', 'Person', 'Shift', 'In', 'Out', 'Worked', 'Late (min)', 'Early (min)', 'Overtime', 'Status', 'Checks'],
+                [...people.values()].sort((x, y) => String(x[0].staff.name).localeCompare(String(y[0].staff.name))).flatMap(ls => [deptRow(ls[0].staff.name, 11),
+                    ...[...ls].sort((x, y) => y.day.localeCompare(x.day)).map(l => [esc(fmtDay(l.day)), esc(l.staff.name), esc(l.shift ? `${l.shift.start}–${l.shift.end}` : '—'), esc(l.first || '—'), esc(l.last || '—'), hm(l.worked), l.late || '', l.early || '', l.ot ? hm(l.ot) : '',
+                        esc(STATUS[l.status][0]), [...l.flags.map(f => FLAG[f] || f), l.refused ? `❌ ${l.refused} refused` : ''].filter(Boolean).map(t => `<span style="display:block;color:#b91c1c;font-size:7.5pt">${esc(t)}</span>`).join('')])]), undefined, 5) }] : []),
             { title: 'Absences', note: 'Shift days with no check-in and no approved leave.', html: (() => { const a = lines.filter(l => l.status === 'absent'); return a.length ? table(['Day', 'Department', 'Name', 'Shift'], a.map(l => [fmtDay(l.day), esc(deptOf(l.staff)), esc(l.staff.name), esc(l.shift ? `${l.shift.name} ${l.shift.start}` : '')]), undefined, 99) : '<p>None.</p>'; })() },
         ],
     };

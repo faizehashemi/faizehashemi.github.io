@@ -564,6 +564,7 @@ async function route(req, env) {
     if (p === '/api/slip-layout' && m === 'PUT') return putSlipLayout(req, env, me);
 
     if (p === '/api/report-forms' || p === '/api/menus') return reportFormsRoute(p, m, url, req, env, me);
+    if (p === '/api/report-photos' || p.startsWith('/api/report-photos/')) return reportPhotosRoute(p, m, url, req, env, me);
     if (p === '/api/kg' && m === 'GET') return getKg(env, String(url.searchParams.get('site') || me.site));
     if (p === '/api/kg/op' && m === 'POST') return kgOp(req, env, me);
     if (p === '/api/kg/log' && m === 'POST') return addKgLog(req, env, me);
@@ -942,6 +943,42 @@ async function seenActivity(req, env, me) {
     if (!(n >= 0)) throw new HttpError(400, 'Missing id.');
     await env.DB.prepare('UPDATE desks SET seen_activity = MAX(COALESCE(seen_activity, 0), ?) WHERE id = ?').bind(n, me.id).run();
     return json({ ok: true });
+}
+
+/* ---------------- photos of the monthly report forms' rows (Reports → any form → the Photo column) ----------------
+   One row per photo in report_photos; a form row lists its photos' ids in its _pics field ("12,15"). Everyone may see every site's photos (the
+   summary and the downloads show both sites); a desk adds and removes only its own site's. The picture is made small in the browser first. */
+const REPORT_PHOTO_MAX = 600 * 1024;
+async function reportPhotosRoute(p, m, url, req, env, me) {
+    if (p === '/api/report-photos' && m === 'GET') {
+        const month = String(url.searchParams.get('month') || '');
+        if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Choose the month.');
+        const want = url.searchParams.get('site') === 'all' ? Object.keys(SITES) : [lostRead(me, url.searchParams.get('site'))];
+        const form = String(url.searchParams.get('form') || '');
+        const { results } = await env.DB.prepare(`SELECT id, site, form, photo FROM report_photos WHERE month = ? AND site IN (${want.map(() => '?').join(',')})${form ? ' AND form = ?' : ''} ORDER BY id`)
+            .bind(month, ...want, ...(form ? [form] : [])).all();
+        return json({ photos: results });
+    }
+    if (p === '/api/report-photos' && m === 'POST') {
+        const b = await body(req);
+        const site = lostRead(me, b.site); assertWrite(me, site);
+        const month = String(b.month || ''), form = String(b.form || '');
+        if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Choose the month.');
+        if (!REPORT_FORMS.includes(form)) throw new HttpError(400, 'Unknown form.');
+        const photo = lostPic(b.photo, REPORT_PHOTO_MAX);
+        if (!photo) throw new HttpError(400, 'Choose a photo.');
+        const r = await env.DB.prepare('INSERT INTO report_photos (site, month, form, photo, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)').bind(site, month, form, photo, now(), me.name).run();
+        return json({ id: r.meta.last_row_id });
+    }
+    const mm = /^\/api\/report-photos\/(\d+)$/.exec(p);
+    if (mm && m === 'DELETE') {
+        const row = await env.DB.prepare('SELECT site FROM report_photos WHERE id = ?').bind(Number(mm[1])).first();
+        if (!row) return json({ ok: true });
+        assertWrite(me, lostRead(me, row.site));
+        await env.DB.prepare('DELETE FROM report_photos WHERE id = ?').bind(Number(mm[1])).run();
+        return json({ ok: true });
+    }
+    throw new HttpError(404, 'Not found.');
 }
 
 /* ------------------------------ Lost & Found ------------------------------ */

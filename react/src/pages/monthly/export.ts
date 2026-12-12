@@ -19,7 +19,7 @@ const hasAr = (s: string) => /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/.test(s);
 /** a table to download: `null` in a cell = that cell continues the one above (merged); the first column says where a day starts */
 export type Sheet = { name: string; title: string; ar: string; site: string; venueAr: string; month: string; monthAr: string; range: string; hue: string; head: string[]; rows: (string | null)[][]; foot: string[]; num?: number[];
     sr?: boolean;   // the first column is a serial number (Sr. No.): kept narrow
-    pics?: { n: string; src: string }[];   // photos sent with rows (public form 1), under the table in View / PDF (not in Excel)
+    pics?: string[][];   // the photos of each row (uploaded on the form, or sent with the public form 1): the last column, "Photo", in View, PDF and Excel
     cover?: { sites: { en: string; ar: string }[]; contents: string[] } };   // a front page instead of a table
 export type MonthInfoLite = { n: number; y: number; label: string; ar: string; key: string; days: { d: number; iso: string }[] };
 
@@ -27,28 +27,33 @@ export type MonthInfoLite = { n: number; y: number; label: string; ar: string; k
 const rangeOf = (info: MonthInfoLite) => `1 – ${info.n} ${info.label}`;
 const dayLabel = (info: MonthInfoLite, d: number) => `${d} ${info.label.replace(/\s*\d+H$/, '')}`;
 
-export function formSheet(def: FormDef, siteId: string, siteLabel: string, info: MonthInfoLite, data: FormData, auto: Auto | undefined, photos?: Record<number, string[]>): Sheet {
-    const rows: (string | null)[][] = [], pics: { n: string; src: string }[] = [];
+/** the ids of a row's uploaded photos (its _pics field, "12,15") */
+export const picIds = (r: Row | undefined) => String(r?._pics || '').split(',').map(Number).filter(n => n > 0);
+/** photos: the public form's photos by sid; store: the uploaded photos by id */
+export function formSheet(def: FormDef, siteId: string, siteLabel: string, info: MonthInfoLite, data: FormData, auto: Auto | undefined, photos?: Record<number, string[]>, store?: Record<number, string>): Sheet {
+    const rows: (string | null)[][] = [], pics: string[][] = [];
     const has = (v: unknown) => String(v ?? '').trim() !== '';
-    // a day with nothing written is left out of the files
-    if (def.shape === 'day') for (const x of info.days) { const v = def.cols.map(c => cell(data, auto, x.d, c.key).v); if (v.some(has)) rows.push([dayLabel(info, x.d), ...v]); }
+    const srcs = (r: Row | undefined) => [...((r?.sid && photos?.[Number(r.sid)]) || []), ...picIds(r).map(id => store?.[id]).filter((x): x is string => !!x)];
+    // a day with nothing written (and no photo) is left out of the files
+    if (def.shape === 'day') for (const x of info.days) { const v = def.cols.map(c => cell(data, auto, x.d, c.key).v), own = data.days?.[x.d] as Row | undefined; if (v.some(has) || picIds(own).length) { rows.push([dayLabel(info, x.d), ...v]); pics.push(srcs(own)); } }
     else if (def.shape === 'daylist') for (const x of info.days) {
-        const r = dayRows(data, auto, x.d).rows.filter(row => def.cols.some(c => has(row[c.key]))), g = def.dayGroups ? dayGroup(data, x.d) : null;
+        const r = dayRows(data, auto, x.d).rows.filter(row => def.cols.some(c => has(row[c.key])) || picIds(row).length), g = def.dayGroups ? dayGroup(data, x.d) : null;
         if (!r.length && !(g && has(g.v))) continue;
-        (r.length ? r : [{} as Row]).forEach((row, i) => rows.push([i === 0 ? dayLabel(info, x.d) : null, ...def.cols.map(c => {
+        (r.length ? r : [{} as Row]).forEach((row, i) => { rows.push([i === 0 ? dayLabel(info, x.d) : null, ...def.cols.map(c => {
             if (!g || c.key !== 'groups') return row[c.key] || '';
             return i > 0 ? null : g.v;   // one cell for the day
-        })]));
+        })]); pics.push(srcs(row)); });
     }
     else (data.items || []).filter(r => Object.entries(r || {}).some(([k, v]) => !['sid', 'photos', 'at'].includes(k) && String(v).trim())).forEach((r, i) => {
-        rows.push([String(i + 1), ...def.cols.map(c => r[c.key] || '')]);
-        for (const src of (r.sid && photos?.[Number(r.sid)]) || []) pics.push({ n: String(i + 1), src });
+        rows.push([String(i + 1), ...def.cols.map(c => r[c.key] || '')]); pics.push(srcs(r));
     });
+    const withPics = pics.some(p => p.length);
+    if (withPics) rows.forEach(r => r.push(''));
     const sums = summarize(def, data, auto, info.n);
     return {
         name: `${siteLabel} ${def.title}`.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31), title: def.title, ar: def.ar, site: siteLabel, venueAr: VENUE_AR[siteId] || '', month: info.label, monthAr: `${info.ar} ${info.y}`, range: rangeOf(info), hue: def.hue,
-        head: [def.shape === 'list' ? 'Sr. No.' : 'Date', ...def.cols.map(c => c.label)], rows, sr: def.shape === 'list', foot: def.metrics.map(m => `${(sums[m.key] ?? 0).toLocaleString('en-US')} ${m.label}`),
-        num: def.cols.map((c, i) => (c.kind === 'num' ? i + 1 : -1)).filter(i => i > 0), ...(pics.length ? { pics } : {}),
+        head: [def.shape === 'list' ? 'Sr. No.' : 'Date', ...def.cols.map(c => c.label), ...(withPics ? ['Photo'] : [])], rows, sr: def.shape === 'list', foot: def.metrics.map(m => `${(sums[m.key] ?? 0).toLocaleString('en-US')} ${m.label}`),
+        num: def.cols.map((c, i) => (c.kind === 'num' ? i + 1 : -1)).filter(i => i > 0), ...(withPics ? { pics } : {}),
     };
 }
 export function summarySheet(info: MonthInfoLite, sites: { label: string }[], rows: { title: string; ar: string; metrics: { label: string; v: (number | null)[] }[] }[]): Sheet {
@@ -124,8 +129,35 @@ export async function downloadXlsx(sheets: Sheet[], file: string, loadScript: (u
         });
         if (sh.foot.length) { r++; line(r, sh.foot.join('   ·   '), { bold: true }); }
         ws.columns.forEach((col: any, i: number) => { let w = 10; col.eachCell?.({ includeEmpty: false }, (c: any) => { if (Number(c.row) < 5) return; for (const s of String(c.value ?? '').split('\n')) w = Math.max(w, Math.min(48, s.length + 3)); }); col.width = i === 0 ? (sh.sr ? 8 : Math.max(w, 16)) : w; });
+        if (sh.pics) await placePhotos(wb, ws, sh, W);
     }
     save(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), file + '.xlsx');
+}
+
+/** Excel: each row's photos inside its Photo cell (the last column) — one under the other, each kept to its shape, centred in the cell with a small
+ * margin all round; the row is made tall enough for them, so nothing sits over the text of the row */
+const PIC_W = 150, PIC_H = 110, PIC_PAD = 6, EMU = 9525;
+const picSize = (src: string) => new Promise<{ w: number; h: number }>(res => { const i = new Image(); i.onload = () => res({ w: i.naturalWidth || 1, h: i.naturalHeight || 1 }); i.onerror = () => res({ w: 4, h: 3 }); i.src = src; });
+async function placePhotos(wb: any, ws: any, sh: Sheet, W: number) {
+    const colW = 24, colPx = Math.floor(colW * 7 + 5);   // Excel: a column of width w is about 7w + 5 pixels
+    ws.getColumn(W).width = colW;
+    for (let i = 0; i < sh.rows.length; i++) {
+        const list = sh.pics?.[i] || []; if (!list.length) continue;
+        const rowNo = 6 + i, sizes = await Promise.all(list.map(picSize));
+        const fit = sizes.map(s => { const k = Math.min(PIC_W / s.w, PIC_H / s.h, 1); return { w: Math.round(s.w * k), h: Math.round(s.h * k) }; });
+        const needPx = fit.reduce((a, f) => a + f.h, 0) + PIC_PAD * (fit.length + 1);
+        const row = ws.getRow(rowNo), curPt = Number(row.height) || 15, needPt = Math.ceil(needPx * 0.75);
+        if (curPt < needPt) row.height = needPt;
+        const rowPx = Math.round((Number(row.height) || 15) / 0.75);
+        let y = Math.max(PIC_PAD, Math.round((rowPx - needPx) / 2) + PIC_PAD);
+        list.forEach((src, k) => {
+            const m = /^data:image\/(png|jpe?g|gif);base64,(.*)$/.exec(src); if (!m) return;
+            const id = wb.addImage({ base64: m[2], extension: m[1] === 'jpg' ? 'jpeg' : m[1] });
+            const f = fit[k], x = Math.max(0, Math.round((colPx - f.w) / 2));
+            ws.addImage(id, { tl: { nativeCol: W - 1, nativeColOff: x * EMU, nativeRow: rowNo - 1, nativeRowOff: y * EMU }, ext: { width: f.w, height: f.h }, editAs: 'oneCell' });
+            y += f.h + PIC_PAD;
+        });
+    }
 }
 
 /** the A4 page(s) of the sheets as HTML (also what the PDF is drawn from) */
@@ -145,20 +177,19 @@ ${sh.cover.contents.length ? `<div class="toc">${sh.cover.contents.map(c => `<sp
 <div class="orn">✦ &nbsp;✦ &nbsp;✦</div></div></div></section>`;
         const body = sh.rows.map((row, i) => {
             const span = (j: number) => { let n = 1; while (sh.rows[i + n]?.[j] === null) n++; return n > 1 ? ` rowspan="${n}"` : ''; };
-            return `<tr${i % 2 ? ' class="z"' : ''}>${row.map((v, j) => (v === null ? '' : j === 0 ? `<th${span(0)}>${nl(v)}</th>` : `<td${span(j)} class="${sh.num?.includes(j) ? 'n' : ''}${hasAr(v) ? ' ar' : ''}">${nl(v)}</td>`)).join('')}</tr>`;
+            const ph = sh.pics ? row.length - 1 : -1;
+            return `<tr${i % 2 ? ' class="z"' : ''}>${row.map((v, j) => (v === null ? '' : j === 0 ? `<th${span(0)}>${nl(v)}</th>` : j === ph ? `<td class="ph">${(sh.pics![i] || []).map(src => `<img src="${esc(src)}" alt="">`).join('')}</td>` : `<td${span(j)} class="${sh.num?.includes(j) ? 'n' : ''}${hasAr(v) ? ' ar' : ''}">${nl(v)}</td>`)).join('')}</tr>`;
         }).join('');
         return `<section class="sheet"${brk}>
 <div class="top" style="border-color:${sh.hue}"><div><h1 style="color:${sh.hue}">${esc(sh.title)}</h1><div class="arh">${nl(sh.ar)}</div></div>
 <div class="r"><div class="arh">${nl(sh.venueAr)}</div><b>${esc(sh.month)}</b><div class="arh">${nl(sh.monthAr)}</div></div></div>
 <div class="meta">Faiz e Hashemi · ${esc(sh.site)} · ${esc(sh.range)}</div>
 <table${sh.sr ? ' class="sr"' : ''}><thead><tr>${sh.head.map(h => `<th style="background:${sh.hue}">${nl(h)}</th>`).join('')}</tr></thead><tbody>${body || `<tr><td colspan="${sh.head.length}">Nothing entered.</td></tr>`}</tbody></table>
-${sh.foot.length ? `<div class="sum">${sh.foot.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : ''}
-${sh.pics?.length ? `<div class="pics"><h3 style="color:${sh.hue}">Photos</h3><div class="pg">${sh.pics.map(x => `<figure><img src="${esc(x.src)}" alt="Photo of Sr. No. ${esc(x.n)}"><figcaption>Sr. No. ${esc(x.n)}</figcaption></figure>`).join('')}</div></div>` : ''}</section>`;
+${sh.foot.length ? `<div class="sum">${sh.foot.map(f => `<span>${esc(f)}</span>`).join('')}</div>` : ''}</section>`;
     }).join('');
 }
 export const SHEET_CSS = `.mrdoc{font:11pt/1.35 ${FONT};color:#1c1917;background:#fff;width:190mm;padding:0}
-.mrdoc .pics{margin-top:5mm}.mrdoc .pics h3{font:700 13pt ${FONT};margin:0 0 2mm}.mrdoc .pics .pg{display:grid;grid-template-columns:repeat(3,1fr);gap:3mm}
-.mrdoc .pics figure{margin:0;page-break-inside:avoid;text-align:center}.mrdoc .pics img{width:100%;height:48mm;object-fit:contain;border:1px solid #d6d3d1;background:#fafaf9}.mrdoc .pics figcaption{font-size:9.5pt;color:#57534e}
+.mrdoc td.ph{width:36mm;padding:1.5mm;text-align:center;vertical-align:middle}.mrdoc td.ph img{display:block;margin:0 auto;max-width:33mm;max-height:28mm;width:auto;height:auto;border:1px solid #d6d3d1}.mrdoc td.ph img+img{margin-top:1.5mm}
 .mrdoc h1{font:700 19pt ${FONT};margin:0}.mrdoc .arh{font:400 16pt ${FONT};direction:rtl}.mrdoc .top{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid;padding-bottom:4px;margin-bottom:4px}
 .mrdoc .cover .frame{height:272mm;box-sizing:border-box;background:#0b1020;padding:7mm;color:#fff}
 .mrdoc .cover .in{height:100%;box-sizing:border-box;border:2px solid #c9a54a;outline:1px solid #c9a54a;outline-offset:-6px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3mm;padding:10mm}

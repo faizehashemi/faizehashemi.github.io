@@ -11,7 +11,7 @@ import { loadScript } from './lib.js';
 import { loadSettings, DEFAULTS } from './settings.js';
 import { getPrefs } from './prefs.js';
 import { westernWCTag } from './western-wc.js';
-export { hasWesternWC, WESTERN_WC_SVG } from './western-wc.js';
+export { hasWesternWC, wcHtml } from './western-wc.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function ymdToDMY(ymd) { if (!ymd) return ''; const [y, m, d] = ymd.split('-'); return `${d}/${m}/${y}`; }

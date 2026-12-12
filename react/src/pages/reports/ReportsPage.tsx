@@ -86,7 +86,7 @@ export default function ReportsPage() {
             const pickDept = id === 'hrm-attendance' && dept ? dept : '';
             const D: HrmData = { staff: ((all.staff || []) as Row[]).filter(s => !pickDept || (String(s.dept || '').trim() || 'No department').toLowerCase() === pickDept.toLowerCase()), shifts: all.shifts || [], roles: all.roles || [], settings: all.settings || {}, punches: a.punches || [], leaves: l.leaves || [], entries: s.entries || [], tasks: tk.tasks || [], rooms };
             const r = REPORTS.find(x => x.id === id)!, hb = { id, title: pickDept ? `${r.title} · ${pickDept}` : r.title, icon: r.icon, hue: r.hue, site: site.label, from: f, to: t };
-            return id === 'hrm-staff' ? hrmStaffDoc(hb, D) : id === 'hrm-attendance' ? hrmAttendanceDoc(hb, D) : id === 'hrm-roster' ? hrmRosterDoc(hb, D) : id === 'hrm-leave' ? hrmLeaveDoc(hb, D) : id === 'hrm-rooms' ? hrmRoomsDoc(hb, D) : hrmTasksDoc(hb, D);
+            return id === 'hrm-staff' ? hrmStaffDoc(hb, D) : id === 'hrm-attendance' ? hrmAttendanceDoc(hb, D, pickDept) : id === 'hrm-roster' ? hrmRosterDoc(hb, D) : id === 'hrm-leave' ? hrmLeaveDoc(hb, D) : id === 'hrm-rooms' ? hrmRoomsDoc(hb, D) : hrmTasksDoc(hb, D);
         }
         if (id === 'lost') return lostDoc(b, ((await guard(cloud.request('GET', `/api/lost?site=${siteId}`))) as Row).items || []);
         if (id === 'kg') return kgDoc(b, await guard(cloud.request('GET', `/api/kg?site=${siteId}`)) as Row as any);

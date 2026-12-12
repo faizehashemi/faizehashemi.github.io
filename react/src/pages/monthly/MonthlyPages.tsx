@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import { Camera, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useSlips } from '@/hooks/useSlips';
 import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
-import { FONT, coverSheet, downloadPdf, downloadXlsx, ensureFonts, formSheet, previewHtml, type Sheet } from './export';
+import { FONT, coverSheet, downloadPdf, downloadXlsx, ensureFonts, formSheet, picIds, previewHtml, type Sheet } from './export';
 import { mergeInto, monthOf, parseSheet, splitTagged, type Grid, type Parsed } from './importer';
 import { pdfGrids, type PdfBox, type PdfPage, type PdfText } from './pdfgrid';
 import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, formOfView, formsFor, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
@@ -37,6 +37,53 @@ function useFormPhotos(items: Row[]) {
         return () => { off = true; };
     }, [sids.join()]);   // eslint-disable-line react-hooks/exhaustive-deps
     return map;
+}
+
+/** the photos uploaded on the forms' rows for a month (id → data URL): one site, or 'all' for the summary */
+function useReportPhotos(site: string, month: string | undefined, form = '') {
+    const { cloud } = useCore() as any;
+    const guard = useGuard();
+    const [map, setMap] = useState<Record<number, string>>({});
+    const [n, setN] = useState(0);
+    useEffect(() => {
+        setMap({}); if (!month) return;
+        let off = false;
+        void (guard(cloud.request('GET', `/api/report-photos?site=${site}&month=${month}${form ? `&form=${form}` : ''}`)) as Promise<Any>)
+            .then(r => { if (!off) setMap(Object.fromEntries(((r.photos || []) as Any[]).map(x => [x.id, x.photo]))); }, () => { });
+        return () => { off = true; };
+    }, [site, month, form, n]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return { map, add: (id: number, src: string) => setMap(m => ({ ...m, [id]: src })), reload: () => setN(x => x + 1) };
+}
+/** a picture made small enough to keep (longest side 1280 px, JPEG) */
+const shrinkPhoto = (file: Blob, max = 1280) => new Promise<string>((res, rej) => {
+    const i = new Image(), u = URL.createObjectURL(file);
+    i.onload = () => {
+        URL.revokeObjectURL(u);
+        for (const [m, q] of [[max, 0.82], [1024, 0.75], [800, 0.7], [640, 0.65]] as const) {
+            const k = Math.min(1, m / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement('canvas');
+            c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k);
+            c.getContext('2d')!.drawImage(i, 0, 0, c.width, c.height);
+            const out = c.toDataURL('image/jpeg', q); if (out.length < 580 * 1024) return res(out);
+        }
+        rej(new Error('The photo is too large.'));
+    };
+    i.onerror = () => { URL.revokeObjectURL(u); rej(new Error('That file is not a picture.')); };
+    i.src = u;
+});
+/** the Photo cell of a row: its photos (click to open), Add photo, and ✕ to take one off */
+function PhotoCell({ ids, store, can, onAdd, onRemove }: { ids: number[]; store: Record<number, string>; can: boolean; onAdd: (f: File) => Promise<void>; onRemove: (id: number) => void }) {
+    const inp = useRef<HTMLInputElement>(null);
+    const [busy, setBusy] = useState(false);
+    return <div className="flex flex-wrap items-center gap-1.5">
+        {ids.map(id => <span key={id} className="relative">
+            {store[id] ? <a href={store[id]} target="_blank" rel="noreferrer"><img src={store[id]} alt="Row photo" className="size-11 rounded-md border object-cover" /></a> : <span className="grid size-11 place-items-center rounded-md border text-[10px] text-muted-foreground">…</span>}
+            {can && <button type="button" aria-label="Remove photo" className="absolute -right-1.5 -top-1.5 grid size-4 place-items-center rounded-full bg-destructive text-white" onClick={() => { if (confirm('Remove this photo?')) onRemove(id); }}><X className="size-3" /></button>}
+        </span>)}
+        {can && <>
+            <input ref={inp} type="file" accept="image/*" className="hidden" onChange={async e => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setBusy(true); try { await onAdd(f); } catch (x: any) { alert(x?.message || x); } finally { setBusy(false); } }} />
+            <Button type="button" size="sm" variant="outline" className="h-8 px-2 text-xs" disabled={busy} onClick={() => inp.current?.click()}><Camera className="size-3.5" />{busy ? 'Adding…' : 'Photo'}</Button>
+        </>}
+    </div>;
 }
 
 function useHijriMonth() {
@@ -238,6 +285,14 @@ function FormPage({ view }: { view: string }) {
 
     const [pics, setPics] = useState<string[] | null>(null);
     const photos = useFormPhotos(def?.shape === 'list' ? data?.items || [] : []);   // for View / PDF
+    const store = useReportPhotos(siteId, info?.key, def?.id);
+    // a photo for a row: kept on the server, its id written into the row's _pics
+    const addPhoto = async (f: File, put: (ids: string) => void, cur: number[]) => {
+        const photo = await shrinkPhoto(f);
+        const r = await cloud.request('POST', '/api/report-photos', { site: siteId, month: info!.key, form: def!.id, photo }) as Any;
+        store.add(r.id, photo); put([...cur, r.id].join(','));
+    };
+    const delPhoto = (id: number, put: (ids: string) => void, cur: number[]) => { put(cur.filter(x => x !== id).join(',')); void cloud.request('DELETE', `/api/report-photos/${id}`).catch(() => { }); };
     if (!def) return <div className="p-6 text-muted-foreground">This form is not used on {site.label}.</div>;
     const D: FormData = { ...(data || {}), ...(fe ? { fe } : {}) };
     const sums = info && data ? summarize(def, D, auto, info.n) : null;
@@ -259,23 +314,25 @@ function FormPage({ view }: { view: string }) {
             <Header def={def} site={site.label} />
             {info && <MonthBar info={info} set={set}>
                 <span className={cn('text-sm', state.bad ? 'text-destructive' : 'text-muted-foreground')}>{state.text}</span>
-                <Downloads disabled={!data} title={`${def.title} · ${site.label} · ${info.label}`} sheets={() => ({ file: `${def.title} ${site.label} ${info.label}`, pdf: [formSheet(def, siteId, site.label, info, D, auto, photos)] })} />
+                <Downloads disabled={!data} title={`${def.title} · ${site.label} · ${info.label}`} sheets={() => ({ file: `${def.title} ${site.label} ${info.label}`, pdf: [formSheet(def, siteId, site.label, info, D, auto, photos, store.map)] })} />
             </MonthBar>}
             {!can && <p className="text-sm text-muted-foreground">View only — this login cannot change {site.label}'s forms.</p>}
             {sums && <div className="flex flex-wrap gap-2">{def.metrics.map(m => <div key={m.key} className="rounded-xl border bg-card px-4 py-2 shadow-sm"><div className="text-xl font-bold" style={{ color: def.hue }}>{(sums[m.key] ?? 0).toLocaleString('en-US')}</div><div className="text-xs text-muted-foreground">{m.label}</div></div>)}</div>}
             {!info || !data ? <p className="text-muted-foreground">Loading…</p> : (
                 <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                     {def.shape === 'day' && <table className="w-full text-sm">
-                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}</tr></thead>
+                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="px-2 py-2 text-left">Photo</th></tr></thead>
                         <tbody>{info.days.map(x => <tr key={x.d} className={cn('border-t', x.d % 2 === 0 && 'bg-muted/30', info.today.year === info.y && info.today.month === info.m && info.today.day === x.d && 'bg-amber-50')}>
                             <th className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.wd}</div></th>
                             {def.cols.map(c => { const own = String(((D.days?.[x.d] as Row) || {})[c.key] ?? ''), a = cell({}, auto, x.d, c.key).v; return <td key={c.key} className="px-1.5 py-1 align-top">
                                 <Field kind={c.kind} label={`${c.label} ${x.d}`} value={own} auto={a} disabled={ro} onChange={v => setCell(x.d, c.key, v)} /></td>; })}
+                            <td className="px-1.5 py-1 align-top">{(() => { const cur = picIds(D.days?.[x.d] as Row), put = (v: string) => setCell(x.d, '_pics', v);
+                                return <PhotoCell ids={cur} store={store.map} can={!ro} onAdd={f => addPhoto(f, put, cur)} onRemove={id => delPhoto(id, put, cur)} />; })()}</td>
                         </tr>)}</tbody>
-                        {def.cols.some(c => c.kind === 'num') && <tfoot className="border-t-2 font-bold"><tr><td className="px-3 py-2">Total</td>{def.cols.map(c => <td key={c.key} className="px-2 py-2 text-right">{c.kind === 'num' ? numFoot(c.key).toLocaleString('en-US') : ''}</td>)}</tr></tfoot>}
+                        {def.cols.some(c => c.kind === 'num') && <tfoot className="border-t-2 font-bold"><tr><td className="px-3 py-2">Total</td>{def.cols.map(c => <td key={c.key} className="px-2 py-2 text-right">{c.kind === 'num' ? numFoot(c.key).toLocaleString('en-US') : ''}</td>)}<td /></tr></tfoot>}
                     </table>}
                     {def.shape === 'daylist' && <table className="w-full text-sm">
-                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="w-20" /></tr></thead>
+                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="px-2 py-2 text-left">Photo</th><th className="w-20" /></tr></thead>
                         <tbody>{info.days.map(x => { const { rows, auto: isAuto } = dayRows(D, auto, x.d); const shown = [...rows, {} as Row]; return shown.map((r, i) => <tr key={x.d + '-' + i} className={cn(i === 0 && 'border-t', x.d % 2 === 0 && 'bg-muted/30')}>
                             {i === 0 && <th rowSpan={shown.length} className="px-3 py-1 text-left align-top"><span className="text-base font-bold">{x.d}</span><div className="text-xs font-normal text-muted-foreground">{x.wd}</div>
                                 {isAuto && <div className="mt-1 text-[11px] font-semibold text-amber-700">from KG</div>}
@@ -290,15 +347,19 @@ function FormPage({ view }: { view: string }) {
                                 return <td key={c.key} className="px-1.5 py-1"><Field kind={c.kind} label={`${c.label} ${x.d}`} value={isAuto ? '' : (r[c.key] || '')} auto={isAuto ? r[c.key] : undefined} disabled={ro}
                                     onChange={v => setRows(x.d, cur => { while (cur.length <= i) cur.push({}); cur[i] = { ...cur[i], [c.key]: v }; return cur; })} /></td>;
                             })}
+                            <td className="px-1.5 py-1">{(() => { const cur = isAuto ? [] : picIds(r), put = (v: string) => setRows(x.d, rs => { while (rs.length <= i) rs.push({}); rs[i] = { ...rs[i], _pics: v }; if (!v) delete rs[i]._pics; return rs; });
+                                return <PhotoCell ids={cur} store={store.map} can={!ro} onAdd={f => addPhoto(f, put, cur)} onRemove={id => delPhoto(id, put, cur)} />; })()}</td>
                             <td className="px-1 text-right">{i < rows.length && can && <Button size="icon" variant="ghost" aria-label="Remove row" onClick={() => setRows(x.d, cur => cur.filter((_, j) => j !== i))}><Trash2 className="size-4" /></Button>}</td>
                         </tr>); })}</tbody>
                     </table>}
                     {def.shape === 'list' && <table className="w-full text-sm">
-                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-10 px-3 py-2 text-left">#</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="w-12" /></tr></thead>
+                        <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-10 px-3 py-2 text-left">#</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="px-2 py-2 text-left">Photo</th><th className="w-12" /></tr></thead>
                         <tbody>{Array.from({ length: Math.max((D.items || []).length + 1, def.blankRows || 1) }, (_, i) => { const r = (D.items || [])[i] || {}; return <tr key={i} className={cn('border-t', i % 2 === 1 && 'bg-muted/30')}>
                             <th className="px-3 py-1 text-left align-top">{i + 1}{r.sid && <div className="mt-1 whitespace-nowrap text-[10px] font-normal text-muted-foreground" title="Sent from the public form">📝 form</div>}
                                 {r.sid && Number(r.photos) > 0 && <button type="button" className="mt-0.5 whitespace-nowrap text-xs font-semibold text-amber-700 hover:underline" onClick={() => showPics(Number(r.sid))}>📷 {r.photos}</button>}</th>
                             {def.cols.map(c => <td key={c.key} className="px-1.5 py-1 align-top"><Field kind={c.kind} label={`${c.label} ${i + 1}`} value={r[c.key] || ''} disabled={ro} onChange={v => setItem(i, c.key, v)} /></td>)}
+                            <td className="px-1.5 py-1 align-top">{(() => { const cur = picIds(r), put = (v: string) => setItem(i, '_pics', v);
+                                return <PhotoCell ids={cur} store={store.map} can={!ro} onAdd={f => addPhoto(f, put, cur)} onRemove={id => delPhoto(id, put, cur)} />; })()}</td>
                             <td className="px-1 align-top">{i < (D.items || []).length && can && <Button size="icon" variant="ghost" aria-label="Remove row" onClick={() => delItem(i)}><Trash2 className="size-4" /></Button>}</td>
                         </tr>; })}</tbody>
                     </table>}
@@ -489,6 +550,7 @@ function SummaryPage() {
     const fe = useFe(info);   // on Makkah: the Fakkul Ehraam groups worked out now (else as saved with the Arkaan form)
     const formData = (st: string, id: string): FormData => { const d = res?.sites?.[st]?.forms?.[id] || {}; return st === 'makkah' && id === 'arkaan' && fe ? { ...d, fe } : d; };
     const photos = useFormPhotos(SITE_LIST.flatMap(st => ['challenges', 'nonregular'].flatMap(id => (res?.sites?.[st.id]?.forms?.[id]?.items as Row[]) || [])));
+    const store = useReportPhotos('all', info?.key);   // the photos uploaded on the rows, both sites
     useEffect(() => {
         if (!info) return;
         let live = true; setRes(null); setErr('');
@@ -527,7 +589,7 @@ function SummaryPage() {
                 const sites = SITE_LIST.filter(s => which === 'all' || s.id === which);
                 const all = [...(sites.length > 1 ? [coverSheet(info, sites.map(s => s.id), sites.map(s => `${s.label} — ${formsFor(s.id).length} forms`))] : []),
                     ...sites.flatMap(st => [coverSheet(info, [st.id], formsFor(st.id).map(d => d.title)),
-                        ...formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id], photos))])];
+                        ...formsFor(st.id).map(def => formSheet(def, st.id, st.label, info, formData(st.id, def.id), st.id === siteId && def.id === 'thaal' && auto ? auto : res!.auto[st.id]?.[def.id], photos, store.map))])];
                 return { file: `Monthly report ${sites.length > 1 ? 'Makkah & Madina' : sites[0].label} ${info.label}`, pdf: all, xlsx: all };
             }} /></MonthBar>}
             {err && <p className="text-sm text-destructive">{err}</p>}
