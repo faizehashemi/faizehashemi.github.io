@@ -3047,6 +3047,8 @@ async function createDesk(req, env, me) {
         if (/UNIQUE/i.test(String(e && e.message))) throw new HttpError(409, `A desk named "${n}" already exists.`);
         throw e;
     }
+    // a new login starts with no page at all (only Settings) until pages are ticked on Setup → Page access; admins see every page anyway
+    if (role !== 'admin') await env.DB.prepare("INSERT INTO desk_pages (desk_id, pages, updated_at) SELECT id, '[]', ? FROM desks WHERE name = ? ON CONFLICT(desk_id) DO UPDATE SET pages = '[]', updated_at = excluded.updated_at").bind(now(), n).run();
     await auditStmt(env, me, 'desk-create', null, `${n} (${site}, ${siteOnly ? 'site admin' : role})`).run();
     return listDesks(env, me);
 }
