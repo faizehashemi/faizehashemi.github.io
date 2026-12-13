@@ -1,33 +1,23 @@
 // Rooms with a western toilet: in the MOHAMMEDI building (Makkah) the rooms numbered x02, x07, x08, x12, x13 and x18 on every floor
-// (502, 507, 1012 …). They carry the WC sign 🚾 (Unicode U+1F6BE) on Pick rooms, the slip's room table, the printed slip and the GL copy.
-// The emoji is shown in neutral grey, not its own blue: it is drawn once onto a small canvas and turned grey there, then used as a picture —
-// so it looks the same on screen, on paper and in the GL copy picture (html2canvas, which ignores CSS filters).
-export const WESTERN_WC = '\u{1F6BE}';
-const EMOJI_FONT = "'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
-let grey = null;
-/** the WC sign as a grey picture (data: URL), or null where there is no canvas */
-function greyWC() {
-    if (grey !== null || typeof document === 'undefined') return grey;
-    try {
-        const S = 96, c = document.createElement('canvas'); c.width = c.height = S;
-        const g = c.getContext('2d');
-        g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `${Math.round(S * 0.82)}px ${EMOJI_FONT}`;
-        g.fillText(WESTERN_WC, S / 2, S / 2 + S * 0.04);
-        const im = g.getImageData(0, 0, S, S), d = im.data;
-        let any = false;
-        for (let i = 0; i < d.length; i += 4) {
-            if (!d[i + 3]) continue; any = true;
-            const y = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-            const v = y > 200 ? 255 : Math.max(0, Math.round(y * 0.62));   // the light letters stay white, the blue square becomes a dark neutral grey
-            d[i] = d[i + 1] = d[i + 2] = v;
-        }
-        g.putImageData(im, 0, 0);
-        grey = any ? c.toDataURL('image/png') : '';
-    } catch { grey = ''; }
-    return grey;
-}
-/** the WC sign as HTML: the grey picture, else the emoji itself */
-export const wcHtml = () => { const src = greyWC(); return src ? `<img src="${src}" alt="WC" style="width:1.3em;height:1.3em;vertical-align:-.28em;display:inline-block">` : `<span style="font-family:${EMOJI_FONT}">${WESTERN_WC}</span>`; };
+// (502, 507, 1012 …). They carry a WC sign (a line drawing of a western toilet with two sparkles) on Pick rooms, the slip's room table,
+// the printed slip and the GL copy. The sign is our own SVG drawing in neutral grey, used as an <img> so it looks the same on screen,
+// on paper and in the GL copy picture (html2canvas).
+export const WESTERN_WC = '\u{1F6BE}';   // kept for text-only places (e.g. a title or a plain-text export)
+export const WC_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400" viewBox="0 0 300 400" fill="none" stroke="#3d3d3d" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">'
+    + '<rect x="14" y="10" width="92" height="30" rx="8"/>'                                              // tank lid
+    + '<path d="M28 40 L33 172 C35 214 58 236 80 252 C98 266 104 284 104 306 L104 388"/>'              // tank and the back of the pan
+    + '<path d="M92 40 L88 178"/>'
+    + '<rect x="82" y="178" width="208" height="28" rx="14"/>'                                          // seat
+    + '<path d="M100 206 C102 262 142 296 196 298 C248 296 284 262 286 206"/>'                         // bowl
+    + '<path d="M214 296 C216 334 230 362 244 388"/>'                                                   // foot
+    + '<path d="M100 388 L248 388"/>'
+    + '<rect x="76" y="306" width="28" height="46" rx="3"/>'                                            // pipe
+    + '<path d="M170 18 C174 46 182 54 208 58 C182 62 174 70 170 98 C166 70 158 62 132 58 C158 54 166 46 170 18 Z" stroke-width="15"/>'   // sparkles
+    + '<path d="M240 96 C243 114 248 119 264 122 C248 125 243 130 240 148 C237 130 232 125 216 122 C232 119 237 114 240 96 Z" stroke-width="13"/>'
+    + '</svg>';
+const SRC = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(WC_SVG);
+/** the WC sign as HTML (a picture) */
+export const wcHtml = () => `<img src="${SRC}" alt="WC" style="width:1.1em;height:1.45em;vertical-align:-.35em;display:inline-block">`;
 const ENDS = /^\d+(02|07|08|12|13|18)$/;
 export const hasWesternWC = (building, room) => {
     const r = String(room ?? '').trim();
