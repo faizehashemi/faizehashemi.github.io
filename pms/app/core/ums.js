@@ -210,8 +210,19 @@ export function staysOf(g, cfg = UMS) {
 
     const stays = [];
     const count = {};
-    for (const [site, start, end] of legs) {
-        if (`${end.date}T${end.time}` <= `${start.date}T${start.time}`) {
+    const at = (x) => `${x.date}T${x.time}`;
+    for (let i = 0; i < legs.length; i++) {
+        const [site, start] = legs[i];
+        let end = legs[i][2];
+        // a city left the same day the group gets there (e.g. lands in Makkah in the morning, moves to Madina that day): the usual
+        // mid-trip check-out time can fall before the check-in. Keep the stay: it ends at the next city's check-in time, or 4 hours
+        // after this check-in when that is earlier still. Only the last stay (ending with the flight home) is still skipped.
+        if (at(end) <= at(start) && i < legs.length - 1 && end.date === start.date) {
+            const next = legs[i + 1][1];
+            end = at(next) > at(start) ? { date: next.date, time: next.time } : shiftTime(start.date, start.time, 4);
+            warnings.push(`SH ${g.sh}: ${SITES[site].label} stay starts and ends on ${start.date} — check-out set to ${end.date} ${end.time}.`);
+        }
+        if (at(end) <= at(start)) {
             warnings.push(`SH ${g.sh}: ${SITES[site].label} stay ${start.date} ${start.time} → ${end.date} ${end.time} has no length — skipped.`);
             continue;
         }
