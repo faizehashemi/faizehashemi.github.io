@@ -162,8 +162,9 @@ export default function CheckinsPage() {
     }
     const rowsOf = (kind: 'in' | 'out') => (kind === 'in' ? shown.ins : shown.outs);
 
+    // Madina: the check-ins CSV always has the Check-out date as its last column, even when that column is hidden on screen
     function csv(kind: 'in' | 'out') {
-        const text = toCSV(kind, parts(rowsOf(kind), kind === 'in' ? 'checkin' : 'checkout'), { flights: showFl, hidden: hiddenCols(kind), flightText: r => flightText(r, kind === 'in' ? 'checkin' : 'checkout'), luggage: showLug ? lug : () => '', pax: paxOrder(siteId) });
+        const text = toCSV(kind, parts(rowsOf(kind), kind === 'in' ? 'checkin' : 'checkout'), { flights: showFl, hidden: siteId === 'medina' && kind === 'in' ? hiddenCols(kind).filter(id => id !== 'other') : hiddenCols(kind), flightText: r => flightText(r, kind === 'in' ? 'checkin' : 'checkout'), luggage: showLug ? lug : () => '', pax: paxOrder(siteId) });
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' }));
         a.download = `${kind === 'in' ? 'checkins' : 'checkouts'}_${range.df}_${range.dt}${split ? '_split' : ''}.csv`;
         document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
