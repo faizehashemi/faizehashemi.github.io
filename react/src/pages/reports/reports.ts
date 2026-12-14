@@ -36,7 +36,7 @@ export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string
 
 /* ------------------------------ the printed document ------------------------------ */
 export type Kpi = { label: string; value: string; sub?: string };
-export type Section = { title: string; note?: string; html: string };
+export type Section = { title: string; note?: string; html: string; newPage?: boolean };   // newPage: the section starts on a page of its own when printed
 export type Doc = { id: ReportId; title: string; icon: string; hue: string; site: string; from: string; to: string; kpis: Kpi[]; sections: Section[]; empty?: string };
 
 /** Horizontal bars: label · bar · value (largest = full width) */
@@ -55,7 +55,8 @@ export function columns(days: string[], a: number[], hue: string, b?: number[], 
 }
 export function table(head: string[], rows: (string | number)[][], foot?: (string | number)[], numFrom = 1) {
     const cell = (v: string | number, i: number, tag = 'td') => `<${tag}${i >= numFrom ? ' class="n"' : ''}>${typeof v === 'number' ? n0(v) : v}</${tag}>`;
-    return `<table class="grid"><thead><tr>${head.map((h, i) => cell(esc(h), i, 'th')).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v, i) => cell(v, i)).join('')}</tr>`).join('')}</tbody>${foot ? `<tfoot><tr>${foot.map((v, i) => cell(v, i)).join('')}</tr></tfoot>` : ''}</table>`;
+    // 8 columns or more: smaller headers and padding so the table stays inside the A4 width
+    return `<table class="grid${head.length >= 8 ? ' tight' : ''}"><thead><tr>${head.map((h, i) => cell(esc(h), i, 'th')).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v, i) => cell(v, i)).join('')}</tr>`).join('')}</tbody>${foot ? `<tfoot><tr>${foot.map((v, i) => cell(v, i)).join('')}</tr></tfoot>` : ''}</table>`;
 }
 
 export function docHtml(d: Doc) {
@@ -95,6 +96,13 @@ table.grid tbody tr:nth-child(even) td { background: #faf6ee; }
 table.grid tfoot td { font-weight: 800; border-top: 2px solid #0b1020; border-bottom: 0; background: #f5ecd7; }
 table.grid .n { text-align: right; font-variant-numeric: tabular-nums; }
 table.grid tr { break-inside: avoid; }
+table.grid th, table.grid td { overflow-wrap: anywhere; }
+table.grid.tight { font-size: 8pt; } table.grid.tight th { letter-spacing: .02em; font-size: 6.6pt; padding: 1.6mm 1.3mm; } table.grid.tight td { padding: 1.3mm 1.3mm; }
+section.np { break-before: page; } section.np h2 { margin-top: 0; }
+.pk { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2.5mm; margin: 2mm 0 4mm; }
+.pk div { background: #fff; border: 1px solid #e7e0d2; border-top: 1mm solid ${d.hue}; border-radius: 2mm; padding: 2mm 3mm; break-inside: avoid; }
+.pk b { display: block; font: 800 14pt/1.1 Fraunces, Georgia, serif; color: #0b1020; } .pk span { display: block; font: 600 6.8pt Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #78716c; margin-top: .6mm; }
+.who { color: #57534e; font-size: 8.5pt; margin: 0 0 2mm; }
 table.bars { width: 100%; border-collapse: collapse; margin: 2mm 0; font-size: 8.8pt; }
 table.bars th { text-align: left; font-weight: 600; width: 34%; padding: 1.2mm 2mm 1.2mm 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 60mm; }
 table.bars td { padding: 1.2mm 0; } table.bars td.v { width: 18%; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; padding-left: 2mm; }
@@ -114,7 +122,7 @@ table.bars td { padding: 1.2mm 0; } table.bars td.v { width: 18%; text-align: ri
 <header class="cover"><div class="eyebrow">Faiz e Hashemi · ${esc(d.site)} · Report</div><h1><span class="ic">${d.icon}</span>${esc(d.title)}</h1><div class="period">${esc(period)}</div><div class="rule"></div></header>
 <div class="body">
 ${d.kpis.length ? `<div class="kpis">${d.kpis.map(k => `<div class="kpi"><b>${esc(k.value)}</b><span>${esc(k.label)}</span>${k.sub ? `<small>${esc(k.sub)}</small>` : ''}</div>`).join('')}</div>` : '<div style="height:6mm"></div>'}
-${d.empty ? `<div class="empty">${esc(d.empty)}</div>` : d.sections.map(s => `<section><h2>${esc(s.title)}</h2>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}${s.html}</section>`).join('')}
+${d.empty ? `<div class="empty">${esc(d.empty)}</div>` : d.sections.map(s => `<section${s.newPage ? ' class="np"' : ''}><h2>${esc(s.title)}</h2>${s.note ? `<p class="note">${esc(s.note)}</p>` : ''}${s.html}</section>`).join('')}
 </div>
 <div class="foot"><span>PMS · ${esc(d.site)}</span><span>Prepared ${esc(made)}</span></div>
 </div></body></html>`;

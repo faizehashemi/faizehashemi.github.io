@@ -68,11 +68,17 @@ export function hrmAttendanceDoc(b: Base, D: HrmData, dept = ''): Doc {
             { title: 'How they checked in', html: bars([...src].map(([k, v]) => ({ label: k, value: v })), b.hue) + (refused.length ? `<p class="note">${refused.length} check-ins refused (face, location) — kept with the selfie in HRM.</p>` : '') },
             { title: 'Every person, department by department', html: table(['Name', 'Days', 'Absent', 'Late (times)', 'Late (min)', 'Worked', 'Overtime', 'Leave'],
                 deptGroups(D, [...people.values()], ls => ls[0].staff).flatMap(g => [deptRow(g.dept, 8), ...g.items.map(ls => { const x = per(ls); return [esc(ls[0].staff.name), x.came, x.absent, x.late || '', x.late ? x.lateMin : '', hm(x.worked), x.ot ? hm(x.ot) : '', x.leave || '']; })]), undefined, 1) },
-            ...(dept ? [{ title: 'Day by day, person by person', note: 'Newest day first. Late and early are in minutes.', html: table(['Day', 'Person', 'Shift', 'In', 'Out', 'Worked', 'Late (min)', 'Early (min)', 'Overtime', 'Status', 'Checks'],
-                [...people.values()].sort((x, y) => String(x[0].staff.name).localeCompare(String(y[0].staff.name))).flatMap(ls => [deptRow(ls[0].staff.name, 11),
-                    ...[...ls].sort((x, y) => y.day.localeCompare(x.day)).map(l => [esc(fmtDay(l.day)), esc(l.staff.name), esc(l.shift ? `${l.shift.start}–${l.shift.end}` : '—'), esc(l.first || '—'), esc(l.last || '—'), hm(l.worked), l.late || '', l.early || '', l.ot ? hm(l.ot) : '',
-                        esc(STATUS[l.status][0]), [...l.flags.map(f => FLAG[f] || f), l.refused ? `❌ ${l.refused} refused` : ''].filter(Boolean).map(t => `<span style="display:block;color:#b91c1c;font-size:7.5pt">${esc(t)}</span>`).join('')])]), undefined, 5) }] : []),
             { title: 'Absences', note: 'Shift days with no check-in and no approved leave.', html: (() => { const a = lines.filter(l => l.status === 'absent'); return a.length ? table(['Day', 'Department', 'Name', 'Shift'], a.map(l => [fmtDay(l.day), esc(deptOf(l.staff)), esc(l.staff.name), esc(l.shift ? `${l.shift.name} ${l.shift.start}` : '')]), undefined, 99) : '<p>None.</p>'; })() },
+            // a department picked: then a page for each person in it — their own numbers first, then every day (newest first); a long list runs on to the next page
+            ...(dept ? [...people.values()].sort((x, y) => String(x[0].staff.name).localeCompare(String(y[0].staff.name))).map(ls => {
+                const s = ls[0].staff, x = per(ls), shiftDays = ls.filter(l => l.shift).length, early = ls.filter(l => l.early);
+                const card = (label: string, value: string | number) => `<div><b>${esc(typeof value === 'number' ? n0(value) : value)}</b><span>${esc(label)}</span></div>`;
+                const who = [deptOf(s), s.sub_dept && s.sub_dept !== s.dept ? s.sub_dept : '', s.emp_no ? `Emp no. ${s.emp_no}` : '', hoursText(usualHours(s)) ? `Hours ${hoursText(usualHours(s))}` : ''].filter(Boolean).map(t => esc(String(t))).join(', ');
+                return { title: String(s.name), newPage: true, html: `<p class="who">${who}</p><div class="pk">${card('Days worked', x.came)}${card('Shift days', shiftDays)}${card('Absent', x.absent)}${card('Leave days', x.leave)}${card('Late (times)', x.late)}${card('Late (min)', x.lateMin)}${card('Left early (times)', early.length)}${card('Left early (min)', sum(early.map(l => l.early)))}${card('Worked', hm(x.worked))}${card('Overtime', hm(x.ot))}</div>`
+                    + `<p class="note">Day by day, newest first. Late and early are in minutes.</p>` + table(['Day', 'Shift', 'In', 'Out', 'Worked', 'Late (min)', 'Early (min)', 'Overtime', 'Status', 'Checks'],
+                        [...ls].sort((a, z) => z.day.localeCompare(a.day)).map(l => [esc(fmtDay(l.day)), esc(l.shift ? `${l.shift.start}–${l.shift.end}` : '—'), esc(l.first || '—'), esc(l.last || '—'), hm(l.worked), l.late || '', l.early || '', l.ot ? hm(l.ot) : '',
+                            esc(STATUS[l.status][0]), [...l.flags.map(f => FLAG[f] || f), l.refused ? `❌ ${l.refused} refused` : ''].filter(Boolean).map(t => `<span style="display:block;color:#b91c1c;font-size:7pt">${esc(t)}</span>`).join('')]), undefined, 4) };
+            }) : []),
         ],
     };
 }
