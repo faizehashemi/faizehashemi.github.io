@@ -41,6 +41,9 @@ export const splitExcl = (label: string) => {
     return m ? { room: m[1], tag: `EXCL${m[2] ? ' · ' + m[2] : ''}`, gl } : { room: label, tag: '', gl };
 };
 const roomsHtml = (r: Row) => roomsFromSlip(r).map(l => { const x = splitExcl(l); return `${escH(x.room)}${x.tag ? ` <span class="excl">${escH(x.tag)}</span>` : ''}${x.gl ? ' <span class="excl">GL</span>' : ''}`; }).join(', ') || '-';
+/** Group and Group Leader names in capitals, however the slip has them (screen, CSV and Print table; the slip itself is not changed) */
+export const groupName = (r: Row) => String(r.tour_name ?? '').trim().toUpperCase();
+export const leaderName = (r: Row) => String(r.group_leader ?? '').trim().toUpperCase() || '-';
 export function guests(r: Row) { if (r._dep) return r._dep.pax; const tot = num(r.total); if (tot) return tot; return num(r.gents) + num(r.ladies) + num(r.children ?? r.child) + num(r.infants ?? r.infant); }
 // Assigned guests: explicit numeric field -> per-room sum -> headcount total
 export function assignedCount(r: Row) {
@@ -197,7 +200,7 @@ export function toCSV(kind: 'in' | 'out', parts: [string | null, Row[]][], opts:
         lines.push(head.filter((_, i) => keep(i)).join(','));
         for (const r of list) {
             const ci = parseDT(r.checkin_date, r.checkin_time), co = parseDT(r.checkout_date, r.checkout_time);
-            const mid = [r.sh_no || '', opts.luggage(r), r.tour_name || '', String(r.group_leader ?? '').trim() || '-', (r.building || '').trim(), roomsFromSlip(r).join(' '), ...pax.map(id => paxVal(r, id))];
+            const mid = [r.sh_no || '', opts.luggage(r), groupName(r), leaderName(r), (r.building || '').trim(), roomsFromSlip(r).join(' '), ...pax.map(id => paxVal(r, id))];
             const fl = opts.flights ? [opts.flightText(r)] : [];
             const row = kind === 'in' ? [fmtDT(ci), ...fl, ...mid, fmtDT(co)] : [fmtDT(co), ...fl, ...mid, fmtDT(ci)];
             lines.push(row.filter((_, i) => keep(i)).map(esc).join(','));
@@ -221,7 +224,7 @@ export function printTableHtml(kind: 'in' | 'out', rows: Row[], parts: [string |
     const total = rows.reduce((s, r) => s + guests(r), 0);
     const rowHtml = (r: Row) => {
         const ci = parseDT(r.checkin_date, r.checkin_time), co = parseDT(r.checkout_date, r.checkout_time);
-        return `<tr><td>${escH(r.sh_no ?? '')}</td>${lug ? `<td>${escH(luggage(r) || '-')}</td>` : ''}<td><b>${escH(r.tour_name || '-')}</b><br><span class="gl">${escH(String(r.group_leader ?? '').trim() || '-')}</span></td><td>${escH((r.building || '').trim() || '-')}</td><td class="rooms">${roomsHtml(r)}</td>${paxTd(r)}<td>${escH(fmtDT(ci))}</td><td>${escH(fmtDT(co))}</td></tr>`;
+        return `<tr><td>${escH(r.sh_no ?? '')}</td>${lug ? `<td>${escH(luggage(r) || '-')}</td>` : ''}<td><b>${escH(groupName(r) || '-')}</b><br><span class="gl">${escH(leaderName(r))}</span></td><td>${escH((r.building || '').trim() || '-')}</td><td class="rooms">${roomsHtml(r)}</td>${paxTd(r)}<td>${escH(fmtDT(ci))}</td><td>${escH(fmtDT(co))}</td></tr>`;
     };
     const thead = `<thead><tr><th>SH No</th>${lug ? '<th>First accommodation</th>' : ''}<th>Group / Group Leader</th><th>Building</th><th>Rooms</th>${pax.map(id => `<th>${id === 't' ? 'Total Pax' : PAX_HEAD[id]}</th>`).join('')}<th>Check-in</th><th>Check-out</th></tr></thead>`;
     const extra = pax.filter(id => id !== 't').length;   // 4% each; Rooms gives up the room past G L C I

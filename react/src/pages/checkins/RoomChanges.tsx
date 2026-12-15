@@ -17,8 +17,8 @@ const roomPart = (t: string) => t.split(' · ').filter(p => ROOMISH.test(p)).joi
 export function cardsOf(items: Act[]): Card[] {
     const out: Card[] = [];
     for (const a of items) {
-        if (a.items) a.items.forEach((x, i) => { if (ROOMISH.test(x.text)) out.push({ key: `${a.id}:${i}`, at: a.at, who: a.desk_name, sh: x.sh, grp: x.grp, text: roomPart(x.text), via: a.kind.replace(/^bulk:/, '') }); });
-        else if (ROOMISH.test(a.text)) out.push({ key: String(a.id), at: a.at, who: a.desk_name, sh: a.sh, grp: a.grp, text: roomPart(a.text), via: '' });
+        if (a.items) a.items.forEach((x, i) => { if (ROOMISH.test(x.text)) out.push({ key: `${a.id}:${i}`, at: a.at, who: a.desk_name, sh: x.sh, grp: String(x.grp || '').toUpperCase(), text: roomPart(x.text), via: a.kind.replace(/^bulk:/, '') }); });
+        else if (ROOMISH.test(a.text)) out.push({ key: String(a.id), at: a.at, who: a.desk_name, sh: a.sh, grp: String(a.grp || '').toUpperCase(), text: roomPart(a.text), via: '' });
     }
     return out.reverse();
 }
