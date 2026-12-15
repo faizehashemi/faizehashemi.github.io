@@ -3,120 +3,130 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#0b1020">
+    <meta name="theme-color" content="#0f1830">
     <title>Report · Faiz e Hashemi</title>
     <!--
       Public form 1 (no PMS login): https://pms.raajsoftware.com/makkah/forms/1 — a department sends a report:
-        1. the site: Makkah or Madina   2. the report: Challenges or Non-regular work (غير دائمي)
-        3. department and masool / HOD (the list is the site's)   4. Challenges: title + description; Non-regular: work started on,
-           expected end date (Misri Hijri, as the PMS form writes them), work done this month   5. photos (optional, up to 4, made small here)
-      worker.js publicFormIn keeps it and adds a row to that site's Challenges or Non-regular form of the current Misri month
-      (Reports → Monthly report); the photos show there (📷) and in its View / PDF. The tutorial at the top plays by itself (no video file).
+        1. the site: Makkah or Madina   2. the report: Challenges, Non-regular work (غير دائمي), Deeni Miqaat or Elaqaat Amma
+        3. Challenges / Non-regular: department and masool / HOD (the list is the site's), then title + description, or work started on,
+           expected end date (Misri Hijri, as the PMS form writes them) and work done this month. Deeni Miqaat: date, miqaat, amal.
+           Elaqaat Amma: agenda, people (one per line), result — the same fields as the PMS forms   4. photos (optional, up to 4, made small here)
+      worker.js publicFormIn keeps it and adds it to that site's form (Reports → Monthly report): the first two and Elaqaat Amma as a row of the
+      current Misri month, Deeni Miqaat on the Misri day of its date. The photos show there and in its View / PDF / Excel.
+      No emojis and square corners (the user's wish, 2026-12-15). The tutorial at the top plays by itself (no video file).
     -->
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600;700&display=swap">
     <style>
-        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        html, body { margin: 0; min-height: 100%; background: #0b1020; color: #1c1917; font: 17px/1.45 system-ui, "Segoe UI", sans-serif; }
-        main { max-width: 560px; margin: 0 auto; padding: 18px 14px 48px; }
-        header { text-align: center; color: #f5d78e; margin: 6px 0 14px; }
-        header .org { letter-spacing: .25em; font-size: 12px; text-transform: uppercase; opacity: .85; }
-        header h1 { margin: 4px 0 2px; font: 700 30px Georgia, "Times New Roman", serif; color: #fff; }
-        header p { margin: 0; font-size: 15px; }
-        form, .done, .tut { background: #fffdf8; border-radius: 18px; padding: 18px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
-        .tut { margin-bottom: 14px; padding: 12px 14px; }
-        label, .lbl { display: block; font-weight: 700; font-size: 15px; margin: 16px 0 6px; color: #2b2217; }
+        @font-face { font-family: "AlKanzAr"; src: local("AL-KANZ"), url("../../assets/fonts/AlKanz.ttf") format("truetype"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF; font-display: swap; }
+        :root { --ink: #1d1a14; --muted: #6f675a; --line: #cfc4ab; --paper: #fbf8f1; --navy: #0f1830; --gold: #8f6c1c; --gold-l: #d9bf7a; --serif: "AlKanzAr", "EB Garamond", Garamond, Georgia, serif; --sans: "AlKanzAr", system-ui, "Segoe UI", Roboto, sans-serif; --ar: "AlKanzAr", "Al-Kanz", "Traditional Arabic", serif; }
+        * { box-sizing: border-box; border-radius: 0; -webkit-tap-highlight-color: transparent; }
+        html, body { margin: 0; min-height: 100%; background: var(--navy); color: var(--ink); font: 16px/1.5 var(--sans); }
+        main { max-width: 580px; margin: 0 auto; padding: 28px 16px 56px; }
+        .ar { font-family: var(--ar); }
+        header { text-align: center; margin-bottom: 22px; }
+        header .org { font: 500 12px var(--sans); letter-spacing: .3em; text-transform: uppercase; color: #b9b09b; }
+        header h1 { margin: 8px 0 0; font: 600 34px/1.15 var(--serif); letter-spacing: .04em; color: #f4efe2; }
+        header .rule { width: 96px; height: 2px; margin: 14px auto 0; background: var(--gold-l); }
+        form, .done, .tut { background: var(--paper); border-top: 3px solid var(--gold-l); padding: 24px 22px; }
+        .tut { margin-bottom: 14px; padding: 14px 22px; }
+        label, .lbl { display: block; font: 600 18px/1.3 var(--serif); margin: 22px 0 8px; color: var(--ink); }
         .first { margin-top: 0; }
-        label small, .lbl small { font-weight: 400; color: #78716c; }
-        select, input[type=text], input[type=date], textarea { width: 100%; font: inherit; padding: 12px; border: 1.5px solid #d6c7a1; border-radius: 12px; background: #fff; color: #1c1917; }
-        select:focus, input:focus, textarea:focus { outline: none; border-color: #b8892a; box-shadow: 0 0 0 3px rgba(212,175,55,.25); }
-        textarea { min-height: 130px; resize: vertical; }
-        .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-        .seg button { padding: 14px 8px; border: 2px solid #e2d3ac; border-radius: 14px; background: #fff; font: 700 16px system-ui, sans-serif; color: #2b2217; cursor: pointer; line-height: 1.25; }
-        .seg button span { display: block; font-size: 26px; margin-bottom: 2px; }
-        .seg button small { display: block; font-weight: 600; font-size: 14px; color: #78716c; margin-top: 2px; }
-        .seg button[aria-pressed=true] { border-color: #b8892a; background: #fdf3d6; box-shadow: 0 0 0 3px rgba(212,175,55,.3); }
-        .hint { font-size: 13.5px; color: #57534e; margin-top: 4px; min-height: 1em; }
+        label small, .lbl small { font: 400 14px var(--sans); color: var(--muted); }
+        select, input[type=text], input[type=date], textarea { width: 100%; min-height: 48px; font: inherit; padding: 11px 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+        textarea { min-height: 120px; resize: vertical; display: block; }
+        select:focus, input:focus, textarea:focus { outline: 2px solid var(--navy); outline-offset: -1px; }
+        button:focus-visible, .add:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+        .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .seg button { min-height: 52px; padding: 10px 8px; border: 1px solid var(--line); background: #fff; font: 600 18px/1.25 var(--serif); color: var(--ink); cursor: pointer; }
+        .seg button .ar { display: block; font-size: 21px; font-weight: 400; line-height: 1.4; color: var(--gold); margin-top: 2px; }
+        .seg button[aria-pressed=true] { border-color: var(--navy); background: var(--navy); color: #f4efe2; }
+        .seg button[aria-pressed=true] .ar { color: var(--gold-l); }
+        .hint { font-size: 14px; color: var(--muted); margin-top: 5px; min-height: 1em; }
         .pics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-        .pics div { position: relative; width: 84px; height: 84px; border-radius: 10px; overflow: hidden; border: 1px solid #e7dcc4; }
-        .pics img { width: 100%; height: 100%; object-fit: cover; }
-        .pics button { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.65); color: #fff; font-size: 15px; cursor: pointer; }
-        .add { display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1.5px dashed #b8892a; border-radius: 12px; color: #7a5a10; background: #fffaf0; cursor: pointer; font-weight: 600; margin: 0; }
-        .add input { display: none; }
-        .send { width: 100%; margin-top: 20px; padding: 15px; font: 700 18px system-ui, sans-serif; color: #0b1020; background: linear-gradient(#f5d78e, #d4af37); border: 0; border-radius: 14px; cursor: pointer; }
+        .pics div { position: relative; width: 88px; height: 88px; border: 1px solid var(--line); }
+        .pics img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .pics button { position: absolute; top: 0; right: 0; width: 30px; height: 30px; border: 0; background: var(--navy); color: #fff; font-size: 18px; line-height: 1; cursor: pointer; }
+        .add { display: block; padding: 12px; border: 1px solid var(--navy); color: var(--navy); background: #fff; cursor: pointer; font: 600 16px var(--sans); text-align: center; margin: 0; }
+        .add input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+        .send { width: 100%; margin-top: 24px; padding: 15px; font: 600 17px var(--sans); letter-spacing: .04em; color: #f4efe2; background: var(--navy); border: 0; cursor: pointer; }
         .send:disabled { opacity: .6; }
-        .err { color: #b91c1c; font-weight: 600; margin-top: 12px; min-height: 1em; }
-        .done { text-align: center; }
-        .done .tick { font-size: 54px; }
-        .done h2 { margin: 6px 0; }
-        .done button { margin-top: 14px; padding: 12px 18px; font: 600 16px system-ui, sans-serif; border: 1.5px solid #b8892a; background: #fff; border-radius: 12px; cursor: pointer; }
-        .ar { font-family: "Al-Kanz", "Traditional Arabic", "Amiri", serif; }
+        .err { color: #a11616; font-weight: 600; margin-top: 12px; }
+        .err:empty { display: none; }
+        .done { text-align: center; padding: 40px 22px; }
+        .done h2 { margin: 0 0 6px; font: 600 28px var(--serif); }
+        .done p { margin: 0; }
+        .done button { margin-top: 22px; padding: 12px 22px; font: 600 16px var(--sans); border: 1px solid var(--navy); background: #fff; color: var(--navy); cursor: pointer; }
         [hidden] { display: none !important; }
 
-        /* tutorial player: the form drawn small, a step at a time, with a tapping finger and a caption */
-        .tut > button.open { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; font: 700 16px system-ui, sans-serif; color: #2b2217; cursor: pointer; padding: 2px 0; text-align: left; }
-        .tut > button.open .play { flex: none; width: 40px; height: 40px; border-radius: 50%; background: #d4af37; color: #0b1020; display: grid; place-items: center; font-size: 16px; }
-        .tut > button.open small { display: block; font-weight: 500; color: #78716c; font-size: 13px; }
-        .player { margin-top: 10px; }
-        .stage { position: relative; height: 290px; border-radius: 14px; background: radial-gradient(120% 90% at 50% 0%, #2a3358, #0b1020); overflow: hidden; display: grid; place-items: center; }
-        .phone { width: 210px; height: 270px; border-radius: 22px; background: #fffdf8; border: 5px solid #1f2937; padding: 12px 10px; font-size: 11px; color: #2b2217; position: relative; overflow: hidden; }
-        .phone .ttl { text-align: center; font: 700 15px Georgia, serif; margin-bottom: 8px; }
-        .phone .row { margin-bottom: 7px; }
-        .phone .k { font-weight: 700; font-size: 10px; margin-bottom: 3px; }
-        .phone .box { border: 1.3px solid #d6c7a1; border-radius: 7px; padding: 5px 7px; background: #fff; min-height: 22px; }
-        .phone .two { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-        .phone .two .box { text-align: center; font-weight: 700; }
-        .phone .on { border-color: #b8892a; background: #fdf3d6; box-shadow: 0 0 0 2px rgba(212,175,55,.35); }
-        .phone .hi { animation: glow 1.2s ease-in-out infinite; }
-        .phone .btn { background: linear-gradient(#f5d78e, #d4af37); border-radius: 8px; text-align: center; font-weight: 800; padding: 6px; margin-top: 6px; }
+        /* tutorial player: the form drawn small, a step at a time, with a square marker on the part to tap and a caption */
+        .tut > button.open { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 0; background: none; font: 600 18px var(--serif); color: var(--ink); cursor: pointer; padding: 0; text-align: left; }
+        .tut > button.open small { display: block; font: 400 14px var(--sans); color: var(--muted); }
+        .tut > button.open .play { flex: none; font: 600 14px var(--sans); border: 1px solid var(--navy); color: var(--navy); padding: 7px 14px; }
+        .player { margin-top: 14px; }
+        .stage { position: relative; height: 300px; background: var(--navy); overflow: hidden; display: grid; place-items: center; }
+        .phone { width: 220px; height: 276px; background: var(--paper); border: 1px solid var(--gold-l); padding: 12px 12px; font-size: 11px; line-height: 1.4; color: var(--ink); position: relative; overflow: hidden; }
+        .phone .ttl { text-align: center; font: 600 15px var(--serif); margin-bottom: 8px; }
+        .phone .row { margin-bottom: 8px; }
+        .phone .k { font-weight: 600; font-size: 10.5px; margin-bottom: 3px; }
+        .phone .box { border: 1px solid var(--line); padding: 5px 7px; background: #fff; min-height: 22px; }
+        .phone .two { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+        .phone .two .box { text-align: center; font-weight: 600; }
+        .phone .on { border-color: var(--navy); background: var(--navy); color: #f4efe2; }
+        .phone .hi { outline: 2px solid var(--gold); }
+        .phone .btn { background: var(--navy); color: #f4efe2; text-align: center; font-weight: 600; padding: 7px; margin-top: 8px; }
         .phone .typing::after { content: '|'; animation: blink .8s step-end infinite; }
-        .phone .ok { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: #fffdf8; font-size: 13px; }
-        .phone .ok b { display: block; font-size: 40px; }
-        .finger { position: absolute; font-size: 30px; transition: left .7s ease, top .7s ease; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
-        .finger.tap { animation: tap .5s ease 2; }
-        @keyframes glow { 50% { box-shadow: 0 0 0 4px rgba(212,175,55,.55); } }
+        .phone .ph { display: flex; gap: 5px; margin-top: 6px; } .phone .ph i { width: 44px; height: 44px; background: #cfc4ab; }
+        .phone .ok { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; background: var(--paper); font-size: 12px; padding: 12px; }
+        .phone .ok b { display: block; font: 600 20px var(--serif); }
         @keyframes blink { 50% { opacity: 0; } }
-        @keyframes tap { 50% { transform: scale(.8); } }
-        .cap { min-height: 46px; margin: 8px 2px 4px; font-size: 15px; font-weight: 600; color: #2b2217; text-align: center; }
-        .cap b { color: #7a5a10; }
-        .bar { height: 5px; border-radius: 3px; background: #ece4d0; overflow: hidden; }
-        .bar i { display: block; height: 100%; width: 0; background: #d4af37; }
-        .ctl { display: flex; justify-content: center; gap: 8px; margin-top: 8px; }
-        .ctl button { font: 600 14px system-ui, sans-serif; padding: 7px 12px; border-radius: 10px; border: 1.5px solid #d6c7a1; background: #fff; cursor: pointer; }
+        .cap { min-height: 72px; margin: 12px 0 4px; font-size: 15.5px; color: var(--ink); }
+        .cap .no { display: block; font-size: 13px; color: var(--muted); }
+        .bar { height: 3px; background: #e6ddc9; }
+        .bar i { display: block; height: 100%; width: 0; background: var(--gold); }
+        .ctl { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 12px; }
+        .ctl button { font: 600 14px var(--sans); padding: 10px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+        @media (prefers-reduced-motion: reduce) { .phone .typing::after { animation: none; } }
     </style>
 </head>
 <body>
 <main>
-    <header><div class="org">Faiz e Hashemi</div><h1>Report</h1><p>Challenges · Non-regular work <span class="ar">(غير دائمي)</span></p></header>
+    <header><div class="org">Faiz e Hashemi</div><h1>Report</h1><div class="rule"></div></header>
 
     <section class="tut" aria-label="How to use this form">
-        <button type="button" class="open" id="tutOpen" aria-expanded="false"><span class="play">▶</span><span>How to use this form<small>A short guide that plays by itself — about 40 seconds</small></span></button>
+        <button type="button" class="open" id="tutOpen" aria-expanded="false"><span>How to use this form<small>A short guide that plays by itself</small></span><span class="play">Play</span></button>
         <div class="player" id="player" hidden>
-            <div class="stage"><div class="phone" id="phone"></div><div class="finger" id="finger" aria-hidden="true">👆</div></div>
+            <div class="stage"><div class="phone" id="phone" aria-hidden="true"></div></div>
             <div class="cap" id="cap" aria-live="polite"></div>
             <div class="bar"><i id="prog"></i></div>
-            <div class="ctl"><button type="button" id="tPrev">⏮ Back</button><button type="button" id="tPlay">⏸ Pause</button><button type="button" id="tNext">Next ⏭</button></div>
+            <div class="ctl"><button type="button" id="tPrev">Back</button><button type="button" id="tPlay">Pause</button><button type="button" id="tNext">Next</button></div>
         </div>
     </section>
 
     <form id="f" novalidate>
         <div class="lbl first">Site</div>
         <div class="seg" role="group" aria-label="Site">
-            <button type="button" data-site="makkah" aria-pressed="false"><span>🕋</span>Makkah</button>
-            <button type="button" data-site="medina" aria-pressed="false"><span>🕌</span>Madina</button>
+            <button type="button" data-site="makkah" aria-pressed="false">Makkah</button>
+            <button type="button" data-site="medina" aria-pressed="false">Madina</button>
         </div>
         <div class="lbl">Report</div>
         <div class="seg" role="group" aria-label="Report">
-            <button type="button" data-type="challenges" aria-pressed="false"><span>⚠️</span>Challenges<small class="ar">تحديات</small></button>
-            <button type="button" data-type="nonregular" aria-pressed="false"><span>🛠️</span>Non-Regular<small class="ar">غير دائمي</small></button>
+            <button type="button" data-type="challenges" aria-pressed="false">Challenges<span class="ar">تحديات</span></button>
+            <button type="button" data-type="nonregular" aria-pressed="false">Non-Regular<span class="ar">غير دائمي</span></button>
+            <button type="button" data-type="miqaat" aria-pressed="false">Deeni Miqaat<span class="ar">ديني ميقات</span></button>
+            <button type="button" data-type="elaqaat" aria-pressed="false">Elaqaat Amma<span class="ar">علاقات عامة</span></button>
         </div>
 
         <div id="rest" hidden>
-            <label for="dept">Department</label>
-            <select id="dept" required><option value="">Choose your department…</option></select>
-            <label for="masool">Masool / HOD</label>
-            <select id="masool" required><option value="">Choose…</option></select>
+            <div id="who" hidden>
+                <label for="dept">Department</label>
+                <select id="dept"><option value="">Choose your department…</option></select>
+                <label for="masool">Masool / HOD</label>
+                <select id="masool"><option value="">Choose…</option></select>
+            </div>
 
             <div id="chal" hidden>
-                <label for="title">Title <small>— in a few words</small></label>
+                <label for="title">Title <small>(in a few words)</small></label>
                 <input type="text" id="title" maxlength="150" autocomplete="off">
                 <label for="desc">Description</label>
                 <textarea id="desc" maxlength="4000" placeholder="What is the challenge? Where, since when, what is needed…"></textarea>
@@ -130,14 +140,31 @@
                 <textarea id="work" maxlength="4000" placeholder="What was done — where, how much, what is left…"></textarea>
             </div>
 
-            <label>Photos <small>— optional, up to 4</small></label>
-            <label class="add" id="addLbl">📷 Add photos<input type="file" id="file" accept="image/*" multiple></label>
+            <div id="miqa" hidden>
+                <label for="mdate">Date</label>
+                <input type="date" id="mdate"><div class="hint" id="mdateH"></div>
+                <label for="miqaat">Miqaat</label>
+                <input type="text" id="miqaat" maxlength="200" autocomplete="off" dir="auto">
+                <label for="amal"><span class="ar">عمل</span> (Amal)</label>
+                <textarea id="amal" maxlength="4000" dir="auto"></textarea>
+            </div>
+            <div id="elaq" hidden>
+                <label for="agenda">Agenda</label>
+                <textarea id="agenda" maxlength="4000" dir="auto"></textarea>
+                <label for="people"><span class="ar">اشخاص</span> (People, one per line)</label>
+                <textarea id="people" maxlength="4000" dir="auto"></textarea>
+                <label for="result"><span class="ar">نتيجة</span> (Result)</label>
+                <textarea id="result" maxlength="4000" dir="auto"></textarea>
+            </div>
+
+            <div class="lbl">Photos <small>(optional, up to 4)</small></div>
+            <label class="add" id="addLbl">Add photos<input type="file" id="file" accept="image/*" multiple></label>
             <div class="pics" id="pics"></div>
             <button class="send" type="submit" id="send">Send</button>
         </div>
         <div class="err" id="err" role="alert"></div>
     </form>
-    <div class="done" id="done" hidden><div class="tick">✅</div><h2>Thank you</h2><p id="doneText">Your report reached the management.</p><button type="button" id="again">Send another</button></div>
+    <div class="done" id="done" hidden><h2>Thank you</h2><p id="doneText">Your report reached the management.</p><button type="button" id="again">Send another</button></div>
 </main>
 <script type="module">
 import { API_URL } from '../../app/config.js';
@@ -147,6 +174,9 @@ const DEPTS = ['Fakkul Ehraam', 'Accounts', 'Maintenance', 'IT', 'Accommodation'
 const MASOOL = { makkah: ['Shk Saifuddin Mutawwif', 'Shk Zohair Indorewala', 'Shk Murtaza Nagpurwala', 'Shk Murtaza Morbiwala', 'Shk Yusuf Shajapurwala', 'Shk Huzaifa Raghib'],
     medina: ['Shk Ammar Diwan', 'Shk Taha Bhai', 'Shk Mustafa Poonawala'] };   // the same lists are in worker.js FORM_MASOOL
 const $ = (id) => document.getElementById(id);
+// who: asks for the department and masool / HOD (the PMS forms of Deeni Miqaat and Elaqaat Amma have no such columns)
+const FORMS = { challenges: { box: 'chal', who: true, name: 'challenge' }, nonregular: { box: 'nonr', who: true, name: 'non-regular work' }, miqaat: { box: 'miqa', name: 'Deeni Miqaat' }, elaqaat: { box: 'elaq', name: 'Elaqaat Amma' } };
+const val = (k) => $(k).value.trim();
 let site = '', type = '';
 for (const x of DEPTS) $('dept').add(new Option(x, x));
 const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch { return ''; } };
@@ -154,7 +184,8 @@ const fillMasool = () => { const s = $('masool'), was = s.value; s.length = 1; f
 const draw = () => {
     document.querySelectorAll('[data-site]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.site === site)));
     document.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === type)));
-    $('rest').hidden = !site || !type; $('chal').hidden = type !== 'challenges'; $('nonr').hidden = type !== 'nonregular';
+    $('rest').hidden = !site || !type; $('who').hidden = !FORMS[type]?.who;
+    for (const [k, f] of Object.entries(FORMS)) $(f.box).hidden = type !== k;
 };
 document.querySelectorAll('[data-site]').forEach(b => b.onclick = () => { site = b.dataset.site; fillMasool(); draw(); $('err').textContent = ''; });
 document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { type = b.dataset.type; draw(); $('err').textContent = ''; });
@@ -163,7 +194,10 @@ document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { type =
 
 // dates: picked on the calendar, written in Misri Hijri as the PMS form has them ("10 Jumada al-Ukhra 1448H")
 const hijri = (v) => (v ? formatHijri(toHijri(new Date(v + 'T12:00:00'))) : '');
-for (const k of ['start', 'end']) $(k).addEventListener('input', () => { $(k + 'H').textContent = $(k).value ? `= ${hijri($(k).value)}` : ''; });
+const hint = (k) => { $(k + 'H').textContent = hijri($(k).value); };
+for (const k of ['start', 'end', 'mdate']) $(k).addEventListener('input', () => hint(k));
+const today = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); $('mdate').value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; hint('mdate'); };
+today();
 
 // photos: made small here (longest side 1280 px, JPEG) so they send quickly and fit the database
 let pics = [];
@@ -192,59 +226,62 @@ $('file').addEventListener('change', async e => {
 
 $('f').addEventListener('submit', async e => {
     e.preventDefault();
-    const b = { site, type, dept: $('dept').value, masool: $('masool').value, photos: pics,
-        ...(type === 'challenges' ? { title: $('title').value.trim(), description: $('desc').value.trim() } : { start: hijri($('start').value), end: hijri($('end').value), work: $('work').value.trim() }) };
-    const err = !site ? 'Choose Makkah or Madina.' : !type ? 'Choose Challenges or Non-Regular.' : !b.dept ? 'Choose your department.' : !b.masool ? 'Choose the masool / HOD.'
-        : type === 'challenges' && !b.title ? 'Write a title.' : type === 'nonregular' && !b.work ? 'Write the work done this month.' : '';
+    const who = FORMS[type]?.who;
+    const b = { site, type, photos: pics, ...(who ? { dept: $('dept').value, masool: $('masool').value } : {}),
+        ...(type === 'challenges' ? { title: val('title'), description: val('desc') } : type === 'nonregular' ? { start: hijri($('start').value), end: hijri($('end').value), work: val('work') }
+            : type === 'miqaat' ? { date: $('mdate').value, miqaat: val('miqaat'), amal: val('amal') } : { agenda: val('agenda'), people: val('people'), result: val('result') }) };
+    const err = !site ? 'Choose Makkah or Madina.' : !type ? 'Choose the report.' : who && !b.dept ? 'Choose your department.' : who && !b.masool ? 'Choose the masool / HOD.'
+        : type === 'challenges' && !b.title ? 'Write a title.' : type === 'nonregular' && !b.work ? 'Write the work done this month.'
+        : type === 'miqaat' && !b.date ? 'Choose the date.' : type === 'miqaat' && !b.miqaat ? 'Write the miqaat.' : type === 'elaqaat' && !b.agenda ? 'Write the agenda.' : '';
     $('err').textContent = err; if (err) return;
     $('send').disabled = true; $('send').textContent = 'Sending…';
     try {
         const r = await fetch(`${api}/api/public/forms/1`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || `Could not send (${r.status}).`);
-        keep('form1_site', site); keep('form1_dept', b.dept);
-        $('doneText').textContent = `Your ${type === 'challenges' ? 'challenge' : 'non-regular work'} reached the ${site === 'medina' ? 'Madina' : 'Makkah'} report.`;
+        keep('form1_site', site); if (b.dept) keep('form1_dept', b.dept);
+        $('doneText').textContent = `Your ${FORMS[type].name} reached the ${site === 'medina' ? 'Madina' : 'Makkah'} report.`;
         $('f').hidden = true; $('done').hidden = false; window.scrollTo(0, 0);
-    } catch (x) { $('err').textContent = x.message || 'Could not send — check the internet and try again.'; }
+    } catch (x) { $('err').textContent = x.message || 'Could not send. Check the internet and try again.'; }
     finally { $('send').disabled = false; $('send').textContent = 'Send'; }
 });
-$('again').addEventListener('click', () => { for (const k of ['title', 'desc', 'start', 'end', 'work']) $(k).value = ''; $('startH').textContent = $('endH').textContent = ''; pics = []; drawPics(); $('done').hidden = true; $('f').hidden = false; });
+$('again').addEventListener('click', () => { for (const k of ['title', 'desc', 'start', 'end', 'work', 'miqaat', 'amal', 'agenda', 'people', 'result']) $(k).value = ''; hint('start'); hint('end'); today(); pics = []; drawPics(); $('done').hidden = true; $('f').hidden = false; });
 
-// ---- the tutorial: each step draws the small form and says what to do; the finger goes to the part to tap ----
+// ---- the tutorial: each step draws the small form and says what to do; the part to tap is outlined ----
 const box = (t, cls = '') => `<div class="box ${cls}">${t}</div>`;
-const two = (a, b, on, hi) => `<div class="two">${box(a, on === 0 ? 'on' : hi === 0 ? 'hi' : '')}${box(b, on === 1 ? 'on' : hi === 1 ? 'hi' : '')}</div>`;
+const grid = (names, on, hi) => `<div class="two">${names.map((x, i) => box(x, i === on ? 'on' : hi ? 'hi' : '')).join('')}</div>`;
 const R = (k, v) => `<div class="row"><div class="k">${k}</div>${v}</div>`;
+const SITES = ['Makkah', 'Madina'], KINDS = ['Challenges', 'Non-Regular', 'Deeni Miqaat', 'Elaqaat Amma'];
+const typing = (t) => box(`<span class="typing">${t}</span>`, 'hi');
 const STEPS = [
-    { cap: 'Open the form and choose the <b>site</b> — Makkah or Madina.', at: [62, 60], html: () => R('Site', two('🕋 Makkah', '🕌 Madina', -1, 0)) + R('Report', two('⚠️ Challenges', '🛠️ Non-Regular')) },
-    { cap: 'Choose the <b>report</b>: Challenges, or Non-Regular work (غير دائمي).', at: [62, 108], html: () => R('Site', two('🕋 Makkah', '🕌 Madina', 0)) + R('Report', two('⚠️ Challenges', '🛠️ Non-Regular', -1, 0)) },
-    { cap: 'Pick your <b>department</b>.', at: [120, 160], html: () => R('Report', two('⚠️ Challenges', '🛠️ Non-Regular', 0)) + R('Department', box('Maintenance ▾', 'hi')) + R('Masool / HOD', box('Choose… ▾')) },
-    { cap: 'Pick the <b>masool / HOD</b> it goes to — the list is for the site you chose.', at: [120, 205], html: () => R('Report', two('⚠️ Challenges', '🛠️ Non-Regular', 0)) + R('Department', box('Maintenance')) + R('Masool / HOD', box('Shk Zohair Indorewala ▾', 'hi')) },
-    { cap: '<b>Challenges</b>: write a short title, then describe it — where, since when, what is needed.', at: [130, 150], html: () => R('Title', box('<span class="typing">Lift 3 not working</span>', 'on')) + R('Description', box('Since morning, floor 5…', '') + '') + R('Photos', box('📷 Add photos')) },
-    { cap: '<b>Non-Regular</b>: when the work started, when it should end, and the work done this month.', at: [130, 175], html: () => R('Work started on', box('10 Jumada al-Ukhra 1448H')) + R('Expected end date', box('20 Rajab al-Asab 1448H', 'on')) + R('Work done this month', box('<span class="typing">Floor repaired at the main gate</span>')) },
-    { cap: 'Add <b>photos</b> if you have them (up to 4) — they are optional.', at: [80, 120], html: () => R('Photos', box('📷 Add photos', 'hi') + '<div style="display:flex;gap:5px;margin-top:6px"><div style="width:44px;height:44px;border-radius:6px;background:#cbd5e1"></div><div style="width:44px;height:44px;border-radius:6px;background:#a8a29e"></div></div>') + '<div class="btn">Send</div>' },
-    { cap: 'Tap <b>Send</b>. It goes straight into the PMS monthly report of that site. ✅', at: [120, 228], html: () => R('Photos', box('2 photos')) + '<div class="btn hi" style="margin-top:110px">Send</div>' },
-    { cap: 'Done — the management sees it in <b>Reports</b> at once.', at: [-60, -60], html: () => '<div class="ok"><div><b>✅</b>Thank you<br>Your report reached the management.</div></div>' },
+    { cap: 'Choose the <b>site</b>: Makkah or Madina.', html: () => R('Site', grid(SITES, -1, true)) + R('Report', grid(KINDS)) },
+    { cap: 'Choose the <b>report</b>: Challenges, Non-Regular, Deeni Miqaat or Elaqaat Amma.', html: () => R('Site', grid(SITES, 0)) + R('Report', grid(KINDS, -1, true)) },
+    { cap: 'For Challenges and Non-Regular, pick your <b>department</b> and the <b>masool / HOD</b> it goes to.', html: () => R('Report', grid(KINDS, 0)) + R('Department', box('Maintenance', 'hi')) + R('Masool / HOD', box('Shk Zohair Indorewala', 'hi')) },
+    { cap: '<b>Challenges</b>: write a short title, then describe it: where, since when, what is needed.', html: () => R('Title', typing('Lift 3 not working')) + R('Description', box('Since morning, floor 5…')) + R('Photos', box('Add photos')) },
+    { cap: '<b>Non-Regular</b>: when the work started, when it should end, and the work done this month.', html: () => R('Work started on', box('10 Jumada al-Ukhra 1448H')) + R('Expected end date', box('20 Rajab al-Asab 1448H')) + R('Work done this month', typing('Floor repaired at the main gate')) },
+    { cap: '<b>Deeni Miqaat</b>: the date, the miqaat and the amal done.', html: () => R('Date', box('Today')) + R('Miqaat', typing('Name of the miqaat')) + R('Amal', box('What was done…')) },
+    { cap: '<b>Elaqaat Amma</b>: the agenda, the people met (one per line) and the result.', html: () => R('Agenda', typing('What the meeting was about')) + R('People', box('First person<br>Second person')) + R('Result', box('What was agreed…')) },
+    { cap: 'Add <b>photos</b> if you have them, up to 4. They are optional.', html: () => R('Photos', box('Add photos', 'hi') + '<div class="ph"><i></i><i></i></div>') + '<div class="btn">Send</div>' },
+    { cap: 'Tap <b>Send</b>. It goes straight into the PMS monthly report of that site.', html: () => R('Photos', box('2 photos')) + '<div class="btn hi">Send</div>' },
+    { cap: 'Done. The management sees it in <b>Reports</b> at once.', html: () => '<div class="ok"><div><b>Thank you</b>Your report reached the management.</div></div>' },
 ];
 const STEP_MS = 4500;
 let ti = 0, playing = true, t0 = 0, raf = 0;
 const showStep = (i) => {
     ti = (i + STEPS.length) % STEPS.length; const s = STEPS[ti];
-    $('phone').innerHTML = `<div class="ttl">Report</div>${s.html()}`; $('cap').innerHTML = `${ti + 1}/${STEPS.length} · ${s.cap}`;
-    const st = $('phone').getBoundingClientRect(), stage = $('phone').parentElement.getBoundingClientRect(), f = $('finger');
-    f.style.left = `${st.left - stage.left + s.at[0]}px`; f.style.top = `${st.top - stage.top + s.at[1]}px`;
-    f.classList.remove('tap'); setTimeout(() => f.classList.add('tap'), 750);
+    $('phone').innerHTML = `<div class="ttl">Report</div>${s.html()}`; $('cap').innerHTML = `<span class="no">Step ${ti + 1} of ${STEPS.length}</span>${s.cap}`;
     t0 = performance.now();
 };
 const loop = (now) => {
     const p = Math.min(1, (now - t0) / STEP_MS); $('prog').style.width = `${((ti + p) / STEPS.length) * 100}%`;
-    if (p >= 1) { if (ti === STEPS.length - 1) { playing = false; $('tPlay').textContent = '↻ Replay'; return; } showStep(ti + 1); }
+    if (p >= 1) { if (ti === STEPS.length - 1) { playing = false; $('tPlay').textContent = 'Replay'; return; } showStep(ti + 1); }
     raf = requestAnimationFrame(loop);
 };
-const play = () => { playing = true; $('tPlay').textContent = '⏸ Pause'; t0 = performance.now() - 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); };
-const pause = () => { playing = false; $('tPlay').textContent = '▶ Play'; cancelAnimationFrame(raf); };
+const play = () => { playing = true; $('tPlay').textContent = 'Pause'; t0 = performance.now() - 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); };
+const pause = () => { playing = false; $('tPlay').textContent = 'Play'; cancelAnimationFrame(raf); };
 $('tutOpen').onclick = () => {
     const open = $('player').hidden; $('player').hidden = !open; $('tutOpen').setAttribute('aria-expanded', String(open));
-    $('tutOpen').querySelector('.play').textContent = open ? '✕' : '▶';
+    $('tutOpen').querySelector('.play').textContent = open ? 'Close' : 'Play';
     if (open) { showStep(0); play(); } else pause();
 };
 $('tPlay').onclick = () => { if (playing) pause(); else { if ($('tPlay').textContent.includes('Replay')) showStep(0); play(); } };

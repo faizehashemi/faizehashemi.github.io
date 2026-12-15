@@ -549,7 +549,7 @@ function SummaryPage() {
     const auto = useAuto(formOfView(siteId, 'mr-thaal'), info, siteId);   // this site's live thaals (the other site's come saved with its form)
     const fe = useFe(info);   // on Makkah: the Fakkul Ehraam groups worked out now (else as saved with the Arkaan form)
     const formData = (st: string, id: string): FormData => { const d = res?.sites?.[st]?.forms?.[id] || {}; return st === 'makkah' && id === 'arkaan' && fe ? { ...d, fe } : d; };
-    const photos = useFormPhotos(SITE_LIST.flatMap(st => ['challenges', 'nonregular'].flatMap(id => (res?.sites?.[st.id]?.forms?.[id]?.items as Row[]) || [])));
+    const photos = useFormPhotos(SITE_LIST.flatMap(st => ['challenges', 'nonregular', 'elaqaat'].flatMap(id => (res?.sites?.[st.id]?.forms?.[id]?.items as Row[]) || [])));
     const store = useReportPhotos('all', info?.key);   // the photos uploaded on the rows, both sites
     useEffect(() => {
         if (!info) return;

@@ -1010,12 +1010,21 @@ async function reportFormsRoute(p, m, url, req, env, me) {
         if (!/^\d{4}-\d{2}$/.test(month)) throw new HttpError(400, 'Choose the month.');
         if (!REPORT_FORMS.includes(form)) throw new HttpError(400, 'Unknown form.');
         const d0 = b.data && typeof b.data === 'object' ? b.data : {};
-        if (form === 'challenges' || form === 'nonregular') {   // a row sent from the public form after this page was opened is kept (the desk's copy lacks it); one the desk removed stays removed
+        if (form === 'challenges' || form === 'nonregular' || form === 'elaqaat') {   // a row sent from the public form after this page was opened is kept (the desk's copy lacks it); one the desk removed stays removed
             const cur = await env.DB.prepare('SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = ?').bind(site, month, form).first();
             let old = []; try { old = JSON.parse(cur?.data || '{}').items || []; } catch { }
             const have = new Set((d0.items || []).map(x => x && x.sid).filter(Boolean)), gone = new Set(Array.isArray(d0.gone) ? d0.gone : []);
             const lost = old.filter(x => x && x.sid && !have.has(x.sid) && !gone.has(x.sid));
             if (lost.length) d0.items = [...(d0.items || []), ...lost];
+        }
+        if (form === 'miqaat') {   // the same for Deeni Miqaat, whose rows are the days: what the public form wrote (data.sids) and this copy has not seen is written in again
+            const cur = await env.DB.prepare('SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = ?').bind(site, month, form).first();
+            let old = []; try { old = JSON.parse(cur?.data || '{}').sids || []; } catch { }
+            const seen = new Set(Array.isArray(d0.sids) ? d0.sids : []);
+            for (const id of old.filter(x => !seen.has(x))) {
+                const r = await env.DB.prepare('SELECT data FROM public_forms WHERE id = ? AND site = ?').bind(id, site).first();
+                if (r) { try { addMiqaat(d0, id, JSON.parse(r.data)); } catch { } }
+            }
         }
         const data = JSON.stringify(d0);
         if (data.length > 300000) throw new HttpError(413, 'The form is too big.');
@@ -1169,8 +1178,18 @@ async function serviceRequestIn(req, env) {
 const FORM_DEPTS = ['Fakkul Ehraam', 'Accounts', 'Maintenance', 'IT', 'Accommodation', 'Transport', 'Public Relations', 'Mawaid', 'Research & Development', 'Warehouses', 'General Management', 'Housekeeping'];
 const FORM_MASOOL = { makkah: ['Shk Saifuddin Mutawwif', 'Shk Zohair Indorewala', 'Shk Murtaza Nagpurwala', 'Shk Murtaza Morbiwala', 'Shk Yusuf Shajapurwala', 'Shk Huzaifa Raghib'],
     medina: ['Shk Ammar Diwan', 'Shk Taha Bhai', 'Shk Mustafa Poonawala'] };   // the masool / HOD a report goes to, per site (the same lists are in pms/makkah/forms/1.html)
+/** a Deeni Miqaat sent from the public form, written on its day of the month's form: added to what the day already has, never over it.
+ *  sids: the forms already in (a desk's page opened earlier lacks the newest — report-forms PUT); photos go in as the day's uploaded photos (_pics). */
+function addMiqaat(d, id, v) {
+    const days = d.days && typeof d.days === 'object' ? d.days : (d.days = {}), r = { ...(days[v.d] || {}) };
+    const add = (key, val, sep) => { const was = String(r[key] ?? '').trim(); if (val && !was.split(sep).some(x => x.trim() === val)) r[key] = was ? was + sep + val : val; };
+    add('miqaat', v.miqaat, ' / '); if (v.amal && !String(r.amal ?? '').includes(v.amal)) r.amal = [String(r.amal ?? '').trim(), v.amal].filter(Boolean).join('\n');
+    if (v.pics?.length) r._pics = [...new Set([...String(r._pics || '').split(',').filter(Boolean), ...v.pics.map(String)])].join(',');
+    days[v.d] = r; d.sids = [...(Array.isArray(d.sids) ? d.sids : []), id];
+}
 /** the Misri (Fatimid tabular) Hijri month of a day "YYYY-MM-DD" as "1448-06" — the same calendar as pms/app/core/hijri.js */
-function misriMonth(day) {
+const misriMonth = (day) => misriDate(day).month;
+function misriDate(day) {
     const [Y, M, D] = day.split('-').map(Number);
     let y = Y, m = M; if (m < 3) { y -= 1; m += 12; }
     const a = Math.floor(y / 100), b = 2 - a + Math.floor(a / 4);
@@ -1181,7 +1200,7 @@ function misriMonth(day) {
     let yy = 0; while (days > CYC[yy]) yy++;
     if (yy > 0) days -= CYC[yy - 1];
     let mm = 0; while (days > MON[mm]) mm++;
-    return `${30 * cycles + yy}-${String(mm + 1).padStart(2, '0')}`;
+    return { month: `${30 * cycles + yy}-${String(mm + 1).padStart(2, '0')}`, d: days - (mm > 0 ? MON[mm - 1] : 0) };
 }
 async function publicFormIn(req, env, form) {
     const ip = req.headers.get('CF-Connecting-IP') || 'x';
@@ -1193,7 +1212,19 @@ async function publicFormIn(req, env, form) {
     const b = await body(req);
     const site = SITES[b.site] ? b.site : 'makkah', at = now(), day = riyadhNow().slice(0, 10);
     let data, photos = [];
-    if (form === 1) {   // a report: Challenges or Non-regular work (غير دائمي), for Makkah or Madina
+    if (form === 1 && (b.type === 'miqaat' || b.type === 'elaqaat')) {   // Deeni Miqaat / Elaqaat Amma: the fields of the PMS form (no department or masool there)
+        photos = (Array.isArray(b.photos) ? b.photos : []).slice(0, 4).map(x => lostPic(x, 900e3)).filter(Boolean);
+        if (b.type === 'miqaat') {
+            const date = hrDay(b.date), miqaat = text(b.miqaat, 200), amal = text(b.amal, 4000);
+            if (!date || !(Math.abs(Date.parse(date) - Date.parse(day)) <= 400 * 864e5)) throw new HttpError(400, 'Choose the date of the miqaat.');
+            if (!miqaat) throw new HttpError(400, 'Write the miqaat.');
+            data = { type: 'miqaat', date, ...misriDate(date), miqaat, amal };
+        } else {
+            const agenda = text(b.agenda, 4000), people = text(b.people, 4000), result = text(b.result, 4000);
+            if (!agenda) throw new HttpError(400, 'Write the agenda.');
+            data = { type: 'elaqaat', agenda, people, result };
+        }
+    } else if (form === 1) {   // a report: Challenges or Non-regular work (غير دائمي), for Makkah or Madina
         const type = b.type === 'nonregular' ? 'nonregular' : 'challenges';
         const dept = FORM_DEPTS.find(x => x === b.dept), masool = FORM_MASOOL[site].find(x => x === b.masool);
         if (!dept) throw new HttpError(400, 'Choose your department.');
@@ -1226,19 +1257,26 @@ async function publicFormIn(req, env, form) {
             data = { its, kind, count: siparas.length, siparas };
         }
     }
+    if (data.type === 'miqaat' && photos.length) {   // a day has no row of its own to hang the form's photos on: they are kept like photos a desk uploads
+        data.pics = [];
+        for (const ph of photos) data.pics.push((await env.DB.prepare('INSERT INTO report_photos (site, month, form, photo, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?)').bind(site, data.month, 'miqaat', ph, at, 'Form').run()).meta.last_row_id);
+        photos = [];
+    }
     const r = await env.DB.prepare('INSERT INTO public_forms (site, form, data, photos, day, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(site, form, JSON.stringify(data), photos.length, day, at, ip).run();
     const id = r.meta.last_row_id;
     if (photos.length) await env.DB.batch(photos.map((ph, i) => env.DB.prepare('INSERT INTO public_form_photos (sub_id, n, photo) VALUES (?, ?, ?)').bind(id, i, ph)));
-    if (form === 1) {   // into that site's Challenges or Non-regular form of this Misri month
-        const month = misriMonth(day), rf = data.type;
+    if (form === 1) {   // into that site's form: of this Misri month, or a miqaat on the Misri day of its date
+        const rf = data.type, month = rf === 'miqaat' ? data.month : misriMonth(day);
         const cur = await env.DB.prepare(`SELECT data FROM report_forms WHERE site = ? AND month = ? AND form = ?`).bind(site, month, rf).first();
         let d = {}; try { d = JSON.parse(cur?.data || '{}') || {}; } catch { }
-        const row = rf === 'challenges' ? { dept: data.dept, masool: data.masool, challenge: [data.title, data.description].filter(Boolean).join('\n'), resolution: '' }
+        if (rf === 'miqaat') addMiqaat(d, id, data);
+        const row = rf === 'elaqaat' ? { agenda: data.agenda, people: data.people, result: data.result } : rf === 'challenges' ? { dept: data.dept, masool: data.masool, challenge: [data.title, data.description].filter(Boolean).join('\n'), resolution: '' }
             : { dept: data.dept, masool: data.masool, start: data.start, end: data.end, work: data.work };
-        d.items = [...(d.items || []).filter(x => x && Object.values(x).some(v => String(v ?? '').trim())), { ...row, sid: id, photos: photos.length, at }];
+        if (rf !== 'miqaat') d.items = [...(d.items || []).filter(x => x && Object.values(x).some(v => String(v ?? '').trim())), { ...row, sid: id, photos: photos.length, at }];
         await env.DB.prepare(`INSERT INTO report_forms (site, month, form, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site, month, form) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
-            .bind(site, month, rf, JSON.stringify(d), at, `Form · ${data.dept}`).run();
-        await activityStmt(env, { id: null, name: `${rf === 'challenges' ? 'Challenges' : 'Non-regular'} form · ${data.dept}` }, site, 'service', { grp: data.masool, text: rf === 'challenges' ? `⚠️ Challenge: ${data.title}` : `🛠️ Non-regular work: ${data.work.slice(0, 80)}` }).run().catch(() => { });
+            .bind(site, month, rf, JSON.stringify(d), at, data.dept ? `Form · ${data.dept}` : 'Form').run();
+        const what = { challenges: ['Challenges', `Challenge: ${data.title}`], nonregular: ['Non-regular', `Non-regular work: ${String(data.work).slice(0, 80)}`], miqaat: ['Deeni Miqaat', `Deeni Miqaat: ${String(data.miqaat).slice(0, 80)}`], elaqaat: ['Elaqaat Amma', `Elaqaat Amma: ${String(data.agenda).slice(0, 80)}`] }[rf];
+        await activityStmt(env, { id: null, name: `${what[0]} form${data.dept ? ' · ' + data.dept : ''}` }, site, 'service', { grp: data.masool || '', text: what[1] }).run().catch(() => { });
     }
     return json({ ok: true, id });
 }
