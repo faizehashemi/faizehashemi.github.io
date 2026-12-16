@@ -3,7 +3,8 @@
 // screen (FloorPanel.tsx); it is kept like Screens 1 and 2 (signage_config, screen 3). This file holds the default slides and draws one; the page
 // makkah/floor.html plays them, and the editor shows its preview through that same page.
 // slide { id, kind, name, on, seconds, title, text, lines, note, link, from, to } — lines: one per line, parts split by "|"; "# …" starts a group.
-// from / to ("HH:MM", Saudi time): shown only in those hours. The menu comes from the Menu Card of the day and is left out when none is written.
+// from / to ("HH:MM", Saudi time): shown only in those hours. The menu comes from the Menu Card and runs from 9 PM to 9 PM: from 21:00 the next day's
+// menu plays (menuDay), until 21:00 on that day. It is left out when none is written.
 import { toHijri, formatHijri } from './hijri.js';
 import { TAABBUDAAT_URL } from './forms-qr.js';
 import qrcode from './qrcode.js';
@@ -14,7 +15,7 @@ export const defaultFloor = () => ({ rotate: 0, fade: 0.8, slides: [
     { id: 'men', kind: 'photo', photo: 'ehraam', name: 'Men: Ehraam clothes', seconds: 12, title: 'Men wear Ehraam clothes in the Haram', text: 'Please wear only Ehraam clothes when you go to the Haram.', note: 'Saya kurta is not allowed in the Haram.' },
     { id: 'women', kind: 'photo', photo: 'rida', name: 'Women: plain rida', seconds: 12, title: 'Women wear a plain rida in the Haram', text: 'Please wear a plain rida when you go to the Haram.', note: 'No lace and no designs.' },
     { id: 'qasar', kind: 'statement', name: 'No Qasar Namaz', seconds: 10, title: 'No Qasar Namaz in Makkah', text: 'Please pray your namaz in full.' },
-    { id: 'menu', kind: 'menu', name: "Today's menu", seconds: 20, title: "Today's Menu", text: 'Lunch | 1:30 PM to 2:30 PM\nDinner | 7:00 PM to 8:15 PM', from: '09:00', to: '21:00' },
+    { id: 'menu', kind: 'menu', name: "Today's menu", seconds: 20, title: "Today's Menu", text: 'Breakfast | 7:30 AM to 9:00 AM\nLunch | 1:30 PM to 2:30 PM\nDinner | 7:00 PM to 8:15 PM' },
     { id: 'mawaid', kind: 'times', name: 'Mawaid timings', seconds: 15, title: 'Mawaid Timings', lines: 'Breakfast | 7:30 AM to 9:00 AM\nLunch | 1:30 PM to 2:30 PM\nTea | 3:30 PM to 5:30 PM | PR floor\nDinner | 7:00 PM to 8:15 PM\nNight tea | 11:30 PM to 1:30 AM | UG floor' },
     { id: 'shuttle', kind: 'groups', name: 'Shuttle bus', seconds: 18, title: 'Shuttle Bus Timings', lines: '# Mohammedi Makan to Haram\nMorning | 7:30 AM to 9:30 AM\nNight | 8:00 PM to 9:30 PM\n# Haram to Mohammedi Makan\nDay | 10:30 AM to 1:30 PM\nNight | 10:30 PM to 1:30 AM', note: 'Thursday and Friday: the day bus from the Haram leaves after namaz, 2:30 PM.' },
     { id: 'board', kind: 'board', name: 'Transport list (live)', seconds: 40, title: 'Transport' },
@@ -59,21 +60,32 @@ export function floorClock(ms) {
     const t = saudiOf(ms), d = new Date(`${t.day}T12:00:00`), h = Number(t.hm.slice(0, 2));
     return { date: `${d.toLocaleDateString('en-GB', { weekday: 'long' })}, ${formatHijri(toHijri(d))}`, time: `${h % 12 || 12}:${t.hm.slice(3)} ${h < 12 ? 'AM' : 'PM'}` };
 }
-/** the slides to play now. ctx: { now (ms), menu: { day, lunch, dinner } | null, trips: true when the transport list has trips } */
+/** the day whose menu is on at a moment: from 21:00 Saudi time it is the next day's */
+export const menuDay = (ms) => saudiOf(ms + 3 * 3600e3).day;
+/** a screen saved before the menu had breakfast (2026-12-16): its menu slide gets the breakfast time and loses the old standard hours, 9 AM to 9 PM */
+export function upgradeFloor(cfg) {
+    return { ...cfg, slides: (cfg.slides || []).map(s => {
+        if (s.kind !== 'menu' || /^\s*breakfast\b/im.test(s.text || '')) return s;
+        const n = { ...s, text: `Breakfast | 7:30 AM to 9:00 AM\n${s.text || ''}`.trim() };
+        if (s.from === '09:00' && s.to === '21:00') n.from = n.to = '';
+        return n;
+    }) };
+}
+/** the slides to play now. ctx: { now (ms), menu: { day, breakfast, lunch, dinner } | null, trips: true when the transport list has trips } */
 export function floorPlaying(cfg, ctx) {
     const t = saudiOf(ctx.now);
     return (cfg.slides || []).filter(s => {
         if (s.on === false) return false;
         const a = s.from || '', b = s.to || '';
         if (a && b && a !== b && !(b > a ? t.hm >= a && t.hm < b : t.hm >= a || t.hm < b)) return false;
-        if (s.kind === 'menu') return !!ctx.menu && ctx.menu.day === t.day && (menuDishes(ctx.menu.lunch).length + menuDishes(ctx.menu.dinner).length) > 0;
+        if (s.kind === 'menu') return !!ctx.menu && ctx.menu.day === menuDay(ctx.now) && (menuDishes(ctx.menu.breakfast).length + menuDishes(ctx.menu.lunch).length + menuDishes(ctx.menu.dinner).length) > 0;
         if (s.kind === 'board') return !!ctx.trips;
         return true;
     });
 }
 
 /** one slide as HTML (inside the 1920 × 1080 stage). assets: the address of pms/assets/ */
-export function floorHtml(s, { assets, menu }) {
+export function floorHtml(s, { assets, menu, now = Date.now() }) {
     const img = (k) => (PHOTOS.includes(k) ? `${assets}signage/floor/${k}.jpg` : '');
     const title = `<h1>${esc(s.title)}</h1>`, text = s.text ? `<p class="fl-text">${esc(s.text)}</p>` : '', note = s.note ? `<p class="fl-note">${esc(s.note)}</p>` : '';
     const L = rows(s.lines);
@@ -110,9 +122,12 @@ export function floorHtml(s, { assets, menu }) {
             <p class="fl-text">Enter your ITS number, choose what you have done, and send.</p></div>${scan()}</div></div>`;
         case 'menu': {
             const time = Object.fromEntries(rows(s.text).map(r => [r[0].toLowerCase(), r[1] || '']));
-            const meals = [['Lunch', 'الغداء', menuDishes(menu?.lunch), time.lunch], ['Dinner', 'العشاء', menuDishes(menu?.dinner), time.dinner]].filter(m => m[2].length);
-            const most = Math.max(1, ...meals.map(m => m[2].length)), size = Math.max(26, Math.min(58, Math.floor(590 / most / 1.28)));
-            return `<div class="fl-band">${title}</div><div class="fl-body fl-top"><div class="fl-cols fl-menu" style="--dish:${size}px">${meals.map(([en, ar, d, t]) => `<section><h2><span>${en}</span><em>${esc(t)}</em><b lang="ar">${ar}</b></h2><ul>${d.map(x => `<li dir="auto">${esc(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="fl-text">No menu is written for today yet.</p>'}</div></div>`;
+            const meals = [['Breakfast', 'الفطور', menuDishes(menu?.breakfast), time.breakfast], ['Lunch', 'الغداء', menuDishes(menu?.lunch), time.lunch], ['Dinner', 'العشاء', menuDishes(menu?.dinner), time.dinner]].filter(m => m[2].length);
+            const wide = meals.length > 2 ? 48 : 58, ch = meals.length > 2 ? 24 : 32;   // three meals: narrower columns, so long dishes count as two lines
+            const most = Math.max(1, ...meals.map(m => m[2].reduce((n, d) => n + Math.max(1, Math.ceil(d.length / ch)), 0))), size = Math.max(26, Math.min(wide, Math.floor(590 / most / 1.28)));
+            const day = menu?.day ? new Date(`${menu.day}T12:00:00`) : null;   // before midnight the menu is already tomorrow's
+            const head = day && menu.day > saudiOf(now).day ? String(s.title || '').replace(/^today/i, 'Tomorrow') : s.title;
+            return `<div class="fl-band"><h1>${esc(head)}</h1>${day ? `<p>${day.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}, ${formatHijri(toHijri(day))}</p>` : ''}</div><div class="fl-body fl-top"><div class="fl-cols fl-menu ${meals.length > 2 ? 'three' : ''}" style="--dish:${size}px">${meals.map(([en, ar, d, t]) => `<section><h2><span>${en}</span><em>${esc(t)}</em><b lang="ar">${ar}</b></h2><ul>${d.map(x => `<li dir="auto">${esc(x)}</li>`).join('')}</ul></section>`).join('') || '<p class="fl-text">No menu is written for today yet.</p>'}</div></div>`;
         }
         default: return `<div class="fl-dark fl-centre">${title}${text}</div>`;
     }
@@ -159,6 +174,7 @@ export const floorCss = (assets) => `
 .fl-ar { font-size: 96px; line-height: 1.2; color: var(--gold-l); } .fl .fl-sub { font-size: 54px; font-style: italic; color: var(--gold-l); margin-top: 8px; }
 .fl .fl-kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 36px 0; } .fl-kinds div { border: 2px solid #6d6447; padding: 10px 24px 14px; font-size: 44px; color: #fbf6e8; line-height: 1.2; } .fl-kinds b { display: block; font-size: 52px; line-height: 1.3; font-weight: 400; color: var(--gold-l); }
 .fl-menu h2 { display: flex; align-items: baseline; gap: 26px; } .fl-menu h2 span { font-size: 66px; } .fl-menu h2 em { font-style: normal; font-size: 40px; font-weight: 500; color: var(--gold); flex: 1; } .fl-menu h2 b { font-size: 62px; font-weight: 400; color: var(--gold); line-height: 1; }
+.fl-menu.three { gap: 56px; } .fl-menu.three h2 { flex-wrap: wrap; gap: 0 20px; } .fl-menu.three h2 span { flex: 1; font-size: 58px; } .fl-menu.three h2 b { font-size: 56px; } .fl-menu.three h2 em { order: 3; flex: 0 0 100%; font-size: 36px; margin-top: 6px; }
 .fl-menu ul { list-style: none; padding: 22px 0 0; } .fl-menu li { font-size: var(--dish); line-height: 1.28; overflow-wrap: anywhere; }
 .fl-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 78px; background: #0a1124; color: #cfc6b1; display: flex; align-items: center; gap: 40px; padding: 0 110px; font-size: 36px; } .fl-foot span:nth-child(1) { color: var(--gold-l); } .fl-foot span:nth-child(2) { margin-left: auto; } .fl-foot span:nth-child(3) { color: #fff; font-weight: 600; min-width: 170px; text-align: right; }
 .fl-frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1002px; border: 0; background: #fff; }

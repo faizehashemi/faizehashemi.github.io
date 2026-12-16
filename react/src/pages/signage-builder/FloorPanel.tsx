@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { useCore, useGuard, useLoadCore } from '@/pms/PmsContext';
+import { menuDay } from '@/lib/menu-day';
 
 // Notice screens → Floor screen: the landscape TV /makkah/floor. The slides are laid out by core/floor.js; here a desk changes their wording, times, order,
 // hours and which are shown. The preview is the screen itself (floor.html?edit=1), sent the slide being edited.
@@ -45,14 +46,14 @@ export function FloorPanel() {
     async function load(F: any, M: any) {
         try {
             const r = await guard<Row>(M.loadScreen('makkah', F.FLOOR_SCREEN));
-            const c = r.config || F.defaultFloor();
+            const c = F.upgradeFloor(r.config || F.defaultFloor());
             setCfg(c); setSaved(JSON.stringify(c)); setVersion(r.version || 0); setSel(i => Math.min(i, c.slides.length - 1));
             setMsg({ t: r.config ? `Saved ${r.updated_at ? new Date(r.updated_at).toLocaleString() : ''}${r.updated_by ? ` by ${r.updated_by}` : ''}` : 'Not changed yet: the screen shows the standard slides.' });
         } catch (e: any) { setMsg({ t: 'Could not load: ' + (e.message || e), bad: true }); }
     }
     useEffect(() => {
         void Promise.all([loadCore('floor'), loadCore('screen-media')]).then(([F, M]) => { setL({ F, M }); void load(F, M); });
-        const day = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+        const day = menuDay();
         void cloud.request('GET', `/api/menus?site=makkah&from=${day}&to=${day}`).then((r: any) => setMenu((Array.isArray(r) ? r : r?.days || r?.menus || []).find((x: Row) => x.day === day) || null)).catch(() => { });
         const on = (e: MessageEvent) => { if (e.origin === location.origin && e.source === frame.current?.contentWindow && e.data?.floorReady) setReady(n => n + 1); };
         addEventListener('message', on);
@@ -118,8 +119,8 @@ export function FloorPanel() {
                         {cur.kind === 'board' ? <p className="text-sm text-muted-foreground">The live transport board, as set in the Transport board tab. It is left out while there are no trips to show.</p> : <>
                             {field('title', 'Heading')}
                             {cur.kind === 'menu'
-                                ? <><p className="text-sm text-muted-foreground">The dishes come from the Menu Card of the day{menu ? '' : ' (nothing is written for today yet)'}. The slide is left out on a day with no menu.</p>
-                                    <div className="grid gap-1"><Label htmlFor="fl_mt">Meal times</Label><textarea id="fl_mt" rows={2} className={area} disabled={dis} value={cur.text || ''} onChange={e => setS('text', e.target.value)} /></div></>
+                                ? <><p className="text-sm text-muted-foreground">The dishes come from the Menu Card and run from 9 PM to 9 PM, Saudi time: from 9 PM the next day's menu shows{menu ? '' : ' (nothing is written for it yet)'}. The slide is left out when there is no menu.</p>
+                                    <div className="grid gap-1"><Label htmlFor="fl_mt">Meal times</Label><textarea id="fl_mt" rows={3} className={area} disabled={dis} value={cur.text || ''} onChange={e => setS('text', e.target.value)} /></div></>
                                 : field('text', 'Text')}
                             {cur.lines !== undefined && <div className="grid gap-1"><Label htmlFor="fl_lines">Lines</Label><textarea id="fl_lines" rows={Math.max(4, String(cur.lines).split('\n').length + 1)} className={area} disabled={dis} value={cur.lines} onChange={e => setS('lines', e.target.value)} />
                                 {HINT[cur.kind] && <p className="text-xs text-muted-foreground">{HINT[cur.kind]}</p>}</div>}

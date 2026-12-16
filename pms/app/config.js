@@ -49,7 +49,7 @@ export const VIEWS = [
     { id: 'admin',        label: 'Slip admin',         title: 'Admin',                 key: '9', hint: 'Search, delete, back up slips' },
     { id: 'mawaid',       label: 'Mawaid',             title: 'Mawaid Stats',          key: '0', hint: 'Meal counts and thals per building' },
     { id: 'tosha',        label: 'Tosha summary',      title: 'Tosha Summary',         hint: 'Travel refreshments for tomorrow’s and today’s buses' },
-    { id: 'menu-card',    label: 'Menu Card',          title: 'Menu Card',             hint: 'Lunch & dinner menu image to download or copy' },
+    { id: 'menu-card',    label: 'Menu Card',          title: 'Menu Card',             hint: 'Breakfast, lunch & dinner menu image to download or copy' },
     { id: 'group-export', label: 'Group export',       title: 'Groups Export',         hint: 'Group signs as PDF or Word' },
     { id: 'housekeeping', label: 'Room cleaning',      title: 'Room Cleaning',         hint: 'Which rooms housekeeping does first today, from check-ins and check-outs' },
     { id: 'key-cards',    label: 'Room Key Cards',     title: 'Room Key Cards',        hint: 'Key cards given to the rooms of each group and how many came back' },

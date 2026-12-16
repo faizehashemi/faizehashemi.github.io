@@ -137,7 +137,8 @@ async function chatNotify(req, env) {
     if (!text) throw new HttpError(400, 'text is required');
     if (text.length > CHAT_MAX_CHARS) throw new HttpError(400, 'text is too long');
     if (!env.CHAT_BOT_TOKEN_1) {   // the token lives in the older "chat-notify" Worker (the one chat.html used): hand the text to it
-        const r = await fetch('https://chat-notify.tkamlapur.workers.dev/', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://faizehashemi.github.io' }, body: JSON.stringify({ text }) });
+        // through the service binding CHAT_NOTIFY (wrangler.toml): a plain fetch to another Worker of the same account on workers.dev is refused (error 1042)
+        const r = await (env.CHAT_NOTIFY || globalThis).fetch('https://chat-notify.tkamlapur.workers.dev/', { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://faizehashemi.github.io' }, body: JSON.stringify({ text }) });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) { console.error('chat-notify relay failed', r.status, JSON.stringify(d)); throw new HttpError(502, 'Could not reach Telegram'); }
         return json({ ok: true });
@@ -1036,7 +1037,7 @@ async function reportFormsRoute(p, m, url, req, env, me) {
         const site = lostRead(me, url.searchParams.get('site'));
         const from = String(url.searchParams.get('from') || ''), to = String(url.searchParams.get('to') || from);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new HttpError(400, 'Choose the dates.');
-        const { results } = await env.DB.prepare('SELECT day, lunch, dinner, updated_at, updated_by FROM menu_days WHERE site = ? AND day >= ? AND day <= ? ORDER BY day').bind(site, from, to).all();
+        const { results } = await env.DB.prepare('SELECT day, breakfast, lunch, dinner, updated_at, updated_by FROM menu_days WHERE site = ? AND day >= ? AND day <= ? ORDER BY day').bind(site, from, to).all();
         return json({ days: results });
     }
     if (p === '/api/menus' && m === 'PUT') {
@@ -1045,9 +1046,11 @@ async function reportFormsRoute(p, m, url, req, env, me) {
         const day = String(b.day || '');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new HttpError(400, 'Choose the date.');
         const lunch = text(b.lunch, 2000), dinner = text(b.dinner, 2000);
-        if (!lunch && !dinner) await env.DB.prepare('DELETE FROM menu_days WHERE site = ? AND day = ?').bind(site, day).run();
-        else await env.DB.prepare('INSERT INTO menu_days (site, day, lunch, dinner, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site, day) DO UPDATE SET lunch = excluded.lunch, dinner = excluded.dinner, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
-            .bind(site, day, lunch, dinner, now(), me.name).run();
+        const breakfast = b.breakfast === undefined   // a page opened before the Menu Card had breakfast: what is written stays
+            ? (await env.DB.prepare('SELECT breakfast FROM menu_days WHERE site = ? AND day = ?').bind(site, day).first())?.breakfast || '' : text(b.breakfast, 2000);
+        if (!breakfast && !lunch && !dinner) await env.DB.prepare('DELETE FROM menu_days WHERE site = ? AND day = ?').bind(site, day).run();
+        else await env.DB.prepare('INSERT INTO menu_days (site, day, breakfast, lunch, dinner, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(site, day) DO UPDATE SET breakfast = excluded.breakfast, lunch = excluded.lunch, dinner = excluded.dinner, updated_at = excluded.updated_at, updated_by = excluded.updated_by')
+            .bind(site, day, breakfast, lunch, dinner, now(), me.name).run();
         return json({ ok: true });
     }
     throw new HttpError(405, 'Not allowed.');
@@ -4472,8 +4475,8 @@ async function putScreen(req, env, me) {
 }
 async function publicScreen(url, env) {
     const site = publicSite(url), n = screenNo(url), s = await screenConfig(env, site, n);
-    // the floor screen also shows today's menu (Menu Card), Saudi day
-    const menu = n === FLOOR_SCREEN ? await env.DB.prepare('SELECT day, lunch, dinner FROM menu_days WHERE site = ? AND day = ?').bind(site, riyadhNow().slice(0, 10)).first() : undefined;
+    // the floor screen also shows the menu (Menu Card) of the running menu day, 9 PM to 9 PM Saudi time: from 21:00 the next day's
+    const menu = n === FLOOR_SCREEN ? await env.DB.prepare('SELECT day, breakfast, lunch, dinner FROM menu_days WHERE site = ? AND day = ?').bind(site, new Date(Date.now() + 6 * 3600e3).toISOString().slice(0, 10)).first() : undefined;
     return publicJson({ site, screen: n, config: s.config, stamp: `${s.version}|${s.updated_at || ''}`, now: Date.now(), ...(menu === undefined ? {} : { menu }) });
 }
 async function startMedia(url, env, me) {

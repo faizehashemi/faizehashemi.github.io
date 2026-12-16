@@ -154,7 +154,7 @@ function useAuto(def: FormDef | null, info: MonthInfo | null, siteId: string): A
             } else if (def.id === 'menu') {
                 const r = await guard(cloud.request('GET', `/api/menus?site=${siteId}&from=${info.days[0].iso}&to=${info.days[info.n - 1].iso}`)) as Any;
                 const out: Auto = {};
-                for (const x of info.days) { const m = (r.days || []).find((y: Any) => y.day === x.iso); if (m) out[x.d] = { l: m.lunch || '', d: m.dinner || '' }; }
+                for (const x of info.days) { const m = (r.days || []).find((y: Any) => y.day === x.iso); if (m) out[x.d] = { b: m.breakfast || '', l: m.lunch || '', d: m.dinner || '' }; }
                 if (live) setAuto(out);
             } else if (def.id === 'arkaan' && siteId === 'makkah') {
                 const r = await guard(cloud.request('GET', `/api/kg?site=makkah`)) as Any;
@@ -560,7 +560,7 @@ function SummaryPage() {
             const from = info.days[0].iso, to = info.days[info.n - 1].iso;
             const [kg, ...menus] = await Promise.all([guard(cloud.request('GET', '/api/kg?site=makkah')).catch(() => ({ log: [] })), ...SITE_LIST.map(s => guard(cloud.request('GET', `/api/menus?site=${s.id}&from=${from}&to=${to}`)).catch(() => ({ days: [] })))]) as Any[];
             A.makkah.arkaan = kgAuto(kg.log || [], info.iso, info.n);
-            SITE_LIST.forEach((s, i) => { const m: Auto = {}; for (const x of info.days) { const y = (menus[i].days || []).find((z: Any) => z.day === x.iso); if (y) m[x.d] = { l: y.lunch || '', d: y.dinner || '' }; } A[s.id].menu = m; });
+            SITE_LIST.forEach((s, i) => { const m: Auto = {}; for (const x of info.days) { const y = (menus[i].days || []).find((z: Any) => z.day === x.iso); if (y) m[x.d] = { b: y.breakfast || '', l: y.lunch || '', d: y.dinner || '' }; } A[s.id].menu = m; });
             for (const s of SITE_LIST) A[s.id].thaal = r.sites?.[s.id]?.forms?.thaal?.auto || {};
             if (live) setRes({ key: info.key, sites: r.sites || {}, auto: A });
         })().catch(e => live && setErr(e?.message || String(e)));

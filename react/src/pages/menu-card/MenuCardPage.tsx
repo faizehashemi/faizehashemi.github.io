@@ -7,11 +7,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { useCore, useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
+import { menuDay } from '@/lib/menu-day';
 import { OUT_H, OUT_W, drawCard, loadAssets, menuLines, type Assets } from './menucard';
 
-// Menu Card (Mawaid): type the lunch and dinner menu, one dish per line — the card is drawn as you type. Download it or copy it to paste into WhatsApp.
+// Menu Card (Mawaid): type the breakfast, lunch and dinner menu, one dish per line — the card is drawn as you type. Download it or copy it to paste into WhatsApp.
 // Each date keeps its own menu (and date lines, if edited) in this browser (localStorage "pms_menu_card"), and the menu is also saved on the
-// server for the site (/api/menus) — the Daily Menu report form (Reports) takes its lunch and dinner from there.
+// server for the site (/api/menus) — the Daily Menu report form (Reports) and the floor screen (9 PM to 9 PM) take it from there.
 
 const STORE = 'pms_menu_card';
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -19,8 +20,8 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-type Draft = { lunch: string; dinner: string; greg?: string; hijri?: string };
-type Store = { drafts: Record<string, Draft>; lunchTime?: string; dinnerTime?: string };
+type Draft = { breakfast?: string; lunch: string; dinner: string; greg?: string; hijri?: string };
+type Store = { drafts: Record<string, Draft>; breakfastTime?: string; lunchTime?: string; dinnerTime?: string };
 const readStore = (): Store => { try { const s = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; s.drafts ||= {}; return s; } catch { return { drafts: {} }; } };
 const writeStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* storage full or blocked: the card still works */ } };
 
@@ -29,16 +30,17 @@ export default function MenuCardPage() {
     const guard = useGuard();
     const loadCore = useLoadCore();
     const { cloud } = useCore() as any;
-    const saved = useRef<{ date: string; lunch: string; dinner: string } | null>(null), saveTimer = useRef<any>(null), pendingPut = useRef<any>(null);
+    const saved = useRef<{ date: string; breakfast: string; lunch: string; dinner: string } | null>(null), saveTimer = useRef<any>(null), pendingPut = useRef<any>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const store = useRef<Store>(readStore());
     const [hijri, setHijriLib] = useState<any>(null);
     const [assets, setAssets] = useState<Assets | null>(null);
     const [loadError, setLoadError] = useState(false);
-    const [date, setDate] = useState(isoOf(new Date()));
+    const [date, setDate] = useState(menuDay());   // from 9 PM (Saudi time) the next day's menu
+    const [breakfastTime, setBreakfastTime] = useState(store.current.breakfastTime || '7:30');
     const [lunchTime, setLunchTime] = useState(store.current.lunchTime || '1:30');
     const [dinnerTime, setDinnerTime] = useState(store.current.dinnerTime || '7:30');
-    const [lunch, setLunch] = useState(''), [dinner, setDinner] = useState('');
+    const [breakfast, setBreakfast] = useState(''), [lunch, setLunch] = useState(''), [dinner, setDinner] = useState('');
     const [greg, setGreg] = useState(''), [hij, setHij] = useState('');
     const [msg, setMsg] = useState<{ text: string; bad?: boolean; ok?: boolean }>({ text: 'Loading the card…' });
     const canShare = typeof File === 'function' && !!navigator.canShare?.({ files: [new File([''], 'x.jpg', { type: 'image/jpeg' })] });
@@ -56,16 +58,17 @@ export default function MenuCardPage() {
     useEffect(() => {
         if (!hijri) return;
         const dr = store.current.drafts[date] || ({} as Draft), a = autoLines(date);
-        setLunch(dr.lunch || ''); setDinner(dr.dinner || '');
+        setBreakfast(dr.breakfast || ''); setLunch(dr.lunch || ''); setDinner(dr.dinner || '');
         setGreg(dr.greg || a.greg); setHij(dr.hijri || a.hijri);
         if (pendingPut.current) { clearTimeout(saveTimer.current); void cloud.request('PUT', '/api/menus', pendingPut.current).catch(() => { }); pendingPut.current = null; }   // the last date's menu, typed just before switching
-        saved.current = { date, lunch: dr.lunch || '', dinner: dr.dinner || '' };
+        saved.current = { date, breakfast: dr.breakfast || '', lunch: dr.lunch || '', dinner: dr.dinner || '' };
         // the server's menu for the date (typed on another desk), when this browser has none
         let live = true;
         guard(cloud.request('GET', `/api/menus?site=${siteId}&from=${date}&to=${date}`)).then((r: any) => {
             const m = r?.days?.[0];
             if (!live || !m) return;
-            saved.current = { date, lunch: m.lunch || '', dinner: m.dinner || '' };
+            saved.current = { date, breakfast: m.breakfast || '', lunch: m.lunch || '', dinner: m.dinner || '' };
+            if (!(dr.breakfast || '').trim()) setBreakfast(m.breakfast || '');
             if (!(dr.lunch || '').trim() && !(dr.dinner || '').trim()) { setLunch(m.lunch || ''); setDinner(m.dinner || ''); }
         }).catch(() => { });
         return () => { live = false; };
@@ -75,36 +78,36 @@ export default function MenuCardPage() {
     useEffect(() => {
         if (!hijri) return;
         const a = autoLines(date), s = store.current;
-        const dr: Draft = { lunch, dinner, greg: greg !== a.greg ? greg : undefined, hijri: hij !== a.hijri ? hij : undefined };
-        if (dr.lunch.trim() || dr.dinner.trim() || dr.greg || dr.hijri) s.drafts[date] = dr; else delete s.drafts[date];
+        const dr: Draft = { breakfast, lunch, dinner, greg: greg !== a.greg ? greg : undefined, hijri: hij !== a.hijri ? hij : undefined };
+        if (breakfast.trim() || dr.lunch.trim() || dr.dinner.trim() || dr.greg || dr.hijri) s.drafts[date] = dr; else delete s.drafts[date];
         const keys = Object.keys(s.drafts).sort();
         for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete s.drafts[k];   // keep the 60 most recent dates
-        s.lunchTime = lunchTime; s.dinnerTime = dinnerTime;
+        s.breakfastTime = breakfastTime; s.lunchTime = lunchTime; s.dinnerTime = dinnerTime;
         writeStore(s);
-    }, [lunch, dinner, greg, hij, lunchTime, dinnerTime]);   // eslint-disable-line react-hooks/exhaustive-deps
+    }, [breakfast, lunch, dinner, greg, hij, breakfastTime, lunchTime, dinnerTime]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // the menu on the server, a moment after typing stops
     useEffect(() => {
         const s0 = saved.current;
-        if (!hijri || !s0 || s0.date !== date || (s0.lunch === lunch && s0.dinner === dinner)) return;
+        if (!hijri || !s0 || s0.date !== date || (s0.breakfast === breakfast && s0.lunch === lunch && s0.dinner === dinner)) return;
         clearTimeout(saveTimer.current);
-        pendingPut.current = { site: siteId, day: date, lunch, dinner };
+        pendingPut.current = { site: siteId, day: date, breakfast, lunch, dinner };
         saveTimer.current = setTimeout(() => {
             const b = pendingPut.current; pendingPut.current = null; if (!b) return;
-            saved.current = { date: b.day, lunch: b.lunch, dinner: b.dinner };
-            cloud.request('PUT', '/api/menus', b).catch(() => { saved.current = s0; });
+            saved.current = { date: b.day, breakfast: b.breakfast, lunch: b.lunch, dinner: b.dinner };
+            cloud.request('PUT', '/api/menus', b).then(() => window.dispatchEvent(new Event('pms:menu-saved'))).catch(() => { saved.current = s0; });
         }, 1200);
-    }, [lunch, dinner]);   // eslint-disable-line react-hooks/exhaustive-deps
+    }, [breakfast, lunch, dinner]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // draw as you type
     useEffect(() => {
         if (!assets || !canvas.current) return;
-        const id = requestAnimationFrame(() => drawCard(canvas.current!, assets, { greg, hijri: hij, lunchTime, dinnerTime, lunch, dinner, siteId }));
+        const id = requestAnimationFrame(() => drawCard(canvas.current!, assets, { greg, hijri: hij, breakfastTime, lunchTime, dinnerTime, breakfast, lunch, dinner, siteId }));
         return () => cancelAnimationFrame(id);
-    }, [assets, greg, hij, lunchTime, dinnerTime, lunch, dinner, siteId]);
+    }, [assets, greg, hij, breakfastTime, lunchTime, dinnerTime, breakfast, lunch, dinner, siteId]);
     useEffect(() => {
         if (loadError) setMsg({ text: 'Could not load the card pictures or fonts — check the connection and open the page again.', bad: true });
-        else if (assets) setMsg({ text: menuLines(lunch).length || menuLines(dinner).length ? 'Your menu is saved for each date (and goes into the Daily Menu report).' : 'Type the menu — one dish per line (Enter for a new line).' });
+        else if (assets) setMsg({ text: menuLines(breakfast).length || menuLines(lunch).length || menuLines(dinner).length ? 'Your menu is saved for each date (and goes into the Daily Menu report).' : 'Type the menu — one dish per line (Enter for a new line).' });
     }, [assets, loadError]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // the clipboard takes only PNG; files are JPEG (the photo background makes a PNG ~4 MB)
@@ -140,7 +143,7 @@ export default function MenuCardPage() {
             <header className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                     <h1 className="text-2xl font-bold text-primary">Menu Card</h1>
-                    <p className="text-sm text-muted-foreground">Type the lunch and dinner menu, one dish per line — the card is drawn as you type. Download it or copy it to paste into WhatsApp.</p>
+                    <p className="text-sm text-muted-foreground">Type the breakfast, lunch and dinner menu, one dish per line — the card is drawn as you type. Download it or copy it to paste into WhatsApp.{siteId === 'makkah' ? " The floor screen shows each day's menu from 9 PM the night before until 9 PM." : ''}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                     <Button onClick={() => void download()}><Download className="size-4" />Download</Button>
@@ -157,6 +160,10 @@ export default function MenuCardPage() {
                         <div className="flex gap-2"><Input id="mcdHijri" autoComplete="off" value={hij} onChange={e => setHij(e.target.value)} />
                             <Button variant="outline" title="Fill both date lines from the date again" onClick={resetLines}>↺ from date</Button></div></div>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                        <div className="grid gap-1.5 sm:col-span-2 lg:col-span-1">
+                            <div className="flex items-center justify-between gap-2"><b>Breakfast</b><Label className="gap-1.5">time <Input className="h-8 w-20" autoComplete="off" value={breakfastTime} onChange={e => setBreakfastTime(e.target.value)} /></Label></div>
+                            <Textarea rows={5} className="min-h-28" spellCheck={false} aria-label="Breakfast menu" placeholder="One dish per line. Left empty, the card has lunch and dinner only." value={breakfast} onChange={e => setBreakfast(e.target.value)} />
+                        </div>
                         <div className="grid gap-1.5">
                             <div className="flex items-center justify-between gap-2"><b>Lunch</b><Label className="gap-1.5">time <Input className="h-8 w-20" autoComplete="off" value={lunchTime} onChange={e => setLunchTime(e.target.value)} /></Label></div>
                             <Textarea rows={8} className="min-h-44" spellCheck={false} placeholder={'Namak\nIce Cream Kwality\nSamosa\nNaan, Kasak\nChaas\nKeri Achar'} value={lunch} onChange={e => setLunch(e.target.value)} />

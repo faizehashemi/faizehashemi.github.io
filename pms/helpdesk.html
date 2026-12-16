@@ -348,11 +348,12 @@ textarea { min-height: 150px; resize: vertical; line-height: 1.45; }
    ===================================================================== */
 const NOTIFY_URL = "https://pms-api.tkamlapur.workers.dev/api/public/chat-notify";
 
-/* Every request is also kept in the PMS (Rooms → Maintenance & services; the HRM app rings housekeeping). Best effort, in the background:
-   Telegram stays the main channel, so a PMS hiccup never stops a request. */
+/* Every request goes to the PMS (Rooms → Maintenance & services; the HRM app rings housekeeping) and to the Telegram group, each on its own:
+   the guest sees an error only when neither took it, so trouble with one never loses a request. */
 const PMS_URL = "https://pms-api.tkamlapur.workers.dev/api/public/service-request";
-function logToPMS(req) {
-    try { fetch(PMS_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site: "makkah", ...req }), keepalive: !req.photo }).catch(() => {}); } catch (e) { }
+async function sendToPMS(req) {
+    const r = await fetch(PMS_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site: "makkah", ...req }), keepalive: !req.photo });
+    if (!r.ok) throw new Error(`PMS HTTP ${r.status}`);
 }
 
 function getRoomNumber() {
@@ -787,10 +788,12 @@ async function submitRequest() {
     yes.innerHTML = `<span class="spinner"></span><span>Sending…</span>`;
     document.getElementById('err').innerHTML = "";
     try {
-        await sendToTelegram(MESSAGES[draft.kind](draft));
-        logToPMS({ source: "helpline", kind: draft.kind, room: userRoomNumber,
+        const [tg, pms] = await Promise.allSettled([sendToTelegram(MESSAGES[draft.kind](draft)), sendToPMS({ source: "helpline", kind: draft.kind, room: userRoomNumber,
             item: draft.kind === "livechat" || draft.kind === "feedback" ? "" : draft.label, slot: draft.slot || "",
-            phone: draft.kind === "livechat" ? draft.item : "", text: draft.kind === "feedback" ? draft.item : "" });
+            phone: draft.kind === "livechat" ? draft.item : "", text: draft.kind === "feedback" ? draft.item : "" })]);
+        if (tg.status === "rejected") console.error("Telegram Error:", tg.reason);
+        if (pms.status === "rejected") console.error("PMS Error:", pms.reason);
+        if (tg.status === "rejected" && pms.status === "rejected") throw tg.reason;
         sending = false;
         // replace the review screen so Back from "done" can't re-send
         view = { name: "done" };
@@ -798,7 +801,7 @@ async function submitRequest() {
         render();
         window.scrollTo(0, 0);
     } catch (error) {
-        console.error("Telegram Error:", error);
+        console.error("Request not sent:", error);
         sending = false;
         yes.disabled = false; no.disabled = false;
         yes.innerHTML = `${ICON.send}<span>Try again</span>`;

@@ -5,13 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex">
     <title>Mohammedi Makan Helpline</title>
-    <!-- The helpline moved to the PMS site: https://pms.raajsoftware.com/helpdesk?room=… (source: pms/helpdesk.html).
-         The QR codes in the rooms still open this address, so it forwards with the same ?room=… -->
+    <!-- DO NOT DELETE OR RENAME THIS FILE: the QR codes printed in every room open faizehashemi.github.io/chat.html?room=…
+         The helpline itself is https://pms.raajsoftware.com/helpdesk?room=… (source: pms/helpdesk.html); this page forwards there with the
+         same ?room=…  There is no timed refresh when scripts run: it would open the helpline without the room on a slow connection. -->
     <script>location.replace('https://pms.raajsoftware.com/helpdesk' + location.search + location.hash);</script>
-    <meta http-equiv="refresh" content="2;url=https://pms.raajsoftware.com/helpdesk">
+    <noscript><meta http-equiv="refresh" content="0;url=https://pms.raajsoftware.com/helpdesk"></noscript>
 </head>
 <body style="font:17px system-ui,sans-serif;text-align:center;padding:40px 16px;color:#221c18">
     <p>Opening the Mohammedi Makan Helpline…</p>
-    <p><a href="https://pms.raajsoftware.com/helpdesk" style="color:#c56321;font-weight:700">Tap here if it does not open</a></p>
+    <p><a id="go" href="https://pms.raajsoftware.com/helpdesk" style="color:#c56321;font-weight:700">Tap here if it does not open</a></p>
+    <script>document.getElementById('go').href = 'https://pms.raajsoftware.com/helpdesk' + location.search + location.hash;</script>
 </body>
 </html>

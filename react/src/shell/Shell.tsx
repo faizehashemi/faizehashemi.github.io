@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { LiveFeed } from './LiveFeed';
+import { MenuReminder } from './MenuReminder';
 import { PmsProvider } from '@/pms/PmsContext';
 import type { CoreModules, PmsCtx } from '@/pms/types';
 import { PAGES } from '@/page-list';
@@ -111,7 +112,8 @@ function ShellRoot({ deps }: { deps: ShellDeps }) {
             <div id="view" data-shell="" data-view={r?.view.id}>
                 {r && <PageFrame key={`${r.key}#${r.nonce}`} r={r} deps={deps} />}
             </div>
-            <div className="pms-react"><Toaster />{desk && r?.siteId && <LiveFeed key={`${desk.id}|${r.siteId}`} cloud={cloud} siteId={r.siteId} deskId={desk.id} />}</div>
+            <div className="pms-react"><Toaster />{desk && r?.siteId && <LiveFeed key={`${desk.id}|${r.siteId}`} cloud={cloud} siteId={r.siteId} deskId={desk.id} />}
+                {desk && r?.siteId === 'makkah' && cloud.canWrite('makkah') && cloud.canOpen('menu-card', desk) && <MenuReminder key={desk.id} cloud={cloud} siteId="makkah" />}</div>
         </TooltipProvider>
     );
 }

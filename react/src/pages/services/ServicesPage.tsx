@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import { useCore, useGuard, useSite } from '@/pms/PmsContext';
 
+const DEMO = 'https://pms.raajsoftware.com/helpdesk?room=test';   // the guests' helpline page, as room "test"
+
 // Rooms → Maintenance & services: every request from the Mohammedi Makan helpline (guests: chat.html?room=…) and the staff maintenance bot
 // (index.html), as they still go to the Telegram group — here as a live board: new → taken (by whom) → done. The HRM app rings housekeeping
 // for each new one (HRM → Settings: which departments). Server: /api/services, /api/public/service-request.
@@ -87,6 +89,7 @@ export default function ServicesPage() {
                 <div className="text-[11px] font-semibold uppercase tracking-[0.3em] text-orange-200">{site.label} · Rooms</div>
                 <h1 className="mt-1 font-serif text-4xl font-black">Maintenance &amp; services</h1>
                 <p className="mt-1 max-w-3xl text-sm text-orange-100/90">Every request from the guest helpline and the staff maintenance bot, live. Housekeeping's HRM app rings for each new one until someone takes it. Guest feedback is kept as a record (✍️ Feedback) — nothing to take or finish.</p>
+                <p className="mt-3 text-sm text-orange-100/90"><a className="inline-block rounded-md bg-white px-3 py-1.5 font-semibold text-orange-900 hover:bg-orange-50" href={DEMO} target="_blank" rel="noopener">Open the helpline (demo, room "test")</a> <span className="ml-2">To check that it works: a request sent there shows below as Room test, and also reaches the staff.</span></p>
                 <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {[[waiting.length, 'Waiting', waiting.length ? 'bg-red-500/90 animate-pulse' : 'bg-white/10'], [taking.length, 'Being handled', 'bg-amber-500/80'], [doneToday.length, 'Done today', 'bg-emerald-600/80'],
                         [avgTake == null ? '—' : dur(avgTake), 'Average answer time today', 'bg-white/10']].map(([v, l, c]) => (

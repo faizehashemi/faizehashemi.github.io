@@ -611,7 +611,7 @@ CREATE TABLE IF NOT EXISTS report_forms (site TEXT NOT NULL, month TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS report_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, month TEXT NOT NULL, form TEXT NOT NULL, photo TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT);
 CREATE INDEX IF NOT EXISTS report_photos_month ON report_photos (month, site, form);
 -- the Menu Card's menu of each day (kept on the server, for the Daily Menu report form)
-CREATE TABLE IF NOT EXISTS menu_days (site TEXT NOT NULL, day TEXT NOT NULL, lunch TEXT, dinner TEXT, updated_at TEXT, updated_by TEXT, PRIMARY KEY (site, day));
+CREATE TABLE IF NOT EXISTS menu_days (site TEXT NOT NULL, day TEXT NOT NULL, lunch TEXT, dinner TEXT, updated_at TEXT, updated_by TEXT, breakfast TEXT, PRIMARY KEY (site, day));
 
 -- Public forms (no login): pms.raajsoftware.com/<site>/forms/1 = a department's challenge (also added to the Challenges monthly form),
 -- /forms/2 = a guest's taabbudaat (ITS, tawaf / dua with a count). Photos of form 1 (data URLs, made small in the browser) apart.

@@ -1,4 +1,4 @@
-// Menu Card drawing (moved unchanged from pms/app/views/menu-card/view.js): the day's lunch and dinner menu as an A4-landscape image,
+// Menu Card drawing (moved unchanged from pms/app/views/menu-card/view.js): the day's lunch and dinner (and breakfast, when written) menu as an A4-landscape image,
 // after the Canva deck "Mawaid Menu" — desert background, corner ornaments, the city in Arabic, the Gregorian + Misri Hijri date and one
 // dish per line under a Lunch and a Dinner band. Drawn on a <canvas> in slide units (EMU) so the layout matches the deck exactly.
 
@@ -10,13 +10,15 @@ const K = OUT_W / SLIDE_W;                                 // EMU → px
 const PT = 12700;                                          // EMU per point
 const INK = '#57360F';
 
+// with a breakfast the card has three narrower columns; without one it is the deck's own two
+const COLS3 = [900000, 3880500, 6861000].map(x => ({ x, w: 2931000 }));
 const COLS = [{ x: 1334552, w: 3081145 }, { x: 5531706, w: 3081145 }];
 const BAND = { y: 2188471, h: 515025, w: 3078191, xs: [1334552, 5533181] };
 const FIRST_LINE = 3226770, PITCH = 530560, LAST_LINE_MAX = 6700000;
 const ITEM_PT = 19.52;
 
 export type Assets = { bg: HTMLImageElement; corner: HTMLImageElement; makkah: HTMLImageElement };
-export type CardState = { greg: string; hijri: string; lunchTime: string; dinnerTime: string; lunch: string; dinner: string; siteId: string };
+export type CardState = { greg: string; hijri: string; breakfastTime: string; lunchTime: string; dinnerTime: string; breakfast: string; lunch: string; dinner: string; siteId: string };
 
 // fonts and images load once per page load
 let assetsReady: Promise<Assets> | null = null;
@@ -76,9 +78,10 @@ export function drawCard(canvas: HTMLCanvasElement, assets: Assets, st: CardStat
 
     // meal bands
     g.letterSpacing = '0px';
-    const bands = [`Lunch | ${st.lunchTime.trim()} | الغداء`, `Dinner | ${st.dinnerTime.trim()} | العشاء`];
-    BAND.xs.forEach((bx, i) => {
-        const x = px(bx), y = px(BAND.y), w = px(BAND.w), h = px(BAND.h);
+    const three = menuLines(st.breakfast).length > 0, cols = three ? COLS3 : COLS;
+    const bands = [...(three ? [`Breakfast | ${st.breakfastTime.trim()} | الفطور`] : []), `Lunch | ${st.lunchTime.trim()} | الغداء`, `Dinner | ${st.dinnerTime.trim()} | العشاء`];
+    (three ? COLS3.map(c => c.x) : BAND.xs).forEach((bx, i) => {
+        const x = px(bx), y = px(BAND.y), w = px(three ? COLS3[i].w : BAND.w), h = px(BAND.h);
         const grad = g.createLinearGradient(x, 0, x + w, 0);
         grad.addColorStop(0, '#FFDE59'); grad.addColorStop(1, '#FF914D');
         g.fillStyle = grad;
@@ -89,12 +92,12 @@ export function drawCard(canvas: HTMLCanvasElement, assets: Assets, st: CardStat
     });
 
     // dishes, one per row, with a dotted line under each row; both columns share the rows
-    const menus = [menuLines(st.lunch), menuLines(st.dinner)];
+    const menus = [...(three ? [menuLines(st.breakfast)] : []), menuLines(st.lunch), menuLines(st.dinner)];
     const rows = Math.max(1, ...menus.map(m => m.length));
     const pitch = rows > 1 ? Math.min(PITCH, (LAST_LINE_MAX - FIRST_LINE) / (rows - 1)) : PITCH;
     const basePt = Math.min(ITEM_PT, ITEM_PT * pitch / PITCH * 1.08);
     g.textAlign = 'left'; g.textBaseline = 'alphabetic';
-    COLS.forEach((col, ci) => {
+    cols.forEach((col, ci) => {
         const x = px(col.x), w = px(col.w);
         for (let r = 0; r < rows; r++) {
             const lineY = px(FIRST_LINE + r * pitch);

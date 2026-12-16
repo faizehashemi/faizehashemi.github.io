@@ -28,7 +28,7 @@
     <script nomodule>document.getElementById('diag').innerHTML = 'This TV browser is too old for the screen. Open it in an up-to-date browser (Chrome 90 or later).';</script>
     <script type="module">
         import { API_URL } from '../app/config.js';
-        import { floorCss, FLOOR_SCREEN, FLOOR_W, FLOOR_H, defaultFloor, floorHtml, floorPlaying, floorClock } from '../app/core/floor.js';
+        import { floorCss, FLOOR_SCREEN, FLOOR_W, FLOOR_H, defaultFloor, floorHtml, floorPlaying, floorClock, upgradeFloor, menuDay } from '../app/core/floor.js';
 
         const q = new URLSearchParams(location.search), edit = q.get('edit') === '1';
         const api = (() => { try { return localStorage.getItem('pms_api_url') || API_URL; } catch { return API_URL; } })().replace(/\/+$/, '');
@@ -58,7 +58,7 @@
                 const d = await get(`/api/public/signage/screen?site=makkah&screen=${FLOOR_SCREEN}`);
                 skew = d.now && Math.abs(d.now - Date.now()) > 90000 ? d.now - Date.now() : 0;   // the answer may be 30 seconds old: only a wrong TV clock is corrected
                 menu = d.menu || null;
-                if (d.stamp !== stamp) { stamp = d.stamp; cfg = d.config || defaultFloor(); place(); }
+                if (d.stamp !== stamp) { stamp = d.stamp; cfg = upgradeFloor(d.config || defaultFloor()); place(); }
                 $('diag').textContent = '';
             } catch { $('diag').textContent = 'Could not reach the PMS, showing the last slides'; }
             try { trips = ((await get('/api/public/signage?site=makkah')).rows || []).length > 0; } catch { trips = false; }
@@ -72,7 +72,9 @@
         async function show(s, fade = true) {
             const isBoard = s.kind === 'board' && !edit, back = layers[1 - front];
             if (!isBoard) {
-                back.innerHTML = floorHtml(s.kind === 'board' ? { kind: 'statement', title: 'Transport list', text: 'The live transport board shows here while there are trips.' } : s, { assets, menu });
+                back.innerHTML = floorHtml(s.kind === 'board' ? { kind: 'statement', title: 'Transport list', text: 'The live transport board shows here while there are trips.' } : s, { assets, menu, now: now() });
+                const list = back.querySelector('.fl-menu'), body = list?.parentElement;   // a long menu: smaller until every dish is above the footer
+                for (let px = list ? parseInt(list.style.getPropertyValue('--dish')) : 0; px > 22 && [...list.querySelectorAll('ul')].some(u => u.offsetTop + u.offsetHeight > body.offsetTop + body.offsetHeight - 40); px--) list.style.setProperty('--dish', `${px - 1}px`);
                 await Promise.race([Promise.all([...back.querySelectorAll('img')].map(i => i.decode().catch(() => { }))), new Promise(r => setTimeout(r, 4000))]);
             }
             for (const l of layers) l.style.transition = fade ? `opacity ${Number(cfg.fade ?? 0.8)}s ease` : 'none';
@@ -88,7 +90,7 @@
                 if (!list.length) { layers.forEach(l => l.classList.remove('on')); frame?.classList.remove('on'); cur = drawn = ''; }
                 else {
                     // the slide after the one just shown, also when that one has dropped out meanwhile (its hours ended)
-                    const order = cfg.slides.map(s => s.id), at = order.indexOf(cur), s = list.find(x => order.indexOf(x.id) > at) || list[0], b = JSON.stringify([s, menu]);
+                    const order = cfg.slides.map(s => s.id), at = order.indexOf(cur), s = list.find(x => order.indexOf(x.id) > at) || list[0], b = JSON.stringify([s, menu, s.kind === 'menu' && new Date(now() + 3 * 3600e3).getUTCDate()]);
                     ms = Math.max(4, Number(s.seconds) || 12) * 1000;
                     if (s.id !== cur || b !== drawn) { cur = s.id; drawn = b; await show(s); }
                     if (list[(list.indexOf(s) + 1) % list.length].kind === 'board') board();   // loaded one slide early, so it is ready when it comes on

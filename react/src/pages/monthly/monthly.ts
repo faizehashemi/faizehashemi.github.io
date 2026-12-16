@@ -41,7 +41,7 @@ export function formsFor(siteId: string): FormDef[] {
             cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
         { id: 'thaal', view: 'mr-thaal', title: 'Thaal count', ar: 'موائد / جمن - تهال ني ككنتي', icon: '🍽️', hue: '#b45309', shape: 'day', auto: 'From Mawaid (the slips). Type a number to change it; clear it to go back to Mawaid.',
             cols: [n('b', 'Breakfast'), n('l', 'Lunch'), n('d', 'Dinner')], metrics: [{ key: 'b', label: 'Breakfast thaals' }, { key: 'l', label: 'Lunch thaals' }, { key: 'd', label: 'Dinner thaals' }, { key: 'all', label: 'All thaals' }] },
-        { id: 'menu', view: 'mr-menu', title: 'Daily menu', ar: 'موائد / جمن - Daily Menu', icon: '📜', hue: '#a16207', shape: 'day', auto: 'Lunch and dinner from the Menu Card. Type over it to change.',
+        { id: 'menu', view: 'mr-menu', title: 'Daily menu', ar: 'موائد / جمن - Daily Menu', icon: '📜', hue: '#a16207', shape: 'day', auto: 'From the Menu Card. Type over it to change.',
             cols: [l('b', 'Breakfast'), l('l', 'Lunch'), l('d', 'Dinner')], metrics: [{ key: 'days', label: 'Days with a menu' }] },
         mk   // Makkah has no Shitabi
             ? { id: 'majlis', view: 'mr-majlis', title: 'Majlis / Darees', ar: 'مجلس / دريس تهئي اهني ككنتي', icon: '📖', hue: '#7c3aed', shape: 'day',
