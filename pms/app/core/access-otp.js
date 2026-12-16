@@ -10,7 +10,7 @@ export function askAccessCode({ send, verify }) {
         const dlg = document.createElement('dialog');
         dlg.className = 'otp-dlg';
         dlg.innerHTML = `<style>
-            .otp-dlg { border: 0; border-radius: 16px; padding: 0; width: min(94vw, 440px); box-shadow: 0 24px 70px rgba(0,0,0,.35); font: 14px/1.5 system-ui, sans-serif; color: #2b1e15; }
+            .otp-dlg { border: 0; border-radius: 16px; padding: 0; width: min(94vw, 440px); box-shadow: 0 24px 70px rgba(0,0,0,.35); font: 14px/1.5 PmsIcons,system-ui, sans-serif; color: #2b1e15; }
             .otp-dlg::backdrop { background: rgba(20, 14, 8, .5); }
             .otp-dlg header { padding: 14px 18px; color: #fff; font-weight: 800; font-size: 16px; background: linear-gradient(135deg, #0b1020, #2b3550); }
             .otp-dlg .b { padding: 14px 18px; display: grid; gap: 10px; }

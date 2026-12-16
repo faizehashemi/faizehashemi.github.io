@@ -23,11 +23,11 @@ function reloadBar() {
     if (bar) return;
     bar = document.createElement('div');
     bar.setAttribute('role', 'alert');
-    bar.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:3000;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;background:#0b1020;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 8px 30px #0005';
+    bar.style.cssText = 'position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:3000;display:flex;gap:12px;align-items:center;padding:10px 14px;border-radius:12px;background:#0b1020;color:#fff;font:600 14px PmsIcons,system-ui,sans-serif;box-shadow:0 8px 30px #0005';
     bar.innerHTML = '<span>PMS was just updated or the network dropped — part of this page did not load.</span>';
     const b = document.createElement('button');
     b.textContent = 'Reload';
-    b.style.cssText = 'border:0;border-radius:8px;padding:6px 14px;background:#f5d78e;color:#0b1020;font:700 14px system-ui,sans-serif;cursor:pointer';
+    b.style.cssText = 'border:0;border-radius:8px;padding:6px 14px;background:#f5d78e;color:#0b1020;font:700 14px PmsIcons,system-ui,sans-serif;cursor:pointer';
     b.onclick = () => location.reload();
     bar.appendChild(b);
     document.body.appendChild(bar);

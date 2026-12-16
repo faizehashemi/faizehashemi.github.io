@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCore, useDb, useGuard, useLoadApp, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
@@ -148,7 +149,7 @@ export default function HomePage() {
         setSummary({ rows: days.map(d => dayNumbers(d, h, al, siteId, feWin as any, stay, mods!.meals, bw as any)), cut: days.length === 92 && days[91] < b });
     }
 
-    if (!mods || !N) return <><style>{css}</style><div className="hm"><p className="hm-sub" style={{ padding: 16 }}>Loading…</p></div></>;
+    if (!mods || !N) return <><style>{css}</style><SkPage /></>;
     const { toHijri, formatHijri } = mods.hijri;
     const feTiles: [string, 'morning' | 'night' | 'madina', string, string, string, string][] = [
         ['fm', 'morning', '🌄', 'Morning', `${mf} the day before – ${sp}`, 'Fakkul Ehraam · Morning'],

@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ImageDown, Printer } from 'lucide-react';
 import { toast } from 'sonner';
@@ -134,7 +135,7 @@ export default function MawaidPage() {
                 </div>
             </CardContent></Card>
 
-            {!res && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {!res && <SkLines />}
             {res && 'error' in res && <p role="alert" className="font-semibold text-destructive">{res.error}</p>}
             {res && 'main' in res && <>
                 <Card className="gap-0 py-0"><CardContent className="p-0"><MealTable stats={res.main} show={show} tableRef={mainRef} id="tbl" /></CardContent></Card>

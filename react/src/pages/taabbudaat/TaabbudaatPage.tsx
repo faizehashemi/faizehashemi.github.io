@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, ExternalLink, Search, Trash2 } from 'lucide-react';
@@ -110,7 +111,7 @@ export default function TaabbudaatPage() {
             <section className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                 <table className="w-full text-sm">
                     <thead className="bg-[#0b1020] text-[#f5d78e]"><tr>{['Date', 'ITS', 'Kind', 'For / Siparaa', 'Count', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
-                    <tbody>{list.isLoading ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">Loading…</td></tr>
+                    <tbody>{list.isLoading ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground"><SkLines /></td></tr>
                         : !shown.length ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No entries in these dates.</td></tr>
                         : shown.map(x => <tr key={x.id} className="border-t">
                             <td className="whitespace-nowrap px-3 py-1.5">{x.day} <span className="text-xs text-muted-foreground">{hm(x.at)}</span></td>

@@ -1,4 +1,4 @@
-// Page loader: the emblem in a turning gold ring over the page area, while a page (or any slow job) is loading.
+// Page loader: a shimmering outline of a page (styles .sk in icons.css) over the page area, while a page (or any slow job) is loading.
 // The menu bar stays usable, so the user can still go elsewhere. It only appears when the wait is longer than a
 // moment (`delay`), so quick pages don't flash it, and its line of text changes if the wait drags on.
 //
@@ -15,18 +15,12 @@ function build() {
     el.dataset.shell = '';
     el.setAttribute('role', 'status');
     el.setAttribute('aria-live', 'polite');
+    const bar = (w, h) => `<i class="sk" style="width:${w};height:${h}px"></i>`;
     el.innerHTML = `
-      <div class="pl-box">
-        <div class="pl-mark">
-          <svg class="pl-ring" viewBox="0 0 120 120" aria-hidden="true">
-            <circle class="pl-track" cx="60" cy="60" r="52"/>
-            <circle class="pl-arc" cx="60" cy="60" r="52"/>
-          </svg>
-          <img src="assets/icons/icon-192.png" alt="" width="72" height="72">
-        </div>
-        <p class="pl-title"></p>
-        <p class="pl-line"></p>
-        <div class="pl-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="sk-page">
+        <div style="display:grid;gap:8px">${bar('min(280px, 70%)', 28)}<p class="pl-note"><b class="pl-title"></b> <span class="pl-line"></span></p></div>
+        <div class="sk-tiles">${bar('100%', 84).repeat(4)}</div>
+        <div class="sk-panel">${['40%', '96%', '88%', '92%', '80%', '94%', '85%', '90%'].map(w => bar(w, 16)).join('')}</div>
       </div>`;
     document.body.appendChild(el);
 }

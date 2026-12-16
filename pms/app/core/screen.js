@@ -191,7 +191,7 @@ export function schedOn(sched, t) {
 /** The slides to play now, in order */
 export function playing(cfg, ms) {
     const t = saudi(ms);
-    const ok = (cfg.slides || []).filter(s => s.on !== false && schedOn(s.sched, t) && (s.kind === 'notice' || (s.media || []).length));
+    const ok = (cfg.slides || []).filter(s => s.on !== false && schedOn(s.sched, t) && (s.kind === 'notice' || s.kind === 'design' || (s.media || []).length));
     const only = ok.filter(s => s.sched && s.sched.on && s.sched.only);
     return only.length ? only : ok;
 }

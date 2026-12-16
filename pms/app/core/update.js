@@ -28,7 +28,7 @@ function overlay(html) {
         el.dataset.shell = '';
         el.setAttribute('role', 'alertdialog');
         el.setAttribute('aria-modal', 'true');
-        el.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:20px;background:rgba(30,20,5,.72);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif';
+        el.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:20px;background:rgba(30,20,5,.72);font:16px/1.5 PmsIcons,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif';
         document.body.appendChild(el);
     }
     el.innerHTML = `<div style="max-width:420px;width:100%;background:#fffaf1;color:#22170d;border-radius:18px;padding:22px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.4)">${html}</div>`;
@@ -53,7 +53,7 @@ function reloadSoon() {
         bar.id = 'pms-update-bar';
         bar.dataset.shell = '';
         bar.setAttribute('role', 'status');
-        bar.style.cssText = 'position:sticky;top:0;z-index:2147483000;display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:10px;padding:5px 12px;background:#d4af37;color:#22170d;font:600 13px/1.3 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);white-space:nowrap;overflow:hidden';
+        bar.style.cssText = 'position:sticky;top:0;z-index:2147483000;display:flex;flex-wrap:nowrap;align-items:center;justify-content:center;gap:10px;padding:5px 12px;background:#d4af37;color:#22170d;font:600 13px/1.3 PmsIcons,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.2);white-space:nowrap;overflow:hidden';
         document.body.insertBefore(bar, document.body.firstChild);
     }
     const tick = () => {

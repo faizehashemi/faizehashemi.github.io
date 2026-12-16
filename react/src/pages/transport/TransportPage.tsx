@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -600,7 +601,7 @@ export default function TransportPage() {
                             <Button variant="outline" className="text-destructive" disabled={saving || !doc.version} onClick={() => void deleteDay()}>Delete day</Button></>}
                     </div>
                     {msg && <div className={cn('rounded-md border px-3 py-2 text-sm', msg.kind === 'ok' ? 'border-ok/40 bg-ok-soft text-ok' : 'border-destructive bg-destructive/10 text-destructive')}>{msg.text}</div>}
-                    {!loaded ? <p className="text-sm text-muted-foreground">Loading…</p>
+                    {!loaded ? <SkLines />
                         : !rows.length && !(writable && filter === 'sign')
                             ? <p className="text-sm text-muted-foreground">No transport list saved for this day.{canImport && <> <a className="text-primary underline" href={href('transport-import')}>Import one →</a></>}</p>
                             : <div className="grid gap-4">{filter === 'sign' ? signageTables() : allTable()}</div>}

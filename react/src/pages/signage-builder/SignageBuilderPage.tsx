@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Redo2, Trash2, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -333,7 +334,7 @@ export default function SignageBuilderPage({ start = 'board' }: { start?: 'board
         if (t) { try { await guard(A.deleteTemplate(t.id)); setTemplates(ts => ts.filter(x => x.id !== t.id)); } catch { /* the slide is gone; the template stays unused */ } }
     }
 
-    if (!S || !A) return <div className="mx-auto max-w-[2400px] p-4 text-sm text-muted-foreground">Loading…</div>;
+    if (!S || !A) return <SkPage />;
     const label = (x: Row) => (x.type === 'table' ? `Data table (${(x.columns || []).length} columns)` : x.type === 'image' ? 'Image' : `Text: ${String(x.text || '').slice(0, 24) || '(empty)'}`);
     const fonts = (S.FONTS as string[]).map(f => [f, f] as [string, string]);
     const set = (k: string, v: unknown, key = '') => change(d => { const t = d.elements.find((q: Row) => q.id === sel); if (t) t[k] = v; }, key || `${sel}.${k}`);

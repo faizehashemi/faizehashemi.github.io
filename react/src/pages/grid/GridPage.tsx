@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Minus, Plus, Printer, RefreshCw } from 'lucide-react';
@@ -79,7 +80,7 @@ export default function GridPage() {
 
             <div className="overflow-hidden rounded-xl border bg-card">
                 <div className="gridp max-h-[75vh] overflow-auto" style={{ ['--cellW' as any]: `${clamp(w, 80, 240)}px`, ['--cellH' as any]: `${clamp(h, 60, 200)}px`, ['--fs' as any]: `${clamp(f, 9, 20)}px` }}>
-                    {!M ? <p className="p-3 text-sm text-muted-foreground">Loading DB…</p> : !M.flist.length ? <p className="p-3">No rooms found for this building.</p> : (
+                    {!M ? <div className="p-3"><SkLines rows={10} /></div> : !M.flist.length ? <p className="p-3">No rooms found for this building.</p> : (
                         <div ref={mx} id="matrix" className="matrix" style={{ gridTemplateColumns: `repeat(${M.clist.length + 1}, max-content)` }}>
                             <div className="hcell corner">{M.building}</div>
                             {M.clist.map(c => <div key={c} className="hcell">{c}</div>)}

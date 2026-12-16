@@ -14,7 +14,7 @@
 * { box-sizing: border-box }
 
 body {
-    font: 14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    font: 14px/1.45 PmsIcons, system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
     background: var(--bg) url("../../../assets/pattern_gold_2x.png") repeat;
     background-size: 150px auto;
     margin: 15px;
@@ -30,13 +30,13 @@ body {
 .ok { color: var(--ok) }
 
 .st-layout { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 16px; align-items: start }
-.st-tabs { position: sticky; top: 72px; display: grid; gap: 2px; background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 6px; box-shadow: 0 6px 20px var(--shade) }
-.st-tabs a { padding: 8px 10px; border-radius: 8px; color: inherit; text-decoration: none; font-weight: 600 }
+.st-tabs { position: sticky; top: 72px; display: grid; gap: 2px; background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; padding: 6px; box-shadow: 0 6px 20px var(--shade) }
+.st-tabs a { padding: 8px 10px; border-radius: 4px; color: inherit; text-decoration: none; font-weight: 600 }
 .st-tabs a:hover { background: #fbf1d8 }
 .st-tabs a[aria-current="true"] { background: #f6e7bf; color: #7a5b13 }
 .st-main { display: grid; gap: 14px; min-width: 0 }
 
-.st-card { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 14px 16px; box-shadow: 0 6px 20px var(--shade); scroll-margin-top: 80px }
+.st-card { background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; padding: 14px 16px; box-shadow: 0 6px 20px var(--shade); scroll-margin-top: 80px }
 .st-card h2 { margin: 0 0 8px; font-size: 17px; color: #7a5b13 }
 .st-card.flash { animation: flash 1.2s ease }
 @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--gold) } 100% { box-shadow: 0 6px 20px var(--shade) } }
@@ -47,7 +47,7 @@ body {
 .ctl { display: flex; align-items: center; gap: 8px; flex: none }
 
 button, select, input[type=time], input[type=text], input[type=password] {
-    font: inherit; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 8px; background: #fffdf5; color: inherit;
+    font: inherit; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 4px; background: #fffdf5; color: inherit;
 }
 button { border-color: var(--gold); color: #7a5b13; cursor: pointer }
 button:hover { background: #fff6dd }
@@ -56,7 +56,7 @@ button.primary { background: var(--gold); color: #fff; font-weight: 700 }
 button.danger { border-color: #e6bcbc; color: var(--bad) }
 button.linkish { border: 0; background: none; padding: 4px; color: var(--muted); text-decoration: underline; font-size: 12px }
 
-.seg { display: inline-flex; border: 1px solid var(--gold); border-radius: 999px; overflow: hidden; gap: 0 }
+.seg { display: inline-flex; border: 1px solid var(--gold); border-radius: 4px; overflow: hidden; gap: 0 }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 12px; font-weight: 650; font-size: 13px }
 .seg button + button { border-left: 1px solid var(--gold) }
 .seg button[aria-pressed="true"] { background: var(--gold); color: #fff }
@@ -67,7 +67,7 @@ button.linkish { border: 0; background: none; padding: 4px; color: var(--muted);
 /* switch */
 .sw { position: relative; display: inline-block; width: 44px; height: 24px; cursor: pointer }
 .sw input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer }
-.sw i { position: absolute; inset: 0; border-radius: 999px; background: #d9cdb6; transition: background .15s }
+.sw i { position: absolute; inset: 0; border-radius: 4px; background: #d9cdb6; transition: background .15s }
 .sw i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .15s }
 .sw input:checked + i { background: #2f9e44 }
 .sw input:checked + i::after { transform: translateX(20px) }
@@ -81,24 +81,24 @@ button.linkish { border: 0; background: none; padding: 4px; color: var(--muted);
 .pw-meter { display: grid; gap: 4px }
 .pw-meter i { display: block; height: 6px; width: 0; border-radius: 3px; background: #c0392b; transition: width .2s, background .2s }
 .ci-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin: 4px 0 8px }
-.ci-cols fieldset { border: 1px solid #efe3cb; border-radius: 10px; padding: 6px 12px 10px; margin: 0; background: #fffdf7; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px }
+.ci-cols fieldset { border: 1px solid #efe3cb; border-radius: 4px; padding: 6px 12px 10px; margin: 0; background: #fffdf7; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px }
 .ci-cols legend { font-weight: 700; padding: 0 4px }
 .ci-cols label { display: flex; gap: 6px; align-items: center; font-size: 13px }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 6px }
 
 /* shortcuts */
 .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 14px; margin: 8px 0 }
-.key { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border: 1px solid #efe3cb; border-radius: 8px; background: #fffdf7 }
+.key { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 8px; border: 1px solid #efe3cb; border-radius: 4px; background: #fffdf7 }
 .key span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .key kbd { font: 11px ui-monospace, Consolas, monospace; color: var(--muted) }
-.key input { width: 44px; text-align: center; font: 700 14px ui-monospace, Consolas, monospace; text-transform: uppercase; padding: 4px; border: 1px solid var(--edge); border-radius: 6px; background: #fff; caret-color: transparent }
+.key input { width: 44px; text-align: center; font: 700 14px ui-monospace, Consolas, monospace; text-transform: uppercase; padding: 4px; border: 1px solid var(--edge); border-radius: 4px; background: #fff; caret-color: transparent }
 .key input:focus { outline: 2px solid var(--gold); background: #fff6dd }
 .key.clash { border-color: #e6bcbc; background: #fff1f1 }
 
-.filebtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--gold); border-radius: 8px; color: #7a5b13; background: #fffdf5; cursor: pointer }
+.filebtn { display: inline-block; padding: 6px 12px; border: 1px solid var(--gold); border-radius: 4px; color: #7a5b13; background: #fffdf5; cursor: pointer }
 .filebtn input { display: none }
 
-.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #2b1e15; color: #fff; padding: 8px 16px; border-radius: 999px; font-size: 13px; transition: opacity .2s, transform .2s; z-index: 50 }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #2b1e15; color: #fff; padding: 8px 16px; border-radius: 4px; font-size: 13px; transition: opacity .2s, transform .2s; z-index: 50 }
 .toast.show { opacity: 1; transform: translate(-50%, 0) }
 
 @media (max-width: 900px) {
@@ -118,34 +118,34 @@ button.linkish { border: 0; background: none; padding: 4px; color: var(--muted);
 .keys.off { opacity: .5 }
 
 /* quick links */
-.ql-now { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; margin: 6px 0 10px; border: 1px dashed var(--edge); border-radius: 10px; background: #fffdf7; min-height: 46px; align-items: center }
-.ql-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 2px; border: 1px solid var(--gold); border-radius: 999px; background: #fff }
+.ql-now { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; margin: 6px 0 10px; border: 1px dashed var(--edge); border-radius: 4px; background: #fffdf7; min-height: 46px; align-items: center }
+.ql-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 2px; border: 1px solid var(--gold); border-radius: 4px; background: #fff }
 .ql-chip b { padding: 0 6px; font-size: 13px }
-.ql-chip button { border: 0; background: none; padding: 3px 6px; font-size: 11px; border-radius: 999px }
+.ql-chip button { border: 0; background: none; padding: 3px 6px; font-size: 11px; border-radius: 4px }
 .ql-chip button:hover:not(:disabled) { background: #fbf1d8 }
 .ql-chip button:disabled { opacity: .25 }
 .ql-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px }
-.ql-pick fieldset { border: 1px solid #efe3cb; border-radius: 10px; padding: 6px 10px 8px; margin: 0; background: #fffdf7 }
+.ql-pick fieldset { border: 1px solid #efe3cb; border-radius: 4px; padding: 6px 10px 8px; margin: 0; background: #fffdf7 }
 .ql-pick legend { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 0 4px }
 .ql-pick .chk { display: flex; align-items: center; gap: 6px; padding: 3px 0; font-size: 13px; cursor: pointer }
 
 /* menu builder */
 .mb { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 8px 0 }
-.mb-g { border: 1px solid var(--edge); border-radius: 12px; background: #fffdf7; overflow: hidden }
+.mb-g { border: 1px solid var(--edge); border-radius: 4px; background: #fffdf7; overflow: hidden }
 .mb-gh { display: flex; gap: 4px; align-items: center; padding: 6px; background: #f6ecd2; border-bottom: 1px solid var(--edge) }
-.mb-gh input { flex: 1; min-width: 0; font: inherit; font-weight: 800; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: #7a5b13 }
+.mb-gh input { flex: 1; min-width: 0; font: inherit; font-weight: 800; padding: 6px 8px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #7a5b13 }
 .mb-gh input:hover, .mb-gh input:focus { border-color: var(--edge); background: #fff }
-.mb button { border: 1px solid var(--edge); background: #fff; border-radius: 6px; padding: 3px 7px; font-size: 11px; cursor: pointer }
+.mb button { border: 1px solid var(--edge); background: #fff; border-radius: 4px; padding: 3px 7px; font-size: 11px; cursor: pointer }
 .mb button:disabled { opacity: .3; cursor: default }
 .mb ul { list-style: none; margin: 0; padding: 6px; display: grid; gap: 4px }
-.mb li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 92px auto; gap: 4px; align-items: center; padding: 4px 6px; border-radius: 8px; background: #fff; border: 1px solid #f0e6d2 }
+.mb li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 92px auto; gap: 4px; align-items: center; padding: 4px 6px; border-radius: 4px; background: #fff; border: 1px solid #f0e6d2 }
 .mb-pl { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .mb-pl small { color: var(--muted); font-weight: 500 }
-.mb li select { font: inherit; font-size: 11px; padding: 2px; border: 1px solid var(--edge); border-radius: 6px; background: #fff; min-width: 0 }
+.mb li select { font: inherit; font-size: 11px; padding: 2px; border: 1px solid var(--edge); border-radius: 4px; background: #fff; min-width: 0 }
 .mb li.mb-empty { display: block; color: var(--muted); font-size: 12px; background: none; border-style: dashed }
 .mb-add { display: flex; gap: 8px; margin: 4px 0 10px }
-.mb-add input { flex: 1; max-width: 320px; font: inherit; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px }
+.mb-add input { flex: 1; max-width: 320px; font: inherit; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 4px }
 .mb-pool h3 { margin: 6px 0; font-size: 13px; color: var(--muted) }
 .mb-pool > div { display: flex; flex-wrap: wrap; gap: 6px }
-.mb-chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 4px 3px 10px; border: 1px dashed var(--gold); border-radius: 999px; background: #fff; font-size: 13px; font-weight: 600 }
-.mb-chip select { font: inherit; font-size: 11px; border: 1px solid var(--edge); border-radius: 999px; padding: 2px 4px; background: #fffdf7 }
+.mb-chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 4px 3px 10px; border: 1px dashed var(--gold); border-radius: 4px; background: #fff; font-size: 13px; font-weight: 600 }
+.mb-chip select { font: inherit; font-size: 11px; border: 1px solid var(--edge); border-radius: 4px; padding: 2px 4px; background: #fffdf7 }

@@ -229,7 +229,7 @@ async function route() {
         opened = true;
     } catch (err) {
         console.error(err);
-        outlet.innerHTML = `<div style="max-width:720px;margin:40px auto;padding:16px;border:1px solid #e6bcbc;background:#fff1f1;border-radius:12px;font:14px system-ui">
+        outlet.innerHTML = `<div style="max-width:720px;margin:40px auto;padding:16px;border:1px solid #e6bcbc;background:#fff1f1;border-radius:12px;font:14px PmsIcons,system-ui">
             <b>Could not open “${view.title}”.</b><br>${String(err && err.message || err)}</div>`;
     } finally {
         if (seq === routeSeq) { outlet.removeAttribute('aria-busy'); outlet.style.minHeight = ''; }

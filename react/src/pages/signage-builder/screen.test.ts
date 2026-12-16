@@ -28,6 +28,8 @@ describe('notice screens', () => {
             { id: 'd', kind: 'image', media: [], on: true },          // no file: skipped
             { id: 'e', kind: 'notice', on: false },
         ] };
+        // a design slide has no file of its own: it plays all the same
+        expect(playing({ slides: [{ id: 'd', kind: 'design', on: true, design: {} }, { id: 'e', kind: 'image', on: true, media: [] }] } as any, at('12:30')).map((x: any) => x.id)).toEqual(['d']);
         expect(playing(cfg, at('12:30')).map((s: any) => s.id)).toEqual(['a', 'b']);
         expect(playing(cfg, at('10:00')).map((s: any) => s.id)).toEqual(['a']);
         expect(playing(cfg, at('20:00')).map((s: any) => s.id)).toEqual(['c']);

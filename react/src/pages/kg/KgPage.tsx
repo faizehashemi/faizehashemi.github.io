@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -240,7 +241,7 @@ export default function KgPage() {
                                     <Button variant="ghost" size="icon" className="size-8" title={`Archive ${name} — keeps the record, hides them from assignment`} aria-label={`Archive ${name}`} onClick={() => void archive(name)}><Archive className="size-4" /></Button>
                                 </div>
                             );
-                        }) : <p className="p-3 text-center text-muted-foreground">{loaded ? 'No names yet — add the first one below.' : 'Loading…'}</p>}
+                        }) : <p className="p-3 text-center text-muted-foreground">{loaded ? 'No names yet — add the first one below.' : <SkLines />}</p>}
                     </div>
                     {archived.length > 0 && (
                         <details className="rounded-lg border bg-white p-2.5"><summary className="cursor-pointer text-sm font-semibold">Archived <Badge variant="secondary">{archived.length}</Badge></summary>

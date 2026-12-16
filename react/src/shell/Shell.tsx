@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -183,7 +184,7 @@ function PageFrame({ r, deps }: { r: Route; deps: ShellDeps }) {
             <PmsProvider ctx={ctx}>
                 <div className="pms-react">
                     <Failsafe title={view.title} onError={() => done(false)}>
-                        <Suspense fallback={null}><Mounted onMounted={() => done(true)}><Page /></Mounted></Suspense>
+                        <Suspense fallback={<SkPage />}><Mounted onMounted={() => done(true)}><Page /></Mounted></Suspense>
                     </Failsafe>
                 </div>
             </PmsProvider>
@@ -198,7 +199,7 @@ function Mounted({ onMounted, children }: { onMounted: () => void; children: Rea
 }
 
 const failBox = (title: string, err: unknown) => (
-    <div style={{ maxWidth: 720, margin: '40px auto', padding: 16, border: '1px solid #e6bcbc', background: '#fff1f1', borderRadius: 12, font: '14px system-ui' }}>
+    <div style={{ maxWidth: 720, margin: '40px auto', padding: 16, border: '1px solid #e6bcbc', background: '#fff1f1', borderRadius: 12, font: '14px PmsIcons,system-ui' }}>
         <b>Could not open “{title}”.</b><br />{String((err as Error)?.message || err)}
     </div>
 );
@@ -214,7 +215,7 @@ function reloadForNewBuild(err: unknown) {
     location.reload();
     return true;
 }
-const updating = <div style={{ maxWidth: 720, margin: '40px auto', padding: 16, font: '14px system-ui', textAlign: 'center' }}>Updating to the new version…</div>;
+const updating = <div style={{ maxWidth: 720, margin: '40px auto', padding: 16, font: '14px PmsIcons,system-ui', textAlign: 'center' }}>Updating to the new version…</div>;
 
 class Failsafe extends Component<{ title: string; onError: () => void; children: ReactNode }, { err: unknown; reloading: boolean }> {
     state = { err: null as unknown, reloading: false };

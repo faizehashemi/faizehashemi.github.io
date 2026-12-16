@@ -1,3 +1,4 @@
+import { SkLines, SkCards } from '@/components/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Plus, Search } from 'lucide-react';
@@ -73,7 +74,7 @@ export default function LostFoundPage() {
                 {(q || day || st !== 'all') && <Button variant="ghost" onClick={() => { setQ(''); setDay(''); setSt('all'); }}>Clear</Button>}
             </div>
             {list.isError && <p className="text-sm text-destructive">{String((list.error as Error)?.message || list.error)}</p>}
-            {list.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : shown.length ? (
+            {list.isLoading ? <SkCards /> : shown.length ? (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                     {shown.map(x => (
                         <button key={x.id} type="button" onClick={() => setView(x.id)} className={cn('flex gap-3 rounded-2xl border bg-card p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md', x.status === 'returned' && 'opacity-75')}>
@@ -168,7 +169,7 @@ function ItemView({ id, cloud, guard, canEdit, onClose, onEdit, onChanged }: { i
     return (
         <Dialog open onOpenChange={o => { if (!o) onClose(); }}>
             <DialogContent className="flex max-h-[92vh] max-w-2xl flex-col">
-                {!it ? <p className="text-sm">{err || 'Loading…'}</p> : <>
+                {!it ? (err ? <p className="text-sm text-destructive">{err}</p> : <SkLines />) : <>
                     <DialogHeader><DialogTitle className="font-serif text-2xl">{it.item}</DialogTitle>
                         <DialogDescription className="flex flex-wrap items-center gap-2"><span className="font-mono">{it.ref}</span><StatusBadge s={it.status} /><span>{STATUS[it.status as Status]?.sub}</span></DialogDescription></DialogHeader>
                     <div className="grid min-h-0 gap-4 overflow-y-auto pr-1">

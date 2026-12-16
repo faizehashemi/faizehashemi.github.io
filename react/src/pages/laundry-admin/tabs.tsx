@@ -308,7 +308,7 @@ export function personBillsHtml(people: Row[], bills: Row[], from: string, to: s
             <tfoot><tr><th>Total</th><th>${total}</th></tr></tfoot></table></section>`;
     }).join('');
     return `<!doctype html><html><head><meta charset="utf-8"><title>Staff laundry ${from} to ${to}</title><style>
-        @page{size:A5;margin:10mm} body{font:13px system-ui,sans-serif;color:#111;margin:0}
+        @page{size:A5;margin:10mm} body{font:13px PmsIcons,system-ui,sans-serif;color:#111;margin:0}
         .pb{page-break-after:always} .pb:last-child{page-break-after:auto} h1{font-size:20px;margin:0 0 2px} .sub{margin:0 0 4px;color:#444}
         table{width:100%;border-collapse:collapse;margin-top:8px} th,td{border:1px solid #333;padding:5px 8px;text-align:left} td:last-child,th:last-child{text-align:right;width:30%}
         thead th{background:#eee} tfoot th{font-size:15px}</style></head><body>${pages}</body></html>`;

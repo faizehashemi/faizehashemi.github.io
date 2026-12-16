@@ -1,3 +1,4 @@
+import { SkCards } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -109,7 +110,7 @@ export default function ServicesPage() {
                 <label className="ml-auto flex items-center gap-2 text-sm"><input type="checkbox" checked={sound} onChange={e => { setSound(e.target.checked); try { localStorage.setItem('pms_svc_sound', e.target.checked ? '1' : '0'); } catch { /* not kept */ } }} />🔔 Chime on new requests</label>
             </div>
             {err && <p className="text-sm text-destructive">{err}</p>}
-            {!list ? <p className="text-sm text-muted-foreground">Loading…</p> : !shown.length ? <Card className="p-8 text-center text-muted-foreground">{kind === 'feedback' ? 'No feedback in these days.' : show === 'open' ? '🎉 Nothing waiting — every request is handled.' : 'No requests in these days.'}</Card> :
+            {!list ? <SkCards /> : !shown.length ? <Card className="p-8 text-center text-muted-foreground">{kind === 'feedback' ? 'No feedback in these days.' : show === 'open' ? '🎉 Nothing waiting — every request is handled.' : 'No requests in these days.'}</Card> :
             <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{shown.map(x => {
                 const K = KIND[x.kind] || KIND.maintenance, fb = isFb(x), late = !fb && x.status === 'new' && mins(x.created_at) >= 10;
                 return <Card key={x.id} className={cn('gap-2 border-l-[6px] p-4', K.tone, x.status === 'new' && 'shadow-md shadow-red-500/10', late && 'ring-2 ring-red-400')}>

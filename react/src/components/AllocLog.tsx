@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useCallback, useEffect, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,7 @@ export function AllocLog() {
                 <p className="text-sm text-muted-foreground">Every “Write building” and “Apply allocations” made here, newest first, for every desk. <b>Undo</b> puts back each slip's building and rooms as they were — except slips changed since then, which are left alone and listed.</p></div>
             {msg && <p role="status" className="text-sm font-semibold text-ok">{msg}</p>}
             {error ? <p className="text-sm text-muted-foreground">{error}</p>
-                : log === null ? <p className="text-sm text-muted-foreground">Loading…</p>
+                : log === null ? <SkLines />
                 : log.length ? log.map(e => (
                     <details key={e.id} className={`rounded-lg border bg-white ${e.undone_at ? 'opacity-60' : ''}`}>
                         <summary className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-2.5 text-sm">

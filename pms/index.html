@@ -39,11 +39,13 @@
         /* no scrollbars anywhere (pages still scroll by wheel, touch, keys and drag); with none shown there is no width change between short and long pages */
         html, * { scrollbar-width: none; -ms-overflow-style: none; }
         *::-webkit-scrollbar { display: none; width: 0; height: 0; }
-        /* the site's typeface: EB Garamond, a variable font — any weight from 400 to 800 (Rockwell Extra Bold stays a print option on the bus sheets) */
+        /* the interface is in Segoe UI (the system's own font where there is none); EB Garamond, a variable font, is for what is printed */
         @font-face { font-family: "EB Garamond"; src: url("assets/fonts/EBGaramond-Variable.ttf") format("truetype"); font-weight: 400 800; font-style: normal; font-display: swap; }
         @font-face { font-family: "EB Garamond"; src: url("assets/fonts/EBGaramond-Italic-Variable.ttf") format("truetype"); font-weight: 400 800; font-style: italic; font-display: swap; }
-        body, input, select, textarea, button { font-family: "EB Garamond", Garamond, Georgia, serif; }
-        body { font-weight: 500; font-size-adjust: 0.5; }   /* a touch heavier and larger than Garamond's small default, so text stays dark and easy to read */
+        body, input, select, textarea, button { font-family: PmsIcons, "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+        @media print { body, input, select, textarea, button { font-family: "EB Garamond", Garamond, Georgia, serif; } }   /* what a page prints keeps the old typeface */
+        body { font-weight: 400; font-size: 15px; -webkit-font-smoothing: antialiased; }
+        @media print { body { font-weight: 500; font-size: 16px; font-size-adjust: 0.5; } }
         body { margin: 0 !important; }
         #view { padding: 8px; box-sizing: border-box; }
         #view[data-view="home"], #view[data-view="laundry"], #view[data-view="login"] { padding: 0; }
@@ -51,14 +53,15 @@
         body { background: #f7efe1 url("assets/pattern_gold_2x.png") repeat; background-size: 150px auto; }
     </style>
     <!-- after each page's own stylesheet (the router inserts those before this one) -->
+    <link rel="stylesheet" href="app/core/icons.css" data-shell>
     <link rel="stylesheet" href="app/core/responsive.css" id="responsive-css" data-shell>
     <!-- page loader (app/core/loader.js) -->
     <link rel="stylesheet" href="app/core/loader.css" data-shell>
-    <link rel="preload" href="assets/fonts/EBGaramond-Variable.ttf" as="font" type="font/ttf" crossorigin>
+    <link rel="preload" href="assets/fonts/pms-icons-1.woff" as="font" type="font/woff" crossorigin>
 </head>
 <body>
     <site-nav data-shell></site-nav>
-    <div id="view" data-shell></div>
+    <div id="view" data-shell><div class="sk-page" role="status" aria-label="Loading"><i class="sk" style="width:240px;height:28px"></i><div class="sk-tiles"><i class="sk" style="height:84px"></i><i class="sk" style="height:84px"></i><i class="sk" style="height:84px"></i><i class="sk" style="height:84px"></i></div><div class="sk-panel"><i class="sk" style="height:16px"></i><i class="sk" style="height:16px;width:92%"></i><i class="sk" style="height:16px;width:96%"></i><i class="sk" style="height:16px;width:88%"></i><i class="sk" style="height:16px;width:94%"></i></div></div></div>
     <script type="module" src="app/main.js"></script>
 </body>
 </html>

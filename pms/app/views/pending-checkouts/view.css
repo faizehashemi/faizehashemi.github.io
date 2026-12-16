@@ -18,7 +18,7 @@
 * { box-sizing: border-box }
 
 body {
-    font: 14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    font: 14px/1.45 PmsIcons, system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
     background: var(--bg) url("../../../assets/pattern_gold_2x.png") repeat;
     background-size: 150px auto;
     margin: 15px;
@@ -35,7 +35,7 @@ body {
 .wipe {
     padding: 12px 14px;
     border: 2px solid #e0a100;
-    border-radius: 12px;
+    border-radius: 4px;
     background: #fff4d6;
     color: #6b4a00;
 }
@@ -43,7 +43,7 @@ body {
 .card {
     background: var(--panel);
     border: 1px solid var(--edge);
-    border-radius: 12px;
+    border-radius: 4px;
     padding: 14px;
     box-shadow: 0 6px 20px var(--shade);
     min-width: 0;
@@ -53,7 +53,7 @@ body {
 button {
     padding: 6px 12px;
     border: 1px solid var(--gold);
-    border-radius: 8px;
+    border-radius: 4px;
     background: #fffdf5;
     color: #7a5b13;
     font: inherit;
@@ -64,7 +64,7 @@ button:hover { background: #fff6dd }
 .drop {
     display: flex; align-items: center; justify-content: center; gap: 10px;
     min-height: 90px; padding: 14px;
-    border: 2px dashed var(--edge2); border-radius: 12px;
+    border: 2px dashed var(--edge2); border-radius: 4px;
     background: #fffdf7; cursor: pointer; text-align: center;
 }
 .drop.over { border-color: var(--gold); background: #fff6dd }
@@ -72,7 +72,7 @@ button:hover { background: #fff6dd }
 
 .pill {
     display: inline-flex; align-items: center; gap: 6px;
-    padding: 3px 10px; border-radius: 999px; font-size: 12px;
+    padding: 3px 10px; border-radius: 4px; font-size: 12px;
     border: 1px solid var(--edge); background: #fffdf7;
 }
 .pill.ok { background: #eef7ef; color: var(--ok); border-color: #bfe3c6 }
@@ -88,18 +88,18 @@ details ul { margin: 6px 0 0 18px; max-height: 220px; overflow: auto; font-size:
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-right: auto }
 .tabs button[aria-selected="true"] { background: var(--gold); color: #fff; font-weight: 700 }
 .tabs button .n { font-variant-numeric: tabular-nums; opacity: .85 }
-#search { padding: 6px 10px; border: 1px solid var(--edge2); border-radius: 8px; font: inherit; min-width: 220px; background: #fff }
+#search { padding: 6px 10px; border: 1px solid var(--edge2); border-radius: 4px; font: inherit; min-width: 220px; background: #fff }
 
-.note { padding: 10px 12px; border: 1px solid #f3d984; border-radius: 10px; background: #fff8e6; margin: 0 0 10px }
+.note { padding: 10px 12px; border: 1px solid #f3d984; border-radius: 4px; background: #fff8e6; margin: 0 0 10px }
 
 /* zero-advance rooms by building */
 #byBuilding { display: grid; gap: 8px; margin-bottom: 12px }
 #byBuilding:empty { display: none }
-.bld { padding: 10px 12px; border: 1px solid var(--hot-edge); border-radius: 10px; background: #fff7f7 }
+.bld { padding: 10px 12px; border: 1px solid var(--hot-edge); border-radius: 4px; background: #fff7f7 }
 .bld h4 { margin: 0 0 6px; font-size: 15px; letter-spacing: .3px }
 .bld h4 .muted { font-weight: 400; font-size: 12px }
 
-.table-wrap { overflow: auto; max-height: 640px; border: 1px solid var(--edge); border-radius: 10px }
+.table-wrap { overflow: auto; max-height: 640px; border: 1px solid var(--edge); border-radius: 4px }
 table { width: 100%; border-collapse: collapse; background: #fff }
 th, td { border-bottom: 1px solid var(--edge); padding: 6px 8px; text-align: left; vertical-align: top; font-size: 13px }
 th { background: #f6ecd6; position: sticky; top: 0; z-index: 1; white-space: nowrap }
@@ -114,7 +114,7 @@ td a { color: #7a5b13 }
 .stay .b { font-weight: 700; letter-spacing: .3px; margin-right: 4px }
 .room {
     display: inline-block; margin: 2px 3px 2px 0; padding: 1px 8px;
-    border: 1px solid var(--edge2); border-radius: 6px; background: #fffdf7;
+    border: 1px solid var(--edge2); border-radius: 4px; background: #fffdf7;
     font-weight: 600; font-variant-numeric: tabular-nums;
 }
 .room.hot { background: var(--hot); border-color: var(--hot-edge); color: #7f1d1d }
@@ -122,7 +122,7 @@ td a { color: #7a5b13 }
 .flag { display: inline-block; color: var(--warn); font-size: 12px }
 .none { color: var(--bad); font-weight: 600 }
 
-.due { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 999px; margin-left: 4px }
+.due { font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 4px; margin-left: 4px }
 .due.past { background: #eee; color: #555 }
 .due.today { background: #fde2e2; color: #7f1d1d }
 .due.soon { background: #fff4d6; color: #6b4a00 }

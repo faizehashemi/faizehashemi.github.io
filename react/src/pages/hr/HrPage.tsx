@@ -1,3 +1,4 @@
+import { SkPage, SkLines } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -57,7 +58,7 @@ export default function HrPage() {
     };
     useEffect(() => { void load(); }, [siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { void loadRange(); const t = setInterval(() => { if (document.visibilityState === 'visible') void loadRange(); }, 60000); return () => clearInterval(t); }, [siteId, range.from, range.to]);   // eslint-disable-line react-hooks/exhaustive-deps
-    if (!D) return <div className="p-6 text-sm text-muted-foreground">{err || 'Loading HRM…'}</div>;
+    if (!D) return err ? <div className="p-6 text-sm text-destructive">{err}</div> : <SkPage />;
     // departments: in the order of Settings → Departments (the HR list's order), then any others A–Z, then "no department"
     const order: string[] = Array.isArray(D.settings?.depts) ? D.settings.depts : [];
     const rank = (d: string) => { const i = order.findIndex(o => o.toLowerCase() === d.toLowerCase()); return i >= 0 ? i : d ? 500 : 999; };
@@ -207,7 +208,7 @@ function Staff(c: Ctx) {
             {pin && <Dialog open onOpenChange={() => setPin(null)}><DialogContent className="max-w-sm text-center">
                 <DialogHeader><DialogTitle>PIN for {pin.s.name}</DialogTitle><DialogDescription>Shown only now — write it on their card. They type it on the check-in page.</DialogDescription></DialogHeader>
                 <div className="font-mono text-6xl font-black tracking-[0.3em]">{pin.pin}</div>
-                <Button variant="outline" onClick={() => { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<html><body style="font-family:system-ui;text-align:center;padding:30px"><div style="border:3px solid #000;border-radius:16px;padding:20px;display:inline-block;min-width:280px">${pin.s.photo ? `<img src="${pin.s.photo}" style="width:120px;height:120px;border-radius:50%;object-fit:cover">` : ''}<h2>${pin.s.name}</h2>${pin.s.name_local ? `<h3>${pin.s.name_local}</h3>` : ''}<p>হাজিরা নম্বর · Attendance PIN</p><div style="font-size:64px;font-weight:900;letter-spacing:12px">${pin.pin}</div></div><script>print()<\/script></body></html>`); w.document.close(); }}>🖨 Print card</Button>
+                <Button variant="outline" onClick={() => { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<html><body style="font-family:PmsIcons,system-ui;text-align:center;padding:30px"><div style="border:3px solid #000;border-radius:16px;padding:20px;display:inline-block;min-width:280px">${pin.s.photo ? `<img src="${pin.s.photo}" style="width:120px;height:120px;border-radius:50%;object-fit:cover">` : ''}<h2>${pin.s.name}</h2>${pin.s.name_local ? `<h3>${pin.s.name_local}</h3>` : ''}<p>হাজিরা নম্বর · Attendance PIN</p><div style="font-size:64px;font-weight:900;letter-spacing:12px">${pin.pin}</div></div><script>print()<\/script></body></html>`); w.document.close(); }}>🖨 Print card</Button>
             </DialogContent></Dialog>}
         </div>
     );
@@ -607,7 +608,7 @@ function RoomLogs(c: Ctx) {
             <div className="flex flex-wrap gap-2"><Kpi v={list.length} l="Rooms cleaned" /><Kpi v={rated.length ? (rated.reduce((n, l) => n + l.rating, 0) / rated.length).toFixed(1) + ' ⭐' : '—'} l={`Guest rating (${rated.length})`} /><Kpi v={list.filter(l => l.has_sign).length} l="Signed by the guest" />
                 <Kpi v={list.filter(l => l.rating && l.rating <= 2).length} l="Unhappy guests" tone="border-red-300" /></div>
             {err && <p className="text-sm text-destructive">{err}</p>}
-            {!logs ? <p className="text-sm text-muted-foreground">Loading…</p> : !list.length ? <p className="text-sm text-muted-foreground">No rooms logged in these dates. Housekeeping staff log rooms on the check-in page / HRM app (🧹 Room cleaning log).</p> :
+            {!logs ? <SkLines /> : !list.length ? <p className="text-sm text-muted-foreground">No rooms logged in these dates. Housekeeping staff log rooms on the check-in page / HRM app (🧹 Room cleaning log).</p> :
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left"><tr><th className="p-2">Time</th><th className="p-2">Room</th><th className="p-2">By</th><th className="p-2">Done</th><th className="p-2">Guest</th><th className="p-2">Feedback</th><th className="p-2"></th></tr></thead>
                 <tbody>{c.groups(list, l => who(l.staff_id)).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={7}>{g.items.length} rooms</DeptRow>, ...g.items.map(l => <tr key={l.id} className={cn('border-t', l.rating && l.rating <= 2 && 'bg-red-50 dark:bg-red-950/30')}>
@@ -634,7 +635,7 @@ function Access(c: Ctx) {
     const [A, setA] = useState<Row | null>(null), [err, setErr] = useState(''), [edit, setEdit] = useState<Row | null>(null);
     const load = () => c.api('GET', `/api/hr/access?site=${c.siteId}`).then(setA, (e: any) => setErr(e.message));
     useEffect(() => { void load(); }, [c.siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
-    if (!A) return <p className="text-sm text-muted-foreground">{err || 'Loading…'}</p>;
+    if (!A) return err ? <p className="text-sm text-destructive">{err}</p> : <SkLines />;
     const row = (id: number) => A.access.find((x: Row) => x.desk_id === id);
     const permsOf = (d: Row) => { const r = row(d.id); if (d.role === 'admin') return A.perms; if (!r) return d.role === 'viewer' ? A.roles.viewer : A.perms.filter((x: string) => x !== 'access'); return r.role === 'custom' ? r.perms : A.roles[r.role] || []; };
     const allDepts = [...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean) as string[];
@@ -734,7 +735,7 @@ function PublicLink({ siteId, big }: { siteId: string; big?: boolean }) {
         const draw = () => { const q = (window as any).qrcode(0, 'M'); q.addData(url); q.make(); setSvg(q.createSvgTag({ cellSize: 6, margin: 2 })); };
         if ((window as any).qrcode) draw(); else { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; s.onload = draw; document.head.appendChild(s); }
     }, [big, url]);
-    const poster = () => { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<html><body style="font-family:system-ui;text-align:center;padding:40px"><h1 style="font-size:48px;margin:0">হাজিরা · Attendance</h1><p style="font-size:24px">ফোনের ক্যামেরা দিয়ে স্ক্যান করুন<br>Scan with your phone camera</p><div style="display:inline-block;transform:scale(1.6);margin:60px">${svg}</div><p style="font-size:22px">১. আপনার নম্বর দিন · Type your number<br>২. ক্যামেরার দিকে তাকান, পলক ফেলুন · Look and blink<br>৩. কাজের তালিকা দেখুন · See your tasks</p><p style="font-size:14px;color:#555">${url}</p><script>setTimeout(()=>print(),400)<\/script></body></html>`); w.document.close(); };
+    const poster = () => { const w = window.open('', '_blank'); if (!w) return; w.document.write(`<html><body style="font-family:PmsIcons,system-ui;text-align:center;padding:40px"><h1 style="font-size:48px;margin:0">হাজিরা · Attendance</h1><p style="font-size:24px">ফোনের ক্যামেরা দিয়ে স্ক্যান করুন<br>Scan with your phone camera</p><div style="display:inline-block;transform:scale(1.6);margin:60px">${svg}</div><p style="font-size:22px">১. আপনার নম্বর দিন · Type your number<br>২. ক্যামেরার দিকে তাকান, পলক ফেলুন · Look and blink<br>৩. কাজের তালিকা দেখুন · See your tasks</p><p style="font-size:14px;color:#555">${url}</p><script>setTimeout(()=>print(),400)<\/script></body></html>`); w.document.close(); };
     if (!big) return <a className="rounded-lg border bg-card px-3 py-2 text-sm font-semibold hover:border-gold" href={url} target="_blank" rel="noopener">📱 Staff check-in page ↗</a>;
     return <div className="grid justify-items-start gap-2"><a className="break-all text-sm text-primary underline" href={url} target="_blank" rel="noopener">{url}</a>
         <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => void navigator.clipboard.writeText(url)}>Copy link</Button>{svg && <Button size="sm" variant="outline" onClick={poster}>🖨 Print QR poster</Button>}</div>

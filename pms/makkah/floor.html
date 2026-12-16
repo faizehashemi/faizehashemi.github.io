@@ -27,6 +27,7 @@
     <div id="diag"></div>
     <script nomodule>document.getElementById('diag').innerHTML = 'This TV browser is too old for the screen. Open it in an up-to-date browser (Chrome 90 or later).';</script>
     <script type="module">
+        import { autoReload } from '../app/core/auto-reload.js';
         import { API_URL } from '../app/config.js';
         import { floorCss, FLOOR_SCREEN, FLOOR_W, FLOOR_H, defaultFloor, floorHtml, floorPlaying, floorClock, upgradeFloor, menuDay } from '../app/core/floor.js';
 
@@ -103,6 +104,7 @@
             addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data?.floorSlide) return; menu = e.data.menu || null; void show(e.data.floorSlide, false); });
             parent.postMessage({ floorReady: true }, location.origin);
         } else { await load(); setInterval(load, 60000); void next(); }
+        autoReload();   // a new website build: this screen reloads itself
     </script>
 </body>
 </html>

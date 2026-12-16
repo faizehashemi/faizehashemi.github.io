@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -41,7 +42,7 @@ export default function ChangelogPage() {
     }, [data, q]);
 
     if (failed) return <p className="p-6 text-destructive">Could not load the change log.</p>;
-    if (!data || !view) return <p className="p-6 text-muted-foreground">Loading…</p>;
+    if (!data || !view) return <SkLines />;
     const { FEATURES, CHANGES, DEPLOYS } = data, { rows, days } = view;
 
     let body: React.ReactNode;

@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ClipboardCopy, Share2 } from 'lucide-react';
@@ -105,7 +106,7 @@ function DayBlock({ label, day, writable }: { label: string; day: string; writab
     const all = (share: boolean) => { const models = cards.map(c => c.r.model as Model).filter(m => m.rows.length); if (models.length) void output('all', drawAll(models, `TOSHA SUMMARY · ${t.sheetDate(day)}`), `tosha-${day}.png`, 'Tosha summary', share); };
 
     if (q.isError) return <section className="grid gap-3"><h2 className="text-xl font-bold text-primary">{label}</h2><p className="text-destructive">Could not load the transport lists.</p></section>;
-    if (!state) return <section className="grid gap-3"><h2 className="text-xl font-bold text-primary">{label}</h2><p className="text-muted-foreground">Loading…</p></section>;
+    if (!state) return <section className="grid gap-3"><h2 className="text-xl font-bold text-primary">{label}</h2><SkLines /></section>;
     const ro = !writable;
     return (
         <section className="grid gap-3">

@@ -1,3 +1,4 @@
+import { SkPage, SkLines } from '@/components/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
@@ -34,7 +35,7 @@ function RoomsPanel({ name, days, load }: { name: string; days: string[]; load: 
     const [b, setB] = useState<BuildingOut | null>(null);
     const D = days.length;
     useEffect(() => { setB(null); const t = setTimeout(() => setB(load(name)), 30); return () => clearTimeout(t); }, [name, load]);
-    if (!b) return <p className="p-3 text-sm text-muted-foreground">Loading rooms…</p>;
+    if (!b) return <SkPage />;
     const floors = [...new Set(b.rooms.map(r => r.floor))];
     return (
         <div className="overflow-x-auto">
@@ -122,7 +123,7 @@ export default function OccupancyPage() {
                 </div>
             </header>
 
-            {!M && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {!M && <SkLines />}
             {M && (() => {
                 const { days, blds, total } = M, D = days.length;
                 const usedN = sum(total.used), capN = sum(total.capN);

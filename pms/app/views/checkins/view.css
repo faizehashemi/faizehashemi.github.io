@@ -27,7 +27,7 @@
         }
 
         body {
-            font: 14px/1.45 system-ui,-apple-system, Segoe UI, Roboto, Arial, sans-serif;
+            font: 14px/1.45 PmsIcons, system-ui,-apple-system, Segoe UI, Roboto, Arial, sans-serif;
             background: #f7efe1 url("../../../assets/pattern_gold_2x.png") repeat;
             background-size: 150px auto;
             margin: 15px;
@@ -42,7 +42,7 @@
 
         header.hero {
             background: linear-gradient(0deg, color-mix(in oklab, var(--accent) 18%, transparent) 0%, color-mix(in oklab, var(--accent) 10%, transparent) 100%);
-            border-radius: 16px;
+            border-radius: 4px;
             padding: 14px;
             box-shadow: var(--shadow);
             border: 1px solid var(--border);
@@ -106,7 +106,7 @@
 
         input[type="date"], input[type="time"], select {
             border: 1px solid var(--border);
-            border-radius: 10px;
+            border-radius: 4px;
             padding: 8px 10px;
             background: #fffdf5;
             color: var(--ink);
@@ -115,7 +115,7 @@
         button {
             padding: 8px 12px;
             border: 1px solid var(--border);
-            border-radius: 10px;
+            border-radius: 4px;
             background: var(--card);
             color: var(--ink);
             cursor: pointer;
@@ -144,7 +144,7 @@
         .chip {
             border: 1px solid var(--border);
             background: var(--card);
-            border-radius: 999px;
+            border-radius: 4px;
             padding: 6px 10px;
             font-size: 13px;
             color: var(--ink);
@@ -165,7 +165,7 @@
         .panel {
             background: var(--card);
             border: 1px solid var(--border);
-            border-radius: 14px;
+            border-radius: 4px;
             padding: 12px;
             box-shadow: var(--shadow);
         }
@@ -242,7 +242,7 @@
             justify-content: center;
             padding: 6px 10px;
             border: 1px solid var(--border);
-            border-radius: 10px;
+            border-radius: 4px;
             background: var(--card);
             color: var(--ink);
             text-decoration: none;
@@ -271,7 +271,7 @@ table.no-open th:last-child, table.no-open td:last-child { display: none; }
 .toolbar button[hidden] { display: none !important; }
 
 /* split view: one table body per source / destination */
-.split-tick { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; padding: 8px 10px; border: 1px solid #e3d2b1; border-radius: 10px; background: #fff; cursor: pointer; white-space: nowrap; }
+.split-tick { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; padding: 8px 10px; border: 1px solid #e3d2b1; border-radius: 4px; background: #fff; cursor: pointer; white-space: nowrap; }
 .split-tick input { width: 18px; height: 18px; }
 tbody.split-part tr.split-title td { background: #f3e6ca; font-weight: 800; font-size: 15px; padding: 10px 12px; color: #6b4e0f; border-top: 3px solid #d4af37; }
 tbody.split-part tr.split-title td small { font-weight: 600; color: #3d3226; margin-left: 8px; font-size: 12px; }
@@ -279,12 +279,12 @@ tbody.split-part tr.split-cols th { background: #fbf4e4; font-size: 12px; }
 tbody.split-part tr.split-empty td { color: #3d3226; font-style: italic; }
 
 /* delayed departure badge (core/stay.js) */
-.badge-delay { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; vertical-align: middle; }
+.badge-delay { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 4px; background: #c0392b; color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; vertical-align: middle; }
 
 /* live flight status column (core/flights.js) */
 td.fl { min-width: 150px; }
 td.fl .fl-code { display: block; font-size: 12px; letter-spacing: .02em; }
-.fl-st { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: #eef1f5; color: #3b4656; }
+.fl-st { display: inline-block; margin-top: 2px; padding: 1px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: #eef1f5; color: #3b4656; }
 .fl-st.air { background: #e2f0fb; color: #1d5f8a; }
 .fl-st.ok { background: #e3f4ea; color: #1f6f43; }
 .fl-st.warn { background: #fff1d6; color: #8a5a00; }
@@ -322,12 +322,12 @@ table.fl-board tr.row-bad td { background: #fff4f4; }
 table.fl-board .fl-st { white-space: normal; }
 
 .fl-fold { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font: inherit; font-weight: inherit; color: inherit; cursor: pointer; text-align: left; }
-.fl-fold:focus-visible { outline: 2px solid #d4af37; outline-offset: 3px; border-radius: 6px; }
+.fl-fold:focus-visible { outline: 2px solid #d4af37; outline-offset: 3px; border-radius: 4px; }
 .fl-arrow { display: inline-block; transition: transform .15s ease; font-size: .9em; }
 .flights-panel.folded .fl-arrow { transform: rotate(-90deg); }
 .flights-panel.folded h3 { margin-bottom: 0; }
 
-.fl-disclaimer { margin: 0 0 8px; padding: 8px 10px; border: 1px solid #f3d984; border-radius: 10px; background: #fff8e1; color: #6b4e00; font-size: 12.5px; line-height: 1.45; }
+.fl-disclaimer { margin: 0 0 8px; padding: 8px 10px; border: 1px solid #f3d984; border-radius: 4px; background: #fff8e1; color: #6b4e00; font-size: 12.5px; line-height: 1.45; }
 .fl-disclaimer a { color: #7a5410; font-weight: 700; text-decoration: underline; }
 
 /* status: one word, one plain sentence (core/flights.js describe) */
@@ -349,9 +349,9 @@ tr.tot-row td.tot-l { text-transform: uppercase; letter-spacing: .04em; font-siz
 tfoot { display: table-footer-group; }
 
 /* Check-in status + window */
-.ci-chip { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eee; color: #555; }
+.ci-chip { display: inline-block; padding: 2px 9px; border-radius: 4px; font-size: 12px; font-weight: 700; background: #eee; color: #555; }
 .ci-chip.ci-arrived { background: #e3f4ea; color: #1f6f43; }
-.ci-open { font: inherit; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; border: 1px solid #c9a227; background: #fffaf0; color: #7a5410; cursor: pointer; }
+.ci-open { font: inherit; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 4px; border: 1px solid #c9a227; background: #fffaf0; color: #7a5410; cursor: pointer; }
 .ci-open:hover { background: #fff1c9; }
 .ci-undo { font: inherit; font-size: 11.5px; padding: 1px 8px; border: 0; background: none; color: #7a6a58; text-decoration: underline; cursor: pointer; }
 .split-tick { white-space: normal; max-width: 100%; }   /* narrow phones: the tick text wraps instead of widening the page */

@@ -1,3 +1,4 @@
+import { SkPage, SkLines } from '@/components/Skeleton';
 import { PageHeader } from '@/components/PageHeader';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useCore, useGuard, useLoadApp, useLoadCore, useSite } from '@/pms/PmsContext';
@@ -211,7 +212,7 @@ export default function LaundryPage() {
         })();
     }, [L, tab, cash.from, cash.to, cashTick]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (!L) return <div className="p-4 text-sm">Loading…</div>;
+    if (!L) return <SkPage />;
     const { sar, itemPic, jeddahDay, jeddahTime, jeddahDate } = L;
     const html = (h: string) => <Html h={h} />;
     const custLabel = (b: Row) => (b.kind === 'free' || b.staff_id ? '👷 ' + (b.staff_name || b.customer?.name || '') + (b.kind === 'paid' && b.customer?.room ? ' · 🚪 ' + b.customer.room : '') : b.kind === 'building' ? `🏨 Building linen${b.customer?.building ? ' · ' + b.customer.building : ''}` : `🚪 ${[b.customer?.building, b.customer?.room || '—'].filter(Boolean).join(' · ')}${b.customer?.name ? ' · ' + b.customer.name : ''}`);
@@ -243,7 +244,7 @@ export default function LaundryPage() {
                     <div className="ld-kpi"><span>{bld ? '🧺' : '👕'}</span><b>{n}</b><small>pieces</small></div></div>}
                 <div className="ld-logitems">{[...byItem].sort((x, y) => order(x[0]) - order(y[0])).map(([nm, q]) => <span key={nm} className="ld-logitem">{html(itemPic(items.find(i => i.name === nm) || { name: nm }, 'ld-pic sm'))}<b>{q}</b><small>{nm}</small></span>)}</div>
                 <div className="ld-cards">
-                    {slog.loading ? <p className="ld-muted">Loading…</p> : slog.err ? <p className="ld-muted">{slog.err}</p> : slog.bills.length ? [...slog.bills].sort((a, b) => a.given_at.localeCompare(b.given_at)).map(b => (
+                    {slog.loading ? <SkLines /> : slog.err ? <p className="ld-muted">{slog.err}</p> : slog.bills.length ? [...slog.bills].sort((a, b) => a.given_at.localeCompare(b.given_at)).map(b => (
                         <button type="button" key={b.id} className={`ld-card row slog ${bld ? 'blog' : ''} ${b.voided ? 'void' : ''}`} onClick={() => setDlg({ kind: 'receipt', bill: b, warnings: [], offline: false, close: '✖ Close' })}>
                             {photo(b)}
                             <div className="ld-cmain"><b>{bld ? '🏨 Building linen' : '👷 ' + (b.staff_name || '')}</b>

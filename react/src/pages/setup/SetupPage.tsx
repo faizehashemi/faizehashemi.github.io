@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Plus, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -58,7 +59,7 @@ export default function SetupPage() {
     }, []);   // eslint-disable-line react-hooks/exhaustive-deps
     const reload = async () => setSet(await guard<any>(st.loadSettings(scope === 'all' ? null : scope, { global: scope === 'all' })));
     useEffect(() => { if (cfg) void reload(); }, [scope]);   // eslint-disable-line react-hooks/exhaustive-deps
-    if (!cfg || !set || !me) return <div className="mx-auto max-w-[2400px] p-4 text-sm text-muted-foreground">Loading…</div>;
+    if (!cfg || !set || !me) return <SkPage />;
     const { SITES } = cfg;
     const rights = me.role === 'admin' ? 'change both sites, manage desks' : me.role === 'siteadmin' ? `change ${label(me.site)} slips, manage ${label(me.site)} logins` : me.role === 'desk' ? `change ${label(me.site)} slips, view ${Object.keys(SITES).filter(s => s !== me.site).map(label).join(', ')}` : 'view only';
 

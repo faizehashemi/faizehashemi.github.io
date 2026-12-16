@@ -65,7 +65,7 @@ function show(page, site, trigger, tries = 0) {
     el.innerHTML = `
       <style>
         .pms-fb { margin: 12px 0; padding: 12px 44px 12px 14px; position: relative; border-radius: 14px; border: 1.5px solid #e6c766;
-          background: linear-gradient(180deg, #fffaf0, #fff3d6); color: #2b1e15; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+          background: linear-gradient(180deg, #fffaf0, #fff3d6); color: #2b1e15; font: 14px/1.45 PmsIcons,system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
           box-shadow: 0 6px 18px rgba(154, 116, 20, .12); animation: pmsFbIn .35s ease; transition: opacity .4s; }
         @keyframes pmsFbIn { from { opacity: 0; transform: translateY(6px); } }
         .pms-fb.out { opacity: 0; }
@@ -132,7 +132,7 @@ function show(page, site, trigger, tries = 0) {
             await request('POST', '/api/feedback', { page, site, trigger, rating, tags: [...tags], text: text.value.trim(),
                 ctx: { page_ms: lastLoadOf(page), device: ctx.device, browser: `${ctx.browser} ${ctx.browser_ver}`.trim(), net_type: ctx.net_type, build: ctx.build } });
             const st = stateOf(page); st.answered = true; saveState(page, st);
-            el.innerHTML = `<div style="font:600 14px system-ui;color:#1f6f43">✓ Thank you — your feedback was sent.</div>`;
+            el.innerHTML = `<div style="font:600 14px PmsIcons,system-ui;color:#1f6f43">✓ Thank you — your feedback was sent.</div>`;
             current.timers.push(setTimeout(() => { el.classList.add('out'); setTimeout(remove, 450); }, 2500));
         } catch (err) {
             el.querySelector('.fb-msg').textContent = err?.message || 'Could not send — try again.';

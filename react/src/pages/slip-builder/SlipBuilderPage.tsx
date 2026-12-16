@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Printer, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -44,7 +45,7 @@ export default function SlipBuilderPage() {
     }, [slips.data, sh]);
 
     if (siteId !== 'medina') return <div className="mx-auto max-w-3xl px-4 pt-8"><Card className="p-6"><h1 className="text-2xl font-bold text-primary">Slip builder</h1><p className="mt-2 text-muted-foreground">The slip builder is set up for the Madina site. Switch to Madina to arrange its slip.</p></Card></div>;
-    if (!sp || !L) return <div className="p-6 text-muted-foreground">Loading…</div>;
+    if (!sp || !L) return <SkPage />;
 
     const F: Record<string, any[]> = sp.SLIP_FIELDS;
     const ids = Object.keys(F);

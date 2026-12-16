@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Download, Printer } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -307,7 +308,7 @@ export default function CheckinsPage() {
                     <span className="text-xs text-muted-foreground">{status || `Range ${rangeLabel} • ${slips.data?.length ?? 0} slip(s) in DB`}</span>
                 </div>
             </header>
-            {slips.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {slips.isLoading && <SkLines />}
             {(mode === 'in' || mode === 'both') && renderPanel('in')}
             {(mode === 'out' || mode === 'both') && renderPanel('out')}
         </div>

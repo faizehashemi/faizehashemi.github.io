@@ -35,6 +35,7 @@
     <div id="sgDiag"></div>
     <script nomodule>document.getElementById('sgDiag').textContent = 'This TV browser is too old for the screen — open it in an up-to-date browser (Chrome 90 or later).';</script>
     <script type="module">
+        import { autoReload } from '../app/core/auto-reload.js';
         import { API_URL } from '../app/config.js';
         import { defaultScreen, noticeHtml, fitNotice, playing, mediaUrl, stageTransform, designHtml, tickDesign } from '../app/core/screen.js';
 
@@ -123,6 +124,7 @@
         place();
         await load();
         next();
+        autoReload();   // a new website build: this screen reloads itself
     </script>
 </body>
 </html>

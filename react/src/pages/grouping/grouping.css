@@ -1,6 +1,6 @@
 /* Groups (stickers): print on A4 landscape (a named page), each sticker on its own page; only the stickers print */
 @page stickers { size: A4 landscape; margin: 8mm; }
-.gp-sticker { width: 100%; height: 185mm; display: flex; align-items: center; justify-content: center; text-align: center; border: 1px dashed var(--border); border-radius: 12px; margin: 0 auto 8mm; background: #fffdf7; color: var(--foreground); }
+.gp-sticker { width: 100%; height: 185mm; display: flex; align-items: center; justify-content: center; text-align: center; border: 1px dashed var(--border); border-radius: 4px; margin: 0 auto 8mm; background: #fffdf7; color: var(--foreground); }
 .gp-sticker .tour { font-size: 100px; font-weight: 800; line-height: 1.15; }
 .gp-sticker .leader { font-size: 50px; margin-top: 10px; }
 .gp-sticker .pax { font-size: 25px; margin-top: 6px; letter-spacing: .5px; }

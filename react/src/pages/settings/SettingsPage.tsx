@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -82,7 +83,7 @@ export default function SettingsPage() {
     // only pages this login may open (Setup → Page access)
     const pages = useMemo(() => views.filter(v => (!v.hidden || v.id === 'home') && v.id !== 'login' && cloud.canOpen(v.id, me)), [views]);   // eslint-disable-line react-hooks/exhaustive-deps
     const label = (id: string) => views.find(v => v.id === id)?.label || id;
-    if (!cfg || !libs) return <div className="mx-auto max-w-[2400px] p-4 text-sm text-muted-foreground">Loading…</div>;
+    if (!cfg || !libs) return <SkPage />;
     const { SITES, NAV } = cfg;
     const sw = (k: string) => <Switch checked={!!p[k]} onCheckedChange={v => save({ [k]: v })} />;
 

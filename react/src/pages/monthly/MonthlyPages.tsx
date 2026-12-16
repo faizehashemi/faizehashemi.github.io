@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, ChevronLeft, ChevronRight, Eye, FileSpreadsheet, FileText, Plus, RotateCcw, Trash2, Upload, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -318,7 +319,7 @@ function FormPage({ view }: { view: string }) {
             </MonthBar>}
             {!can && <p className="text-sm text-muted-foreground">View only — this login cannot change {site.label}'s forms.</p>}
             {sums && <div className="flex flex-wrap gap-2">{def.metrics.map(m => <div key={m.key} className="rounded-xl border bg-card px-4 py-2 shadow-sm"><div className="text-xl font-bold" style={{ color: def.hue }}>{(sums[m.key] ?? 0).toLocaleString('en-US')}</div><div className="text-xs text-muted-foreground">{m.label}</div></div>)}</div>}
-            {!info || !data ? <p className="text-muted-foreground">Loading…</p> : (
+            {!info || !data ? <SkLines /> : (
                 <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                     {def.shape === 'day' && <table className="w-full text-sm">
                         <thead className="sticky top-0 z-10 text-white" style={{ background: def.hue }}><tr><th className="w-28 px-3 py-2 text-left">Date</th>{def.cols.map(c => <th key={c.key} className="px-2 py-2 text-left">{c.label}</th>)}<th className="px-2 py-2 text-left">Photo</th></tr></thead>
@@ -365,7 +366,7 @@ function FormPage({ view }: { view: string }) {
                     </table>}
                     <Dialog open={pics !== null} onOpenChange={o => { if (!o) setPics(null); }}>
                         <DialogContent className="max-h-[92vh] max-w-3xl overflow-auto"><DialogHeader><DialogTitle>Photos</DialogTitle><DialogDescription className="sr-only">Photos sent with the challenge</DialogDescription></DialogHeader>
-                            {pics && !pics.length ? <p className="text-sm text-muted-foreground">Loading…</p> : <div className="grid gap-3 sm:grid-cols-2">{(pics || []).map((p, k) => <a key={k} href={p} target="_blank" rel="noreferrer"><img src={p} alt={`Photo ${k + 1}`} className="w-full rounded-lg border" /></a>)}</div>}
+                            {pics && !pics.length ? <SkLines /> : <div className="grid gap-3 sm:grid-cols-2">{(pics || []).map((p, k) => <a key={k} href={p} target="_blank" rel="noreferrer"><img src={p} alt={`Photo ${k + 1}`} className="w-full rounded-lg border" /></a>)}</div>}
                         </DialogContent>
                     </Dialog>
                     {def.shape === 'list' && can && <div className="border-t p-2"><Button size="sm" variant="ghost" onClick={() => update(x => { (x.items || (x.items = [])).push({}); return x; })}><Plus className="size-4" />Add a row</Button></div>}
@@ -593,7 +594,7 @@ function SummaryPage() {
                 return { file: `Monthly report ${sites.length > 1 ? 'Makkah & Madina' : sites[0].label} ${info.label}`, pdf: all, xlsx: all };
             }} /></MonthBar>}
             {err && <p className="text-sm text-destructive">{err}</p>}
-            {!res ? <p className="text-muted-foreground">Loading…</p> : (
+            {!res ? <SkLines /> : (
                 <div className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                     <table className="w-full text-sm">
                         <thead className="bg-[#0b1020] text-[#f5d78e]"><tr><th className="px-3 py-2 text-left">Form</th><th className="px-3 py-2 text-left">Figure</th>{SITE_LIST.map(s => <th key={s.id} className="px-3 py-2 text-right">{s.label}</th>)}<th className="px-3 py-2 text-right">Combined</th></tr></thead>

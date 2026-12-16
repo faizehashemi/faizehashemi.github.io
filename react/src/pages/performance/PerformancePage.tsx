@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
@@ -179,7 +180,7 @@ export default function PerformancePage() {
                     <Button variant="outline" onClick={() => void data.refetch()}><RefreshCw className={cn('size-4', data.isFetching && 'animate-spin')} />Refresh</Button>
                 </div>
             </header>
-            {data.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
+            {data.isLoading && <SkLines />}
             {data.isError && <p className="text-sm text-destructive">{data.error instanceof cloud.UserError ? data.error.message : 'Could not load.'}</p>}
             {s && !s.totals.routes && <p className="text-sm text-muted-foreground">No page timings yet — they arrive as desks use the PMS (sent every few minutes).</p>}
 

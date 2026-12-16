@@ -61,6 +61,7 @@
     <div id="sgDiag"></div>
     <script nomodule>document.getElementById('sgDiag').textContent = 'This TV browser is too old to show the board — open it in an up-to-date browser (Chrome 90 or later).';</script>
     <script type="module">
+        import { autoReload } from '../app/core/auto-reload.js';
         import { API_URL } from '../app/config.js';
         import { tripsOf, buildSlides, renderTemplate, tickClocks, STAGE_W, STAGE_H } from '../app/core/signage.js';
         import { vehicleNo } from '../app/core/transport.js';
@@ -180,15 +181,7 @@
         })();
         setInterval(() => { try { if (current && current.template !== 'classic') tickClocks($('stage'), current); } catch { } }, 1000);
 
-        // a new website build: reload (TVs stay open for weeks)
-        let buildId = null;
-        setInterval(async () => {
-            try {
-                const v = await (await fetch(`../version.json?t=${Date.now()}`, { cache: 'no-store' })).json();
-                if (buildId && v.web && v.web !== buildId) location.reload();
-                buildId = v.web || buildId;
-            } catch { }
-        }, 10 * 60e3);
+        autoReload();   // a new website build: this screen reloads itself
     </script>
 </body>
 </html>

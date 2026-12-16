@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -74,4 +75,4 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
     }, [...deps, tick]);   // eslint-disable-line react-hooks/exhaustive-deps
     return { data, err, reload: () => setTick(t => t + 1), loading: !data && !err, set: setData };
 }
-export const Loading = () => <p className="text-sm text-muted-foreground">Loading…</p>;
+export const Loading = () => <SkLines />;

@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,7 +24,7 @@ function Detail({ row, onStatus, canFix, onFix }: { row: IssueRow; onStatus: (s:
         void guard<any>(cloud.request('GET', `/api/issues/${row.id}`)).then(r => { setIssue(r.issue); if (row.status === 'new') { void cloud.request('PATCH', `/api/issues/${row.id}`, { status: 'seen' }).then(() => onStatus('seen')).catch(() => { /* ignore */ }); } }).catch(e => setErr(e.message || 'Could not load.'));
     }, [row.id]);   // eslint-disable-line react-hooks/exhaustive-deps
     if (err) return <p className="text-sm text-destructive">{err}</p>;
-    if (!issue) return <p className="text-sm text-muted-foreground">Loading…</p>;
+    if (!issue) return <SkLines />;
     const d = issue.diag || {}, v = d.viewport || {}, c = d.ctx || {}, s = d.settings || {};
     return (
         <div className="grid gap-2 text-sm">

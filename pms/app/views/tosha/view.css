@@ -7,10 +7,10 @@
 .ts-day > h2 small { font-size: 12.5px; color: var(--muted); font-weight: 600; }
 .ts-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 12px; align-items: start; }
 
-.ts-card { background: var(--panel); border: 1px solid var(--edge); border-radius: 14px; box-shadow: var(--shade); overflow: hidden; min-width: 0; }
+.ts-card { background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; box-shadow: var(--shade); overflow: hidden; min-width: 0; }
 .ts-band { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--sheet-dark); color: #fff;
     font: 900 20px "Arial Black", Arial, sans-serif; letter-spacing: .03em; text-shadow: 0 1px 1px rgba(0, 0, 0, .25); }
-.ts-band small { margin-left: auto; font: 700 13px system-ui, sans-serif; letter-spacing: 0; }
+.ts-band small { margin-left: auto; font: 700 13px PmsIcons, system-ui, sans-serif; letter-spacing: 0; }
 .ts-body { padding: 12px 14px; display: grid; gap: 10px; }
 .ts-big { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; }
 .ts-big b { font-size: 34px; line-height: 1; color: var(--sheet-ink); }
@@ -28,12 +28,12 @@
 .ts-tbl tfoot td { background: #fff; font-weight: 800; }
 .ts-tbl input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold-deep); }
 
-.ts-opts { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 10px; border: 1px dashed #c9a227; border-radius: 10px; background: #fffdf5; }
+.ts-opts { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 8px 10px; border: 1px dashed #c9a227; border-radius: 4px; background: #fffdf5; }
 .ts-opts label { display: inline-flex; gap: 6px; align-items: center; font-weight: 650; font-size: 13.5px; }
 .ts-opts input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--gold-deep); }
-.ts-opts input[type=time] { font: inherit; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 8px; background: #fff; }
+.ts-opts input[type=time] { font: inherit; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 4px; background: #fff; }
 .ts-counts { display: flex; flex-wrap: wrap; gap: 6px; }
-.ts-counts span { padding: 3px 10px; border-radius: 999px; background: #fff3d1; border: 1px solid #ecd28a; font-weight: 700; font-size: 12.5px; }
+.ts-counts span { padding: 3px 10px; border-radius: 4px; background: #fff3d1; border: 1px solid #ecd28a; font-weight: 700; font-size: 12.5px; }
 .ts-act { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ts-none { color: var(--muted); padding: 6px 0; }
 

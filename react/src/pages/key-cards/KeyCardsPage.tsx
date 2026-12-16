@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -270,7 +271,7 @@ export default function KeyCardsPage() {
                     <div key={sec.dest} className="col-span-full grid gap-2">
                         <h2 className="flex flex-wrap items-baseline gap-2 border-b-2 border-primary/40 pb-1 text-lg font-bold text-primary">🧭 {sec.dest}<span className="text-sm font-normal text-muted-foreground">{sec.groups.length} group{sec.groups.length === 1 ? '' : 's'} · {sec.groups.reduce((n, g) => n + stats(g).issued, 0)} cards · first leaves {hm(sec.groups[0].at)}</span></h2>
                         <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3 print:grid-cols-2 print:gap-2">{sec.groups.map(renderCard)}</div>
-                    </div>))) : <p className="col-span-full p-6 text-center text-muted-foreground">{slips.isLoading ? 'Loading…' : groups.length ? 'No group matches the filters.' : `No group with assigned rooms leaves on ${dmy(day)}.`}</p>}
+                    </div>))) : <p className="col-span-full p-6 text-center text-muted-foreground">{slips.isLoading ? <SkLines /> : groups.length ? 'No group matches the filters.' : `No group with assigned rooms leaves on ${dmy(day)}.`}</p>}
             </section>
             {dialog}
         </div>

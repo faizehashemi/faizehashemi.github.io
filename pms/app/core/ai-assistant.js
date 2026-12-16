@@ -32,7 +32,7 @@ function build() {
     root.innerHTML = `
       <style>
         .ai-pane{ position:fixed; z-index:2147482000; top:0; right:0; bottom:0; width:min(440px, 100vw); display:flex; flex-direction:column; background:#fffdf8; color:#2a2014;
-          border-left:1px solid #e3d2b1; box-shadow:-8px 0 30px rgba(0,0,0,.18); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; transform:translateX(105%); transition:transform .18s ease }
+          border-left:1px solid #e3d2b1; box-shadow:-8px 0 30px rgba(0,0,0,.18); font:14px/1.45 PmsIcons,system-ui, -apple-system, "Segoe UI", sans-serif; transform:translateX(105%); transition:transform .18s ease }
         .ai-pane.on{ transform:none }
         .ai-h{ display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid #eadcc0; background:#fbf3e2 }
         .ai-h b{ font-size:16px } .ai-h small{ color:#7a6a4f } .ai-h .sp{ flex:1 }

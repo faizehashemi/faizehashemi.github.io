@@ -1,3 +1,4 @@
+import { Sk } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Play } from 'lucide-react';
 import { AllocLog } from '@/components/AllocLog';
@@ -90,7 +91,7 @@ function VacancyTab() {
                                 <Checkbox checked={picked.includes(b)} onCheckedChange={v => setPicked(p => (v === true ? [...p, b] : p.filter(x => x !== b)))} />{b}
                             </Label>
                         ))}
-                        {!options.length && <span className="text-sm text-muted-foreground">{slips ? 'No buildings set up for this site.' : 'Loading…'}</span>}
+                        {!options.length && <span className="text-sm text-muted-foreground">{slips ? 'No buildings set up for this site.' : <Sk w={220} />}</span>}
                     </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">

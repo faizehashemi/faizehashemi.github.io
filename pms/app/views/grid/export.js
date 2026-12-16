@@ -93,7 +93,7 @@ export function printGrid(mx, { building, date, time, site }) {
     const dlg = document.createElement('dialog');
     dlg.id = 'gridPrintDlg';
     dlg.innerHTML = `<style>
-        #gridPrintDlg { border: 0; border-radius: 16px; padding: 18px 20px; width: min(92vw, 380px); box-shadow: 0 24px 60px rgba(0,0,0,.3); font: 14px/1.45 system-ui, sans-serif; color: #2b1e15; }
+        #gridPrintDlg { border: 0; border-radius: 16px; padding: 18px 20px; width: min(92vw, 380px); box-shadow: 0 24px 60px rgba(0,0,0,.3); font: 14px/1.45 PmsIcons,system-ui, sans-serif; color: #2b1e15; }
         #gridPrintDlg::backdrop { background: rgba(43, 30, 21, .4); }
         #gridPrintDlg h2 { margin: 0 0 4px; font-size: 17px; color: #9a7414; }
         #gridPrintDlg p { margin: 0 0 14px; color: #3d3226; font-size: 13px; }

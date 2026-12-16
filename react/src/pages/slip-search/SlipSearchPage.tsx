@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -78,7 +79,7 @@ function TransportBox({ s }: { s: Slip }) {
     return (
         <div className="grid gap-2">
             <h3 className="text-sm font-bold text-primary">Transport</h3>
-            {q.isLoading ? <p className="text-sm text-muted-foreground">Loading transport…</p>
+            {q.isLoading ? <SkLines rows={3} />
                 : q.isError ? <p className="text-sm text-destructive">Could not load the transport list.</p>
                 : !list.length ? <p className="text-sm text-muted-foreground">No transport trip is saved for this slip.</p>
                 : list.map(({ r, i, main, riders, day }, n) => {

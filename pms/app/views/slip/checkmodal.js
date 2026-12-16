@@ -50,7 +50,7 @@ export function showSlipReport(report, timelineHref) {
     dlg.innerHTML = `
       <style>
         #slipReport { border: 0; border-radius: 16px; padding: 0; width: min(94vw, 680px); max-height: 86vh; box-shadow: 0 24px 70px rgba(0, 0, 0, .3); color: #2b1e15;
-          font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+          font: 14px/1.5 PmsIcons,system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
         #slipReport::backdrop { background: rgba(43, 30, 21, .4); }
         #slipReport .sr-head { padding: 14px 18px; color: #fff; font-weight: 800; font-size: 16px; background: linear-gradient(135deg, #7a5410, #b8871d 55%, #d4af37); }
         #slipReport.bad .sr-head { background: linear-gradient(135deg, #8b1d12, #c0392b); }

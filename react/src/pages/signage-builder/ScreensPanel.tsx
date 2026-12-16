@@ -1,3 +1,4 @@
+import { SkCards } from '@/components/Skeleton';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -56,7 +57,7 @@ export function ScreensPanel({ n }: { n: number }) {
     }
     useEffect(() => { void reload(); }, [L, n, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-    if (!L || !cfg) return <Card className="p-4 text-sm text-muted-foreground">Loading screen {n}…</Card>;
+    if (!L || !cfg) return <SkCards n={4} h={150} />;
     const { S, M } = L;
     const url = (id: string) => String(id).startsWith('asset:') ? new URL('assets/' + String(id).slice(6), location.href).href : S.mediaUrl(cloud.apiBase(), id);
     const slides: Row[] = cfg.slides;

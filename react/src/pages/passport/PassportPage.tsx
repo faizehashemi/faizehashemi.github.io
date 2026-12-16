@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Printer, Search } from 'lucide-react';
@@ -75,7 +76,7 @@ export default function PassportPage() {
             })}
             <Card><CardContent className="grid gap-2">
                 <h2 className="text-base font-bold text-primary">Passport slips issued <span className="text-sm font-normal text-muted-foreground">— {site.label}, newest first</span></h2>
-                {log.isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : !(log.data ?? []).length ? <p className="text-sm text-muted-foreground">No passport slip has been printed yet.</p>
+                {log.isLoading ? <SkLines /> : !(log.data ?? []).length ? <p className="text-sm text-muted-foreground">No passport slip has been printed yet.</p>
                     : <div className="max-h-[50vh] overflow-auto"><Table>
                         <TableHeader><TableRow><TableHead>When</TableHead><TableHead>SH</TableHead><TableHead>Group · leader</TableHead><TableHead className="text-right">Pax</TableHead><TableHead>Building · rooms</TableHead><TableHead>Issued by</TableHead><TableHead /></TableRow></TableHeader>
                         <TableBody>{(log.data ?? []).map(l => (

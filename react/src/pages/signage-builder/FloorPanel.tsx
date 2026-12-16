@@ -1,3 +1,4 @@
+import { SkCards } from '@/components/Skeleton';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -62,7 +63,7 @@ export function FloorPanel() {
     const cur: Row | undefined = cfg?.slides[sel];
     useEffect(() => { if (cur && ready) frame.current?.contentWindow?.postMessage({ floorSlide: clone(cur), menu }, location.origin); }, [cur, menu, ready]);
 
-    if (!L || !cfg) return <Card className="p-4 text-sm text-muted-foreground">{msg.bad ? msg.t : 'Loading the floor screen…'}</Card>;
+    if (!L || !cfg) return msg.bad ? <Card className="p-4 text-sm text-destructive">{msg.t}</Card> : <SkCards n={4} h={150} />;
     const slides: Row[] = cfg.slides;
     const set = (f: (c: Row) => void) => setCfg(c => { const d = clone(c!); f(d); return d; });
     const setS = (k: string, v: unknown) => set(c => { c.slides[sel][k] = v; });

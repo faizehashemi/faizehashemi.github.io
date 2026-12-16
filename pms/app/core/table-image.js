@@ -23,7 +23,7 @@ export function tableToCanvas(table, title = '') {
     const nCols = Math.max(0, ...cells.map(x => x.c + x.cs)), nRows = trs.length;
     const S = 2, PAD = 12, ROW = 34, TITLE = title ? 44 : 0, M = 16;
     const probe = document.createElement('canvas').getContext('2d');
-    const font = (b) => `${b ? '700' : '500'} 15px system-ui, "Segoe UI", Arial, sans-serif`;
+    const font = (b) => `${b ? '700' : '500'} 15px PmsIcons,system-ui, "Segoe UI", Arial, sans-serif`;
     const colW = Array(nCols).fill(40);
     for (const x of cells) {
         probe.font = font(x.bold);
@@ -41,7 +41,7 @@ export function tableToCanvas(table, title = '') {
     const g = cv.getContext('2d');
     g.scale(S, S);
     g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
-    if (title) { g.fillStyle = '#1d130b'; g.font = '800 19px system-ui, "Segoe UI", Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(title, M, M + TITLE / 2 - 4); }
+    if (title) { g.fillStyle = '#1d130b'; g.font = '800 19px PmsIcons,system-ui, "Segoe UI", Arial, sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillText(title, M, M + TITLE / 2 - 4); }
     const xs = colW.reduce((a, w) => (a.push(a[a.length - 1] + w), a), [M]);
     g.textBaseline = 'middle';
     for (const x of cells) {

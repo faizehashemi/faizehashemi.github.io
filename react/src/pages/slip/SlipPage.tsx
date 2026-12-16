@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { usePrompt } from '@/components/PromptDialog';
@@ -340,7 +341,7 @@ export default function SlipPage() {
         } catch (e: any) { setStatus(e.message || 'Could not save the check-in.'); } finally { setBusy(false); }
     }
 
-    if (!mods) return <><style>{css}</style><div className="wrap"><p className="muted">Loading…</p></div></>;
+    if (!mods) return <><style>{css}</style><SkPage /></>;
     // ---- render ----
     const beds = (rs: RoomRow[]) => collectRows(rs, false, form).reduce((n, r) => n + (r.assigned !== '' ? r.assigned : Number(r.capacity) || 0), 0);
     const glSide = collectRows(gents, false, form).some(r => r.gl) ? 'Gents' : collectRows(ladies, false, form).some(r => r.gl) ? 'Ladies' : '';

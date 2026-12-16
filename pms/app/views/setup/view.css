@@ -16,7 +16,7 @@
 * { box-sizing: border-box }
 
 body {
-    font: 14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    font: 14px/1.45 PmsIcons, system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
     background: var(--bg) url("../../../assets/pattern_gold_2x.png") repeat;
     background-size: 150px auto;
     margin: 15px;
@@ -33,7 +33,7 @@ body {
 .card {
     background: var(--panel);
     border: 1px solid var(--edge);
-    border-radius: 12px;
+    border-radius: 4px;
     padding: 14px;
     box-shadow: 0 6px 20px var(--shade);
     min-width: 0;
@@ -46,7 +46,7 @@ body {
 button {
     padding: 6px 12px;
     border: 1px solid var(--gold);
-    border-radius: 8px;
+    border-radius: 4px;
     background: #fffdf5;
     color: #7a5b13;
     font: inherit;
@@ -60,7 +60,7 @@ button.primary:hover { filter: brightness(1.05) }
 .drop {
     display: flex; align-items: center; justify-content: center; gap: 10px;
     min-height: 90px; padding: 14px;
-    border: 2px dashed var(--edge2); border-radius: 12px;
+    border: 2px dashed var(--edge2); border-radius: 4px;
     background: #fffdf7; cursor: pointer; text-align: center;
 }
 .drop.over { border-color: var(--gold); background: #fff6dd }
@@ -71,7 +71,7 @@ button.primary:hover { filter: brightness(1.05) }
 
 .pill {
     display: inline-flex; align-items: center; gap: 6px;
-    padding: 3px 10px; border-radius: 999px; font-size: 12px;
+    padding: 3px 10px; border-radius: 4px; font-size: 12px;
     border: 1px solid var(--edge); background: #fffdf7;
 }
 .pill.ok { background: #eef7ef; color: var(--ok); border-color: #bfe3c6 }
@@ -86,7 +86,7 @@ details ul { margin: 6px 0 0 18px; max-height: 220px; overflow: auto; font-size:
 .tabs button[aria-selected="true"] { background: var(--gold); color: #fff; font-weight: 700 }
 .tabs button .n { font-variant-numeric: tabular-nums; opacity: .85 }
 
-.table-wrap { overflow: auto; max-height: 520px; border: 1px solid var(--edge); border-radius: 10px }
+.table-wrap { overflow: auto; max-height: 520px; border: 1px solid var(--edge); border-radius: 4px }
 table { width: 100%; border-collapse: collapse; background: #fff }
 th, td { border-bottom: 1px solid var(--edge); padding: 6px 8px; text-align: left; vertical-align: top; font-size: 13px }
 th { background: #f6ecd6; position: sticky; top: 0; z-index: 1; white-space: nowrap }
@@ -104,25 +104,25 @@ h1 { margin: 6px 0 0; font-size: 22px }
 h4 { margin: 16px 0 8px; color: #7a5b13 }
 .kg-rows { display: grid; gap: 8px; margin-bottom: 4px; }
 .kg-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px auto; gap: 8px; align-items: center; }
-.kg-row input { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; font: inherit; background: #fff; }
+.kg-row input { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 4px; font: inherit; background: #fff; }
 .kg-row button { padding: 6px 10px; }
 .fe-rows { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-bottom: 4px; }
 .shp-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
-.shp-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; }
+.shp-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border: 1px solid var(--edge); border-radius: 4px; background: #fff; }
 .shp-chip b { font-size: 15px; }
 .shp-chip small { color: var(--muted); font-family: ui-monospace, Consolas, monospace; }
-.shp-chip button { padding: 2px 8px; border-radius: 999px; }
-#shpNew { width: 90px; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; font: inherit; text-transform: uppercase; background: #fff; }
+.shp-chip button { padding: 2px 8px; border-radius: 4px; }
+#shpNew { width: 90px; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 4px; font: inherit; text-transform: uppercase; background: #fff; }
 .glc-rows { display: grid; gap: 6px; margin-bottom: 4px; }
 .glc-row { display: grid; grid-template-columns: minmax(120px, 200px) 52px 96px minmax(0, 1fr); gap: 8px; align-items: center; }
 .glc-name { font-weight: 700; }
-.glc-row input[type=color] { width: 52px; height: 34px; padding: 2px; border: 1px solid var(--edge); border-radius: 8px; background: #fff; cursor: pointer; }
-.glc-row input[type=text] { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; font: inherit; font-family: ui-monospace, Consolas, monospace; background: #fff; }
-.glc-sample { color: var(--c); border: 2px solid var(--c); border-radius: 8px; padding: 5px 10px; font-weight: 800; background: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.glc-row input[type=color] { width: 52px; height: 34px; padding: 2px; border: 1px solid var(--edge); border-radius: 4px; background: #fff; cursor: pointer; }
+.glc-row input[type=text] { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 4px; font: inherit; font-family: ui-monospace, Consolas, monospace; background: #fff; }
+.glc-sample { color: var(--c); border: 2px solid var(--c); border-radius: 4px; padding: 5px 10px; font-weight: 800; background: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 560px) { .glc-row { grid-template-columns: 1fr 52px 96px; } .glc-sample { grid-column: 1 / -1; } }
 .fe-rows label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
-.fe-rows select { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; font: inherit; background: #fff; }
-.fe-rows input { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; font: inherit; background: #fff; width: 150px; }
+.fe-rows select { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 4px; font: inherit; background: #fff; }
+.fe-rows input { padding: 7px 9px; border: 1px solid var(--edge); border-radius: 4px; font: inherit; background: #fff; width: 150px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 14px }
 .kv dt { color: var(--muted) }
 .kv dd { margin: 0; font-weight: 600 }
@@ -130,7 +130,7 @@ h4 { margin: 16px 0 8px; color: #7a5b13 }
 .newdesk { display: grid; grid-template-columns: 2fr 1fr 1.6fr 1.6fr auto; gap: 8px }
 @media (max-width: 800px) { .newdesk { grid-template-columns: 1fr } }
 .newdesk input, .newdesk select, td select {
-    padding: 6px 8px; border: 1px solid var(--edge2); border-radius: 8px; font: inherit; background: #fff; min-width: 0;
+    padding: 6px 8px; border: 1px solid var(--edge2); border-radius: 4px; font: inherit; background: #fff; min-width: 0;
 }
 td .row-actions { display: flex; gap: 6px; flex-wrap: wrap }
 td .row-actions button { padding: 3px 8px; font-size: 12px }
@@ -139,10 +139,10 @@ tr.off td { color: var(--muted) }
 /* travel times */
 .travel { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 14px; margin: 10px 0 }
 .fld { display: grid; gap: 4px; font-size: 13px; color: var(--muted) }
-.fld input { padding: 7px 9px; border: 1px solid var(--edge2); border-radius: 8px; font: inherit; color: var(--text); background: #fff }
+.fld input { padding: 7px 9px; border: 1px solid var(--edge2); border-radius: 4px; font: inherit; color: var(--text); background: #fff }
 .unit { display: flex; align-items: center; gap: 6px; color: var(--text) }
 .unit input { width: 90px }
-.example { display: grid; gap: 4px; padding: 10px 12px; border: 1px dashed var(--edge2); border-radius: 10px; background: #fffdf7; font-size: 13px }
+.example { display: grid; gap: 4px; padding: 10px 12px; border: 1px dashed var(--edge2); border-radius: 4px; background: #fffdf7; font-size: 13px }
 .example b { color: #7a5b13 }
 
 /* page access matrix */

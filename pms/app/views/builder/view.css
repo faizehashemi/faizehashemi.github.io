@@ -5,7 +5,7 @@
 }
 * { box-sizing: border-box }
 body {
-    font: 14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    font: 14px/1.45 PmsIcons, system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
     background: var(--bg) url("../../../assets/pattern_gold_2x.png") repeat;
     background-size: 150px auto; margin: 15px; color: var(--text);
 }
@@ -15,12 +15,12 @@ h3 { margin: 0; color: #7a5b13 }
 .muted { color: var(--muted) }
 .small { font-size: 12px }
 .grow { flex: 1 }
-.card { background: var(--panel); border: 1px solid var(--edge); border-radius: 12px; padding: 14px; box-shadow: 0 6px 20px var(--shade); min-width: 0 }
-.notice { margin: 0; padding: 8px 12px; border-radius: 10px; background: #fff8e6; border: 1px solid #f3d984; color: #7a5b13 }
+.card { background: var(--panel); border: 1px solid var(--edge); border-radius: 4px; padding: 14px; box-shadow: 0 6px 20px var(--shade); min-width: 0 }
+.notice { margin: 0; padding: 8px 12px; border-radius: 4px; background: #fff8e6; border: 1px solid #f3d984; color: #7a5b13 }
 .notice.bad { background: #fff1f1; border-color: #e6bcbc; color: var(--bad) }
 
 button {
-    padding: 6px 12px; border: 1px solid var(--gold); border-radius: 8px; background: #fffdf5;
+    padding: 6px 12px; border: 1px solid var(--gold); border-radius: 4px; background: #fffdf5;
     color: #7a5b13; font: inherit; cursor: pointer; white-space: nowrap;
 }
 button:hover { background: #fff6dd }
@@ -29,7 +29,7 @@ button.primary { background: var(--gold); color: #fff; font-weight: 700 }
 button.danger { border-color: #e6bcbc; color: var(--bad) }
 .small-btn { padding: 4px 10px; font-size: 13px }
 input, select, textarea {
-    font: inherit; padding: 6px 8px; border: 1px solid var(--edge2); border-radius: 8px; background: #fff; color: var(--text); min-width: 0;
+    font: inherit; padding: 6px 8px; border: 1px solid var(--edge2); border-radius: 4px; background: #fff; color: var(--text); min-width: 0;
 }
 textarea { width: 100%; resize: vertical }
 .fld { display: grid; gap: 3px; font-size: 12px; color: var(--muted) }
@@ -56,11 +56,11 @@ textarea { width: 100%; resize: vertical }
 .editor { display: grid; gap: 12px }
 .ed-head { display: grid; grid-template-columns: minmax(180px, 1fr) 90px auto; gap: 10px; align-items: end }
 .pills { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end }
-.pill { display: inline-flex; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; border: 1px solid var(--edge); background: #fffdf7 }
+.pill { display: inline-flex; gap: 4px; padding: 3px 10px; border-radius: 4px; font-size: 12px; border: 1px solid var(--edge); background: #fffdf7 }
 .pill.warn { background: #fff8e6; border-color: #f3d984; color: #7a5b13 }
 
 .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
-.tools details { border: 1px dashed var(--edge2); border-radius: 10px; padding: 8px 10px; background: #fffdf7 }
+.tools details { border: 1px dashed var(--edge2); border-radius: 4px; padding: 8px 10px; background: #fffdf7 }
 .tools summary { cursor: pointer; font-weight: 600; color: #7a5b13 }
 .gen { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 8px; align-items: end; margin-top: 8px }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px }
@@ -69,7 +69,7 @@ textarea { width: 100%; resize: vertical }
 .bar input[type=search] { width: 160px }
 .bar #selCap { width: 80px }
 
-.table-wrap { overflow: auto; max-height: 60vh; border: 1px solid var(--edge); border-radius: 10px }
+.table-wrap { overflow: auto; max-height: 60vh; border: 1px solid var(--edge); border-radius: 4px }
 #roomTbl { width: 100%; border-collapse: collapse; background: #fff }
 #roomTbl th, #roomTbl td { border-bottom: 1px solid #efe3cc; padding: 4px 6px; text-align: left; font-size: 13px }
 #roomTbl th { background: #f6ecd6; position: sticky; top: 0; z-index: 1 }
@@ -88,7 +88,7 @@ textarea { width: 100%; resize: vertical }
 .floor { display: grid; grid-template-columns: 70px 1fr; gap: 8px; align-items: start; margin-top: 8px }
 .floor > b { font-size: 12px; color: var(--muted); padding-top: 4px }
 .chips { display: flex; flex-wrap: wrap; gap: 4px }
-.chip { font-size: 12px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--edge); background: #fffdf7; font-variant-numeric: tabular-nums }
+.chip { font-size: 12px; padding: 2px 7px; border-radius: 4px; border: 1px solid var(--edge); background: #fffdf7; font-variant-numeric: tabular-nums }
 .chip.g { border-color: #9cc1e6 } .chip.l { border-color: #e6a8c4 } .chip.f { border-color: #a9d8b0 }
 .chip.off { opacity: .45; text-decoration: line-through }
 

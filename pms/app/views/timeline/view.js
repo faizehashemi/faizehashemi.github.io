@@ -255,7 +255,7 @@ const { db } = app; // not "ctx": this page uses ctx for its canvas
       const endMs   = +viewEnd;
       const firstMs = Math.ceil(startMs/stepMs)*stepMs;
 
-      ctx.font='12px system-ui,-apple-system,Segoe UI,Roboto';
+      ctx.font='12px PmsIcons,system-ui,-apple-system,Segoe UI,Roboto';
       ctx.textBaseline='top';
       ctx.fillStyle=cssVar('--muted');
 
@@ -281,7 +281,7 @@ const { db } = app; // not "ctx": this page uses ctx for its canvas
       }
 
       // rows
-      ctx.font='13px system-ui,-apple-system,Segoe UI,Roboto';
+      ctx.font='13px PmsIcons,system-ui,-apple-system,Segoe UI,Roboto';
       ctx.textBaseline='middle';
       for(let i=0;i<SHS.length;i++){
         const y=HDR_H+i*ROW_H;

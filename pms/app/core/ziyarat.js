@@ -40,7 +40,7 @@ export function openZiyaratSplit(main, riders, all) {
         const dlg = document.createElement('dialog');
         dlg.className = 'z-dlg';
         dlg.innerHTML = `<style>
-            .z-dlg { border: 0; border-radius: 16px; padding: 0; width: min(96vw, 860px); max-height: 90vh; box-shadow: 0 24px 70px rgba(0,0,0,.3); font: 14px/1.45 system-ui, sans-serif; color: #2b1e15; }
+            .z-dlg { border: 0; border-radius: 16px; padding: 0; width: min(96vw, 860px); max-height: 90vh; box-shadow: 0 24px 70px rgba(0,0,0,.3); font: 14px/1.45 PmsIcons,system-ui, sans-serif; color: #2b1e15; }
             .z-dlg::backdrop { background: rgba(43, 30, 21, .4); }
             .z-dlg header { padding: 14px 18px; color: #fff; font-weight: 800; font-size: 16px; background: linear-gradient(135deg, #7a5410, #b8871d 55%, #d4af37); }
             .z-dlg .z-body { padding: 12px 18px; overflow: auto; max-height: calc(90vh - 130px); }

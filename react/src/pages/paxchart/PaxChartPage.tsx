@@ -1,3 +1,4 @@
+import { SkLines } from '@/components/Skeleton';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -171,7 +172,7 @@ export default function PaxChartPage() {
                         {week ? <>
                             <WeekBars title="Guests staying each night" emoji="👥" days={week.days} values={week.count} tone="bg-gradient-to-t from-gold to-primary" />
                             <WeekBars title="Guests arriving each day" emoji="🛬" days={week.days} values={week.arrivals} tone="bg-gradient-to-t from-[#2f9e44] to-[#8ce99a]" />
-                        </> : <p className="text-muted-foreground">Loading…</p>}
+                        </> : <SkLines />}
                         {slips.isError && <p className="text-destructive">Could not load the slips.</p>}
                     </CardContent>
                 </Card>
@@ -188,7 +189,7 @@ export default function PaxChartPage() {
                         <Card className="gap-0 py-0">
                             <CardHeader className="rounded-t-xl border-b bg-muted py-2.5"><CardTitle className="text-sm font-medium">👥 Yearly Pax Count Chart</CardTitle></CardHeader>
                             <CardContent className="px-0 py-3">
-                                {charts ? <ChartTable values={charts.count} year={Number(done.year)} arrivals={false} /> : <p className="px-4 text-muted-foreground">Loading…</p>}
+                                {charts ? <ChartTable values={charts.count} year={Number(done.year)} arrivals={false} /> : <SkLines />}
                                 <p className="mx-4 mt-2 text-[11px] text-muted-foreground">Pax Count Chart for {LABEL[done.site]} for the year {done.year}</p>
                             </CardContent>
                         </Card>
@@ -197,7 +198,7 @@ export default function PaxChartPage() {
                         <Card className="gap-0 py-0">
                             <CardHeader className="rounded-t-xl border-b bg-muted py-2.5"><CardTitle className="text-sm font-medium">🛬 Yearly Pax Arrival Chart</CardTitle></CardHeader>
                             <CardContent className="px-0 py-3">
-                                {charts ? <ChartTable values={charts.arrivals} year={Number(done.year)} arrivals /> : <p className="px-4 text-muted-foreground">Loading…</p>}
+                                {charts ? <ChartTable values={charts.arrivals} year={Number(done.year)} arrivals /> : <SkLines />}
                                 <p className="mx-4 mt-2 text-[11px] text-muted-foreground">Pax ARRIVAL Chart for {LABEL[done.site]} for the year {done.year}</p>
                             </CardContent>
                         </Card>

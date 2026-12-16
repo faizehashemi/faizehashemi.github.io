@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PageHeader } from '@/components/PageHeader';
@@ -52,7 +53,7 @@ export default function LaundryAdminPage() {
     const loadStaff = async () => setStaff((await api('GET', `/api/laundry/staff?site=${siteId}&deleted=1`)).staff);
 
     const dates = useMemo(() => (mods ? makeDates(mods.laundry.jeddahDay) : null), [mods]);
-    if (!mods || !dates) return <div className="mx-auto max-w-[2400px] p-4 text-sm text-muted-foreground">Loading…</div>;
+    if (!mods || !dates) return <SkPage />;
     const libs = { ...mods.laundry, laundry: mods.laundry, lib: mods.lib, addDays: dates.addDays, info } as Libs & Row;
 
     const ctx: LaCtx = {

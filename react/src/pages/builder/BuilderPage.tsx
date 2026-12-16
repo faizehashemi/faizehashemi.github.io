@@ -1,3 +1,4 @@
+import { SkPage } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyRound, Plus, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -229,7 +230,7 @@ export default function BuilderPage() {
     const setRoom = (i: number, k: keyof Room, v: any) => upd(d => { d.rooms[i][k] = v; });
     const totalAll = entries.reduce((n, b) => n + b.rooms.length, 0);
     const stats = cur ? (() => { const act = (cur.rooms as Room[]).filter(x => x.active !== false); return { active: act.length, floors: new Set((cur.rooms as Room[]).map(floorOf)).size, zero: act.filter(x => !x.capacity).length }; })() : null;
-    if (!ready) return <div className="mx-auto max-w-[2400px] p-4 text-sm text-muted-foreground">Loading…</div>;
+    if (!ready) return <SkPage />;
     const fld = (label: string, el: React.ReactNode, cls = '') => <div className={cn('grid gap-1', cls)}><Label>{label}</Label>{el}</div>;
     return (
         <div className="mx-auto grid grid-cols-[minmax(0,1fr)] max-w-[2400px] min-w-0 gap-3 px-3 pb-10 pt-4 sm:px-4">

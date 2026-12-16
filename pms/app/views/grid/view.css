@@ -21,7 +21,7 @@
         }
 
         body {
-            font: 14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+            font: 14px/1.45 PmsIcons, system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
             background: #f7efe1 url("../../../assets/pattern_gold_2x.png") repeat;
             background-size: 150px auto;
             margin: 15px;
@@ -59,7 +59,7 @@
         input, select, button {
             font: inherit;
             border: 1px solid var(--border);
-            border-radius: 10px;
+            border-radius: 4px;
             padding: 6px 10px;
             background: #fffdf7;
             color: var(--ink);
@@ -98,7 +98,7 @@
         .tab {
             padding: 6px 10px;
             border: 1px solid var(--border);
-            border-radius: 999px;
+            border-radius: 4px;
             background: #fffdf5;
             color: var(--ink);
             cursor: pointer;
@@ -241,7 +241,7 @@
             width: 28px;
             height: 28px;
             border: 1px solid var(--border);
-            border-radius: 8px;
+            border-radius: 4px;
             background: #fff0;
             cursor: pointer;
             transition: background .15s ease, transform .08s ease;
