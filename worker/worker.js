@@ -4422,10 +4422,11 @@ async function publicSignageSetup(url, env) {
 // Config in signage_config under "<site>:signageN" — { rotate, fade, slides } (see core/screen.js). Never saved: the page shows the defaults in core/screen.js.
 // Media (pictures, videos, PDF / PowerPoint pages) in the SIGNAGE_MEDIA KV store: m:<id> = { site, name, type, size, parts, chunk, at }, p:<id>:<n> = bytes —
 // a file goes up in parts of MEDIA_CHUNK (a request body is limited) and comes back whole or as a byte range (video players ask for ranges).
-const SCREENS = [1, 2];
+const SCREENS = [1, 2, 3];   // 3 = the floor screen /makkah/floor (core/floor.js): text slides only, no uploaded files
+const FLOOR_SCREEN = 3;
 const MEDIA_CHUNK = 20 * 1024 * 1024, MEDIA_MAX = 150 * 1024 * 1024;
 const MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm'];
-const screenNo = (url) => { const n = Number(url.searchParams.get('screen')); if (!SCREENS.includes(n)) throw new HttpError(400, 'Screen 1 or 2.'); return n; };
+const screenNo = (url) => { const n = Number(url.searchParams.get('screen')); if (!SCREENS.includes(n)) throw new HttpError(400, 'Screen 1, 2 or 3.'); return n; };
 const screenKey = (site, n) => `${site}:signage${n}`;
 const mediaKv = (env) => { if (!env.SIGNAGE_MEDIA) throw new HttpError(503, 'The signage file store is not set up on the server yet.'); return env.SIGNAGE_MEDIA; };
 
@@ -4448,7 +4449,7 @@ async function putScreen(req, env, me) {
     const b = await body(req);
     assertWrite(me, b.site);
     const n = Number(b.screen);
-    if (!SCREENS.includes(n)) throw new HttpError(400, 'Screen 1 or 2.');
+    if (!SCREENS.includes(n)) throw new HttpError(400, 'Screen 1, 2 or 3.');
     const c = b.config;
     if (!c || typeof c !== 'object' || !Array.isArray(c.slides)) throw new HttpError(400, 'Slides missing.');
     if (c.slides.length > 100) throw new HttpError(400, 'At most 100 slides on a screen.');
@@ -4463,7 +4464,7 @@ async function putScreen(req, env, me) {
     if (!res.meta.changes) throw new HttpError(409, `Screen ${n} was changed by another desk meanwhile. Reload and try again.`);
     await auditStmt(env, me, 'signage-screen', null, `${b.site} screen ${n}: ${config.slides.length} slide(s)`).run();
     // files no slide of either screen uses any more go from the store
-    if (env.SIGNAGE_MEDIA && before.config) {
+    if (n !== FLOOR_SCREEN && env.SIGNAGE_MEDIA && before.config) {
         const other = await screenConfig(env, b.site, n === 1 ? 2 : 1), keep = new Set([...mediaIdsOf(config), ...mediaIdsOf(other.config)]);
         for (const id of mediaIdsOf(before.config)) if (!keep.has(id)) await dropMedia(env, id);
     }
@@ -4471,7 +4472,9 @@ async function putScreen(req, env, me) {
 }
 async function publicScreen(url, env) {
     const site = publicSite(url), n = screenNo(url), s = await screenConfig(env, site, n);
-    return publicJson({ site, screen: n, config: s.config, stamp: `${s.version}|${s.updated_at || ''}`, now: Date.now() });
+    // the floor screen also shows today's menu (Menu Card), Saudi day
+    const menu = n === FLOOR_SCREEN ? await env.DB.prepare('SELECT day, lunch, dinner FROM menu_days WHERE site = ? AND day = ?').bind(site, riyadhNow().slice(0, 10)).first() : undefined;
+    return publicJson({ site, screen: n, config: s.config, stamp: `${s.version}|${s.updated_at || ''}`, now: Date.now(), ...(menu === undefined ? {} : { menu }) });
 }
 async function startMedia(url, env, me) {
     const site = url.searchParams.get('site');

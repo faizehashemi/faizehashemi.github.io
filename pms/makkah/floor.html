@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Floor screen, Makkah</title>
+    <link rel="icon" type="image/png" href="../assets/icons/icon-192.png">
+    <!--
+      The floor screen for a landscape TV (no login): https://pms.raajsoftware.com/makkah/floor
+      Plays the slides of core/floor.js (edited in Transport → Notice screens → Floor screen), with the day's menu from the Menu Card and the live
+      transport list (/makkah/signage, only while it has trips). Saudi time. Options: ?rotate=90 | -90 | 180 (a TV hung another way), ?slide=<id> (stay on one
+      slide), ?edit=1 (the editor's preview: draws what the Notice screens page sends it).
+    -->
+    <style>
+        html, body { margin: 0; height: 100%; background: #0a1124; overflow: hidden; } body:not(.edit) { cursor: none; }
+        #stage { position: absolute; width: 1920px; height: 1080px; transform-origin: 50% 50%; overflow: hidden; }
+        .fl, .fl-frame { opacity: 0; transition: opacity .8s ease; } .fl.on, .fl-frame.on { opacity: 1; }
+        #diag { position: fixed; right: 6px; bottom: 4px; z-index: 9; font: 11px/1.3 Arial, sans-serif; color: #c9a227; }
+    </style>
+    <script>
+        // Watchdog in plain old JavaScript, so it runs on any TV browser: no slide shown for 3 minutes → reload
+        (function () { var start = Date.now(); window.__beat = 0; setInterval(function () { if (!/edit=1/.test(location.search) && Date.now() - (window.__beat || start) > 180000) location.reload(); }, 10000); })();
+    </script>
+</head>
+<body>
+    <div id="stage"><div class="fl" id="L0"></div><div class="fl" id="L1"></div><div class="fl-foot"><span>Faiz e Hashemi, Makkah</span><span id="fd"></span><span id="ft"></span></div></div>
+    <div id="diag"></div>
+    <script nomodule>document.getElementById('diag').innerHTML = 'This TV browser is too old for the screen. Open it in an up-to-date browser (Chrome 90 or later).';</script>
+    <script type="module">
+        import { API_URL } from '../app/config.js';
+        import { floorCss, FLOOR_SCREEN, FLOOR_W, FLOOR_H, defaultFloor, floorHtml, floorPlaying, floorClock } from '../app/core/floor.js';
+
+        const q = new URLSearchParams(location.search), edit = q.get('edit') === '1';
+        const api = (() => { try { return localStorage.getItem('pms_api_url') || API_URL; } catch { return API_URL; } })().replace(/\/+$/, '');
+        const assets = new URL('../assets/', location.href).href;
+        const $ = (id) => document.getElementById(id), stage = $('stage'), layers = [$('L0'), $('L1')];
+        const css = document.createElement('style'); css.textContent = floorCss(assets); document.head.append(css);
+        if (edit) document.body.classList.add('edit');
+        let cfg = defaultFloor(), stamp = null, menu = null, trips = false, skew = 0, front = 0, cur = '', frame = null, drawn = '';
+        const now = () => Date.now() + skew;
+
+        function place() {
+            const r = q.has('rotate') ? Number(q.get('rotate')) || 0 : edit ? 0 : Number(cfg.rotate) || 0, side = Math.abs(r) === 90;
+            const k = side ? Math.min(innerWidth / FLOOR_H, innerHeight / FLOOR_W) : Math.min(innerWidth / FLOOR_W, innerHeight / FLOOR_H);
+            stage.style.left = `${(innerWidth - FLOOR_W) / 2}px`; stage.style.top = `${(innerHeight - FLOOR_H) / 2}px`; stage.style.transform = `rotate(${r}deg) scale(${k})`;
+        }
+        addEventListener('resize', place);
+        const tick = () => { const c = floorClock(now()); $('fd').textContent = c.date; $('ft').textContent = c.time; };
+        setInterval(tick, 5000);
+
+        async function get(path) {
+            const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);   // a hanging network never holds the slides up
+            try { const r = await fetch(api + path, { signal: stop.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
+            finally { clearTimeout(t); }
+        }
+        async function load() {
+            try {
+                const d = await get(`/api/public/signage/screen?site=makkah&screen=${FLOOR_SCREEN}`);
+                skew = d.now && Math.abs(d.now - Date.now()) > 90000 ? d.now - Date.now() : 0;   // the answer may be 30 seconds old: only a wrong TV clock is corrected
+                menu = d.menu || null;
+                if (d.stamp !== stamp) { stamp = d.stamp; cfg = d.config || defaultFloor(); place(); }
+                $('diag').textContent = '';
+            } catch { $('diag').textContent = 'Could not reach the PMS, showing the last slides'; }
+            try { trips = ((await get('/api/public/signage?site=makkah')).rows || []).length > 0; } catch { trips = false; }
+            tick();
+        }
+        // the transport board: one frame kept running behind the slides, so it goes on from where it was
+        function board() {
+            if (!frame) { frame = document.createElement('iframe'); frame.className = 'fl-frame'; frame.src = /\.html$/.test(location.pathname) ? 'signage.html' : 'signage'; stage.insertBefore(frame, stage.lastElementChild); }
+            return frame;
+        }
+        async function show(s, fade = true) {
+            const isBoard = s.kind === 'board' && !edit, back = layers[1 - front];
+            if (!isBoard) {
+                back.innerHTML = floorHtml(s.kind === 'board' ? { kind: 'statement', title: 'Transport list', text: 'The live transport board shows here while there are trips.' } : s, { assets, menu });
+                await Promise.race([Promise.all([...back.querySelectorAll('img')].map(i => i.decode().catch(() => { }))), new Promise(r => setTimeout(r, 4000))]);
+            }
+            for (const l of layers) l.style.transition = fade ? `opacity ${Number(cfg.fade ?? 0.8)}s ease` : 'none';
+            if (isBoard) { board().classList.add('on'); layers[front].classList.remove('on'); return; }
+            back.classList.add('on'); layers[front].classList.remove('on'); frame?.classList.remove('on'); front = 1 - front;
+        }
+        async function next() {
+            window.__beat = Date.now();
+            let ms = 10000;
+            try {
+                const only = q.get('slide');
+                const list = floorPlaying(cfg, { now: now(), menu, trips }).filter(s => !only || s.id === only);
+                if (!list.length) { layers.forEach(l => l.classList.remove('on')); frame?.classList.remove('on'); cur = drawn = ''; }
+                else {
+                    // the slide after the one just shown, also when that one has dropped out meanwhile (its hours ended)
+                    const order = cfg.slides.map(s => s.id), at = order.indexOf(cur), s = list.find(x => order.indexOf(x.id) > at) || list[0], b = JSON.stringify([s, menu]);
+                    ms = Math.max(4, Number(s.seconds) || 12) * 1000;
+                    if (s.id !== cur || b !== drawn) { cur = s.id; drawn = b; await show(s); }
+                    if (list[(list.indexOf(s) + 1) % list.length].kind === 'board') board();   // loaded one slide early, so it is ready when it comes on
+                }
+            } catch (e) { $('diag').textContent = 'Slide error: ' + (e && e.message || e); }
+            setTimeout(next, ms);
+        }
+        place(); tick();
+        if (edit) {
+            addEventListener('message', (e) => { if (e.origin !== location.origin || e.source !== parent || !e.data?.floorSlide) return; menu = e.data.menu || null; void show(e.data.floorSlide, false); });
+            parent.postMessage({ floorReady: true }, location.origin);
+        } else { await load(); setInterval(load, 60000); void next(); }
+    </script>
+</body>
+</html>
