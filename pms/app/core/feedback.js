@@ -23,6 +23,7 @@ function stateOf(page) {
 }
 const saveState = (page, s) => { try { localStorage.setItem(keyOf(page), JSON.stringify(s)); } catch { } };
 function due(page) {
+    if (page === 'reports' || /^mr-/.test(page || '')) return false;   // nothing pops up on the Reports pages
     if (!currentDesk() || SKIP.has(page)) return false;
     const s = stateOf(page);
     return !s.answered && s.shows < MAX_A_DAY && Date.now() - s.last >= AGAIN_MS;

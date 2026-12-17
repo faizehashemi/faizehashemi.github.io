@@ -37,7 +37,13 @@ function show(it: Item, openAll: () => void) {
 /** A sent-in report form (they are no longer written; this hides the ones of the last 30 days): no toast, no pop-up line. */
 export const isReport = (x: Pick<Item, 'desk_id' | 'desk_name'>) => x.desk_id == null && /^(Challenges|Non-regular|Deeni Miqaat|Elaqaat Amma) form\b/.test(x.desk_name || '');
 
-export function LiveFeed({ cloud, siteId, deskId }: { cloud: Cloud; siteId: string; deskId: number }) {
+/** The Reports menu's pages (Reports and the monthly forms): nothing pops up over them. */
+export const isQuietView = (viewId?: string) => viewId === 'reports' || /^mr-/.test(viewId || '');
+
+// quiet: on a Reports page nothing is asked for or shown; the changes made meanwhile come (as toasts) when the desk leaves for another page.
+export function LiveFeed({ cloud, siteId, deskId, quiet = false }: { cloud: Cloud; siteId: string; deskId: number; quiet?: boolean }) {
+    const quietRef = useRef(quiet), pollRef = useRef<() => void>(() => { });
+    quietRef.current = quiet;
     const last = useRef<number | null>(null);
     const lastUse = useRef(Date.now()), hiddenAt = useRef<number | null>(null), held = useRef<Item[]>([]), busy = useRef(false);
     const [modal, setModal] = useState<{ title: string; items: Item[] } | null>(null);
@@ -50,12 +56,12 @@ export function LiveFeed({ cloud, siteId, deskId }: { cloud: Cloud; siteId: stri
         const seen = (id: number) => { void cloud.request('POST', '/api/activity/seen', { id }).catch(() => { /* next time */ }); };
         const openAll = () => setModal({ title: 'Recent changes', items: [...recent.current].reverse() });
         async function poll(mode: 'toast' | 'away' = 'toast') {
-            if (busy.current || !alive) return;
+            if (busy.current || !alive || quietRef.current) return;
             busy.current = true;
             try {
                 const first = last.current == null;
                 const r = await cloud.request('GET', `/api/activity?site=${siteId}${first ? '' : `&after=${last.current}`}`);
-                if (!alive) return;
+                if (!alive || quietRef.current) return;   // a Reports page was opened meanwhile: asked for again on leaving it
                 const got = others(r.items || []);
                 const before = last.current ?? 0;
                 last.current = Math.max(before, Number(r.last) || 0, ...(r.items || []).map((x: Item) => x.id));   // ids count across both sites
@@ -73,6 +79,7 @@ export function LiveFeed({ cloud, siteId, deskId }: { cloud: Cloud; siteId: stri
             } catch { /* offline or logged out: next round */ }
             finally { busy.current = false; }
         }
+        pollRef.current = () => void poll();
         void poll();
         const t = window.setInterval(() => { if (document.visibilityState === 'visible') void poll(); }, POLL_MS);
         const onVis = () => {
@@ -94,6 +101,12 @@ export function LiveFeed({ cloud, siteId, deskId }: { cloud: Cloud; siteId: stri
             for (const e of ['pointerdown', 'keydown', 'wheel'] as const) window.removeEventListener(e, onUse);
         };
     }, [siteId, deskId]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    const wasQuiet = useRef(quiet);
+    useEffect(() => {
+        if (quiet) { setModal(null); toast.dismiss(); } else if (wasQuiet.current) pollRef.current();
+        wasQuiet.current = quiet;
+    }, [quiet]);
 
     const n = modal ? modal.items.reduce((s, x) => s + (x.items ? x.items.length : 1), 0) : 0;
     return (
