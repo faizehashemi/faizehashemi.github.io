@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest';
+import { isReport } from './LiveFeed';
+
+describe('live changes leave report forms out', () => {
+    it('hides sent-in report forms only', () => {
+        const hidden = ['Challenges form · Mawaid', 'Non-regular form', 'Deeni Miqaat form', 'Elaqaat Amma form · X'].map(desk_name => isReport({ desk_id: null, desk_name }));
+        expect(hidden).toEqual([true, true, true, true]);
+        expect([isReport({ desk_id: null, desk_name: 'Guest helpline' }), isReport({ desk_id: null, desk_name: 'Staff bot' }), isReport({ desk_id: 3, desk_name: 'Challenges form' })]).toEqual([false, false, false]);
+    });
+});

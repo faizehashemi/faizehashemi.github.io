@@ -34,6 +34,9 @@ function show(it: Item, openAll: () => void) {
     toast(`${cap(it.text)}`, { description: `${shLabel(it)} — by ${it.desk_name} · ${time(it.at)}`, duration: 9_000 });
 }
 
+/** A sent-in report form (they are no longer written; this hides the ones of the last 30 days): no toast, no pop-up line. */
+export const isReport = (x: Pick<Item, 'desk_id' | 'desk_name'>) => x.desk_id == null && /^(Challenges|Non-regular|Deeni Miqaat|Elaqaat Amma) form\b/.test(x.desk_name || '');
+
 export function LiveFeed({ cloud, siteId, deskId }: { cloud: Cloud; siteId: string; deskId: number }) {
     const last = useRef<number | null>(null);
     const lastUse = useRef(Date.now()), hiddenAt = useRef<number | null>(null), held = useRef<Item[]>([]), busy = useRef(false);
@@ -43,7 +46,7 @@ export function LiveFeed({ cloud, siteId, deskId }: { cloud: Cloud; siteId: stri
     useEffect(() => {
         let alive = true;
         last.current = null; held.current = []; recent.current = [];
-        const others = (list: Item[]) => list.filter(x => x.desk_id !== deskId);
+        const others = (list: Item[]) => list.filter(x => x.desk_id !== deskId && !isReport(x));
         const seen = (id: number) => { void cloud.request('POST', '/api/activity/seen', { id }).catch(() => { /* next time */ }); };
         const openAll = () => setModal({ title: 'Recent changes', items: [...recent.current].reverse() });
         async function poll(mode: 'toast' | 'away' = 'toast') {

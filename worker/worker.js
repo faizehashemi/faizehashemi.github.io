@@ -1278,8 +1278,7 @@ async function publicFormIn(req, env, form) {
         if (rf !== 'miqaat') d.items = [...(d.items || []).filter(x => x && Object.values(x).some(v => String(v ?? '').trim())), { ...row, sid: id, photos: photos.length, at }];
         await env.DB.prepare(`INSERT INTO report_forms (site, month, form, data, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(site, month, form) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
             .bind(site, month, rf, JSON.stringify(d), at, data.dept ? `Form · ${data.dept}` : 'Form').run();
-        const what = { challenges: ['Challenges', `Challenge: ${data.title}`], nonregular: ['Non-regular', `Non-regular work: ${String(data.work).slice(0, 80)}`], miqaat: ['Deeni Miqaat', `Deeni Miqaat: ${String(data.miqaat).slice(0, 80)}`], elaqaat: ['Elaqaat Amma', `Elaqaat Amma: ${String(data.agenda).slice(0, 80)}`] }[rf];
-        await activityStmt(env, { id: null, name: `${what[0]} form${data.dept ? ' · ' + data.dept : ''}` }, site, 'service', { grp: data.masool || '', text: what[1] }).run().catch(() => { });
+        // no live-change entry: report forms make no toast and no "while you were away" line (asked for 2026-12-17)
     }
     return json({ ok: true, id });
 }
