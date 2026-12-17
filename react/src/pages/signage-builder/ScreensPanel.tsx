@@ -177,7 +177,7 @@ export function ScreensPanel({ n }: { n: number }) {
                             <input type="file" multiple className="sr-only" accept="image/*,video/mp4,video/webm,.mp4,.webm,application/pdf,.pdf,.pptx,.ppt" onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; void addFiles(fs); }} /></label>
                         <p className="text-center text-[11px] text-muted-foreground">Pick several files at once, or drop them on this list.</p>
                         <Button disabled={!!busy} onClick={() => setPresets(true)}>🎨 ＋ Design slide (free, like PowerPoint)</Button>
-                        <Button variant="outline" disabled={!!busy} onClick={() => { set(c => { c.slides.push({ ...clone(S.defaultScreen(n).slides[0]), id: S.newId(), name: 'Notice' }); }); setSel(slides.length); }}>＋ Notice poster</Button>
+                        <Button variant="outline" disabled={!!busy} onClick={() => { set(c => { c.slides.push({ ...S.newNotice(n), id: S.newId(), name: 'Notice' }); }); setSel(slides.length); }}>＋ Notice poster</Button>
                     </div>}
                 </Card>
 

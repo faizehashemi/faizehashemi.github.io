@@ -11,6 +11,8 @@
 //            shows only inside it; `only` = while it is on, the screen shows just the slides marked so (e.g. the menu at meal time).
 // Media (pictures, videos, pages) are files kept in the cloud: GET <api>/api/public/signage/media/<id>.
 
+import { noticeDeck } from './notice-deck.js';
+
 export const STAGE_W = 1080, STAGE_H = 1920;
 export const SCREENS = [1, 2];
 
@@ -50,8 +52,10 @@ const NOTICE_2 = {
 const noticeSlide = (notice) => ({ id: 'notice', kind: 'notice', name: 'Important Notice', on: true, seconds: 30, fit: 'contain', bg: '#000000', media: [], notice, sched: { on: false } });
 /** what a screen shows before anything is saved for it */
 export function defaultScreen(n) {
-    return { rotate: n === 2 ? -90 : 90, fade: 0.6, slides: [noticeSlide(JSON.parse(JSON.stringify(n === 2 ? NOTICE_2 : NOTICE_1)))] };
+    return { rotate: n === 2 ? -90 : 90, fade: 0.6, slides: noticeDeck(n) };
 }
+/** a new Important Notice poster (Notice screens → ＋ Notice poster) */
+export const newNotice = (n) => noticeSlide(JSON.parse(JSON.stringify(n === 2 ? NOTICE_2 : NOTICE_1)));
 export const blankSection = () => sec('📌', 'New section', '#8f9ef0', 'Text');
 
 /* ---------------------------------- poster look: strip size, fonts, text size, designs ---------------------------------- */
@@ -335,8 +339,8 @@ const SH = (o) => ({ id: newId(), type: 'shape', shape: 'rect', ...o });
 const TB = (o) => ({ id: newId(), type: 'table', head: true, font: 'Poppins', size: 40, line: '#ffffff', lineW: 4, radius: 18, ...o });
 const CK = (o) => ({ id: newId(), type: 'clock', align: 'center', valign: 'middle', pad: 4, ...o });
 export const DESIGN_PRESETS = [
-    { id: 'notice-blue', name: 'Important notice (blue)', make: () => noticeToDesign(defaultScreen(1).slides[0].notice) },
-    { id: 'notice-right', name: 'Important notice (strip right)', make: () => noticeToDesign(defaultScreen(2).slides[0].notice) },
+    { id: 'notice-blue', name: 'Important notice (blue)', make: () => noticeToDesign(newNotice(1).notice) },
+    { id: 'notice-right', name: 'Important notice (strip right)', make: () => noticeToDesign(newNotice(2).notice) },
     { id: 'welcome', name: 'Welcome', make: () => ({ bg: '#0b1020', elements: [
         SH({ x: 0, y: 0, w: 1080, h: 1920, fill: '#0b1020' }),
         SH({ shape: 'ellipse', x: 540, y: -260, w: 900, h: 900, fill: 'rgba(201,162,39,0.18)' }),

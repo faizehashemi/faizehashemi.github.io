@@ -40,6 +40,13 @@ describe('notice screens', () => {
         expect(defaultScreen(1).rotate).toBe(90);
         expect(defaultScreen(2).rotate).toBe(-90);
     });
+    it('plays the same pages on both screens, screen 2 from half way, without emojis', () => {
+        const one = defaultScreen(1).slides, two = defaultScreen(2).slides;
+        expect(one.map((x: any) => x.id).sort()).toEqual(two.map((x: any) => x.id).sort());
+        expect(one[0].id).not.toBe(two[0].id);
+        expect(playing({ slides: one } as any, Date.now())).toHaveLength(one.length);
+        expect(JSON.stringify(one)).not.toMatch(/\p{Extended_Pictographic}/u);
+    });
     it('writes notice tables with heading rows and joined cells', () => {
         const h = tableHtml('# Daily Shuttle\nTo Haram | DAY\n^ | NIGHT', '#000');
         expect(h).toContain('<th colspan="2">Daily Shuttle</th>');
