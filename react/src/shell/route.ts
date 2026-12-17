@@ -18,7 +18,7 @@ export type RouteDeps = {
 export type Resolved = { siteId: string; view: View; params: URLSearchParams; replace: string | null; notice: string | null; key: string };
 
 // pages that were removed open the page that took over their job (Movement was folded into Check-ins, 2026-10-27)
-const VIEW_ALIAS: Record<string, string> = { movement: 'checkins' };
+const VIEW_ALIAS: Record<string, string> = { movement: 'checkins', 'group-export': 'grouping' };
 
 export function parseHash(hash: string) {
     const raw = hash.replace(/^#\/?/, '');

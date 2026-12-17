@@ -58,7 +58,7 @@ function lastSite() {
 }
 
 // the Movement page was folded into Check-ins (2026-10-27): old links and bookmarks land there
-const VIEW_ALIAS = { movement: 'checkins' };
+const VIEW_ALIAS = { movement: 'checkins', 'group-export': 'grouping' };
 
 export function href(siteId, viewId, params) {
     const q = params ? new URLSearchParams(params).toString() : '';

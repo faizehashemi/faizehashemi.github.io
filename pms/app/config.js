@@ -29,7 +29,7 @@ export const DEFAULT_SITE = 'makkah';
 // The menu bar, router and page frame as React (react/src/shell) instead of core/nav.js + legacy-shell.js. On for everybody since 2026-11-02 (approved after staging);
 // one browser: localStorage pms_react_shell = 1 (on) / 0 (off); one visit: ?shell=react / ?shell=legacy in the address (see main.js).
 export const REACT_SHELL = true;
-export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','grouping','group-export','kg','mawaid','timeline','grid','checkins','transport','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
+export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','grouping','kg','mawaid','timeline','grid','checkins','transport','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
 
 // Every page. `key` is its default Alt+<key> shortcut (each browser can change them in Settings);
 // `hint` shows in the menus.
@@ -42,7 +42,7 @@ export const VIEWS = [
     { id: 'checkins',     label: 'Check-ins',          title: 'Checkins',              key: '5', hint: 'Arrivals and departures for a period' },
     { id: 'paxchart',     label: 'Pax Counts Chart',   title: 'Pax Counts Chart',      hint: 'Guests in house and arrivals per day for a year' },
     { id: 'departures',   label: 'Delayed departures', title: 'Delayed Departures',    hint: 'Groups that could not leave: rooms, dates, clashes with incoming groups' },
-    { id: 'grouping',     label: 'Grouping',           title: 'Groups',                key: '6', hint: 'Bundle arrivals and print stickers' },
+    { id: 'grouping',     label: 'Grouping',           title: 'Groups',                key: '6', hint: 'Umrah groups by pax limit; sheets to print, PDF and Word' },
     { id: 'kg',           label: 'KG',                 title: 'FEA',                   key: '7', hint: 'Fakkul Ehraam & Atraaf duty roster' },
     { id: 'print',        label: 'Print slips',        title: 'Print — GL Copy',       key: '8', hint: 'A5 slips and group-leader copies' },
     { id: 'slip-builder',  label: 'Slip builder',       title: 'Slip Builder',          hint: 'Madina: arrange the accommodation slip (rows, labels, colours, sizes)', sites: ['medina'] },
@@ -50,7 +50,6 @@ export const VIEWS = [
     { id: 'mawaid',       label: 'Mawaid',             title: 'Mawaid Stats',          key: '0', hint: 'Meal counts and thals per building' },
     { id: 'tosha',        label: 'Tosha summary',      title: 'Tosha Summary',         hint: 'Travel refreshments for tomorrow’s and today’s buses' },
     { id: 'menu-card',    label: 'Menu Card',          title: 'Menu Card',             hint: 'Breakfast, lunch & dinner menu image to download or copy' },
-    { id: 'group-export', label: 'Group export',       title: 'Groups Export',         hint: 'Group signs as PDF or Word' },
     { id: 'housekeeping', label: 'Room cleaning',      title: 'Room Cleaning',         hint: 'Which rooms housekeeping does first today, from check-ins and check-outs' },
     { id: 'key-cards',    label: 'Room Key Cards',     title: 'Room Key Cards',        hint: 'Key cards given to the rooms of each group and how many came back' },
     { id: 'services',     label: 'Maintenance & services', title: 'Maintenance & Services', hint: 'Guest helpline and staff bot requests, live — waiting, being handled, done' },
@@ -98,7 +97,7 @@ export const VIEWS = [
 export const NAV = [
     { id: 'desk',   label: 'Front desk',     views: ['slip', 'checkins', 'departures', 'paxchart', 'print', 'slip-builder'] },
     { id: 'rooms',  label: 'Rooms',          views: ['forecast', 'grid', 'timeline', 'occupancy', 'housekeeping', 'services', 'key-cards', 'lost-found', 'builder'] },
-    { id: 'groups', label: 'Groups & meals', views: ['grouping', 'group-export', 'kg', 'mawaid', 'tosha', 'menu-card'] },
+    { id: 'groups', label: 'Groups & meals', views: ['grouping', 'kg', 'mawaid', 'tosha', 'menu-card'] },
     { id: 'transport', label: 'Transport',   views: ['transport', 'transport-import', 'transport-print', 'arrival', 'notice-screens', 'signage-builder'] },
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },
     { id: 'accounts', label: 'Accounts',     views: ['pending-checkouts', 'building-hisaab', 'passport'] },
@@ -127,8 +126,8 @@ export const LEGACY_PAGES = {
     'mawaid.html': 'mawaid',
     'pms_instructions.html': 'home', // the Help page was removed
     'movement.html': 'checkins',   // the Movement page was folded into Check-ins
-    'only-pdf.html': 'group-export',
-    'only-docx.html': 'group-export',
+    'only-pdf.html': 'grouping',
+    'only-docx.html': 'grouping',
 };
 
 // UMS Group List import (app/core/ums.js)

@@ -35,7 +35,6 @@ export const PAGES: Record<string, () => Promise<PageModule>> = {
     departures: () => import('@/pages/departures/DeparturesPage'),
     tosha: () => import('@/pages/tosha/ToshaPage'),
     grouping: () => import('@/pages/grouping/GroupingPage'),
-    'group-export': () => import('@/pages/group-export/GroupExportPage'),
     kg: () => import('@/pages/kg/KgPage'),
     mawaid: () => import('@/pages/mawaid/MawaidPage'),
     timeline: () => import('@/pages/timeline/TimelinePage'),
