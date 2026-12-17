@@ -1,23 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { arrange, bundle, evenSizes, groupOf, layout, linesOf, partOf, paxOf, splitInto, textW, textsOf, tidy, type SheetOpts } from './groups';
+import { arrange, bundle, fullSizes, groupOf, layout, linesOf, partOf, paxOf, splitInto, textW, textsOf, tidy, type SheetOpts } from './groups';
 import { pageSvg } from './sheets';
 
 const a = (tour_name: string, total: number, group_leader = '') => ({ tour_name, group_leader, sh_no: '1', total });
-const opts: SheetOpts = { landscape: true, perPage: 1, leader: true, brackets: true, showLimit: true, part: false, limit: 50 };
+const opts: SheetOpts = { landscape: true, perPage: 1, leader: true, brackets: true, showCount: true, number: false };
 const sizes = (gs: any[]) => gs.map(paxOf);
 
 describe('umrah groups by the group pax limit', () => {
     it('cleans names', () => expect([tidy('-'), tidy('Alzahra- '), tidy('FAYZ-E-HUSAYNI')]).toEqual(['', 'ALZAHRA', 'FAYZ-E-HUSAYNI']));
-    it('splits a big group evenly and keeps its real total', () => {
-        const g = arrange([a('BIG', 120)], 50);
-        expect(sizes(g)).toEqual([40, 40, 40]);
-        expect(g.map(x => linesOf(x, { leader: true })[0].total)).toEqual([120, 120, 120]);
-        expect(evenSizes(101, 50)).toEqual([34, 34, 33]);
+    const said = (gs: any[]) => gs.map(x => linesOf(x, { leader: true }).map(l => `${l.name} (${l.pax})`).join(' + '));
+    it('52 pax at 20: full groups, and the rest merged with others', () => {
+        const g = arrange([a('BIG', 52), a('B', 5), a('C', 4), a('D', 3)], 20);
+        expect(said(g)).toEqual(['BIG (20)', 'BIG (20)', 'BIG (12) + B (5) + D (3)', 'C (4)']);
+        expect(fullSizes(52, 20)).toEqual([20, 20, 12]); expect(fullSizes(40, 20)).toEqual([20, 20]);
     });
-    it('puts small groups together in order up to the limit, nobody is lost', () => {
+    it('puts small groups together up to the limit, whole, and nobody is lost', () => {
         const g = arrange([a('A', 20), a('B', 25), a('C', 90), a('D', 5), a('E', 10)], 50);
-        expect(g.map(x => x.parts.map(p => `${p.tour}${p.pax}`).join('+'))).toEqual(['A20+B25+D5', 'C45', 'C45', 'E10']);
+        expect(said(g)).toEqual(['A (20) + B (25) + D (5)', 'C (50)', 'C (40) + E (10)']);
         expect(sizes(g).reduce((x, y) => x + y)).toBe(150);
+        expect(said(arrange([a('A', 20), a('B', 90)], 0))).toEqual(['A (20) + B (90)']);
     });
     it('splits and bundles by hand', () => {
         const g = bundle([groupOf([partOf(a('A', 30))]), groupOf([partOf(a('B', 30))])]);
@@ -45,10 +46,11 @@ describe('the sheet', () => {
             expect(new Set(s.cells.map(c => c.h.toFixed(2))).size).toBe(1);
         }
     });
-    it('shows the total in brackets and the limit apart from it', () => {
-        const g = arrange([a('BIG', 120)], 50), svg = pageSvg(layout(g, opts)[0]);
-        expect(svg).toContain('(120)'); expect(svg).toContain('PAX LIMIT: 50'); expect(svg).not.toContain('40');
-        expect(pageSvg(layout(g, { ...opts, showLimit: false })[0])).not.toContain('LIMIT');
+    it('shows the allotted pax in brackets and the pax count of the sheet', () => {
+        const g = arrange([a('BIG', 52), a('B', 5)], 20), svg = pageSvg(layout(g, opts)[2]);
+        expect(svg).toContain('(12)'); expect(svg).toContain('(5)'); expect(svg).toContain('PAX COUNT: 17'); expect(svg).not.toContain('52'); expect(svg).not.toContain('LIMIT');
+        expect(pageSvg(layout(g, { ...opts, showCount: false })[0])).not.toContain('COUNT');
+        expect(pageSvg(layout(g, { ...opts, number: true })[1])).toContain('GROUP 2');
     });
     it('shares a page equally between the groups that are on it', () => {
         const gs = Array.from({ length: 5 }, (_, i) => groupOf([partOf(a(`T${i}`, 5))]));

@@ -15,13 +15,13 @@ import { arrange, bundle, groupOf, layout, limitOf, partOf, paxOf, splitByLimit,
 import { downloadDocx, downloadPdf, pageSvg, printPages } from './sheets';
 import './grouping.css';
 
-// Groups (Groups & meals): the arrivals of a period are made into umrah groups — a tour group bigger than the group pax limit is split, smaller ones are
+// Groups (Groups & meals): the arrivals of a period are made into umrah groups — a tour group bigger than the group pax limit is split, its rest and smaller ones are
 // put together — and each umrah group gets its sheet: print, PDF or Word, all the same (sheets.ts). Takes the place of the old Grouping and Group export pages.
 // The list is not saved; the limit and the sheet choices are remembered on this computer.
 
 type Row = Arrival & { checkin_date: string; checkin_time: string; building: string; id: string };
-type Opts = { limit: number; landscape: boolean; perPage: number; leader: boolean; brackets: boolean; showLimit: boolean; part: boolean };
-const KEY = 'pms_groups_opts', DEFAULTS: Opts = { limit: 50, landscape: true, perPage: 1, leader: true, brackets: true, showLimit: true, part: false };
+type Opts = { limit: number; landscape: boolean; perPage: number; leader: boolean; brackets: boolean; showCount: boolean; number: boolean };
+const KEY = 'pms_groups_opts', DEFAULTS: Opts = { limit: 50, landscape: true, perPage: 1, leader: true, brackets: true, showCount: true, number: false };
 const readOpts = (): Opts => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return DEFAULTS; } };
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const SELECT = 'h-9 rounded-md border bg-background px-2 text-sm';
@@ -86,7 +86,7 @@ export default function GroupingPage() {
         catch (e: any) { setNote(e?.message || String(e)); }
         finally { setBusy(''); }
     }
-    const tick = (k: 'leader' | 'brackets' | 'showLimit' | 'part', label: string) => <label className="flex items-center gap-2 text-sm"><Checkbox checked={o[k]} onCheckedChange={on => opt({ [k]: on === true })} />{label}</label>;
+    const tick = (k: 'leader' | 'brackets' | 'showCount' | 'number', label: string) => <label className="flex items-center gap-2 text-sm"><Checkbox checked={o[k]} onCheckedChange={on => opt({ [k]: on === true })} />{label}</label>;
     const people = groups.reduce((s, g) => s + paxOf(g), 0);
 
     return (
@@ -120,7 +120,7 @@ export default function GroupingPage() {
                     <Button variant="outline" onClick={addEach}>Add each as its own group</Button>
                     <Button variant="outline" onClick={addBundle}>Add as one group</Button>
                 </div>
-                <p className="text-xs text-muted-foreground">The limit is how many perform umrah together: a bigger group is split by it, smaller ones are put together up to it. The total of a group does not change.</p>
+                <p className="text-xs text-muted-foreground">The limit is how many perform umrah together: 52 pax at a limit of 20 go as 20, 20 and 12, and the 12 are put together with other groups. The sheet shows how many of each group are in it.</p>
             </CardContent></Card>
 
             {note && <p role="status" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm font-semibold text-destructive">{note}</p>}
@@ -143,7 +143,7 @@ export default function GroupingPage() {
                                         <TableCell><Checkbox aria-label={`Select group ${i + 1}`} checked={pickedG.has(g.id)} onCheckedChange={on => setPickedG(p => toggle(p, g.id, on === true))} /></TableCell>
                                         <TableCell>{i + 1}</TableCell>
                                         <TableCell className="whitespace-normal">{g.parts.map((p, k) => (
-                                            <div key={k} className="mb-1.5 last:mb-0"><span className="font-semibold">{p.tour || p.leader || `SH ${p.sh}`}</span> ({p.total}){p.pax < p.total && <span className="text-muted-foreground">, {p.pax} of them here</span>}
+                                            <div key={k} className="mb-1.5 last:mb-0"><span className="font-semibold">{p.tour || p.leader || `SH ${p.sh}`}</span> ({p.pax}){p.pax < p.total && <span className="text-muted-foreground"> of {p.total}</span>}
                                                 {p.leader && p.tour && <label className="flex items-center gap-2 text-xs text-muted-foreground"><Checkbox aria-label={`Show the leader ${p.leader}`} checked={!p.hideLeader} onCheckedChange={on => change(g.id, x => ({ ...x, parts: x.parts.map((y, j) => (j === k ? { ...y, hideLeader: on !== true } : y)) }))} />{p.leader}</label>}</div>))}</TableCell>
                                         <TableCell className={`text-right font-semibold ${lim > 0 && pax > lim ? 'text-destructive' : ''}`}>{pax}</TableCell>
                                         <TableCell><Input type="number" min={1} aria-label={`Pax limit of group ${i + 1}`} className="w-20" value={lim || ''} onChange={e => { const v = e.target.value; change(g.id, x => ({ ...x, limit: v === '' ? null : Math.max(0, Math.floor(Number(v) || 0)) })); }} /></TableCell>
@@ -166,7 +166,7 @@ export default function GroupingPage() {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                         <select aria-label="Paper" className={SELECT} value={o.landscape ? 'l' : 'p'} onChange={e => opt({ landscape: e.target.value === 'l' })}><option value="l">Landscape</option><option value="p">Portrait</option></select>
                         <select aria-label="Groups on a page" className={SELECT} value={o.perPage} onChange={e => opt({ perPage: Number(e.target.value) })}>{[1, 2, 3, 4, 6].map(n => <option key={n} value={n}>{n === 1 ? '1 group a page' : `${n} groups a page`}</option>)}</select>
-                        {tick('brackets', 'Total in brackets')}{tick('leader', 'Leader')}{tick('showLimit', 'Pax limit')}{tick('part', 'Number of a split group')}
+                        {tick('brackets', 'Pax in brackets')}{tick('leader', 'Leader')}{tick('showCount', 'Pax count')}{tick('number', 'Group number')}
                     </div>
                     {pages.length ? <div className="gp-pages">{pages.map((p, i) => <div key={i} role="img" aria-label={`Page ${i + 1}`} className="gp-page" dangerouslySetInnerHTML={{ __html: pageSvg(p) }} />)}</div>
                         : <p className="text-sm text-muted-foreground">The sheets appear here.</p>}

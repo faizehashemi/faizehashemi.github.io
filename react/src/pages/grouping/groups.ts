@@ -1,9 +1,12 @@
 // Umrah groups: which tour groups go together, and how a group's sheet is laid out. No page code here, so all of it is tested (groups.test.ts).
-// Two numbers that must not be mixed up:
-//   total  how many people a tour group really has; the number in brackets after its name, always the whole group, also when it is split
+// The numbers:
 //   limit  the group pax limit: how many may perform umrah together. A bigger tour group is split by it, smaller ones are put together up to it
+//   pax    how many people of a tour group are allotted to this umrah group: the number in brackets after its name. 52 at 20 → (20), (20) and (12), and the
+//          12 share their umrah group with others
+//   total  how many the tour group has in all (shown on the page only, not on the sheets)
+// The sheet's PAX COUNT is the number of people in that umrah group.
 export type Part = { tour: string; leader: string; sh: string; total: number; pax: number; hideLeader?: boolean };   // pax: how many of its people are in this umrah group
-export type Group = { id: string; parts: Part[]; limit: number | null; of?: { n: number; k: number } };                // limit null: the limit of the page; of: part n of k of a split group
+export type Group = { id: string; parts: Part[]; limit: number | null};                // limit null: the limit of the page
 export type Arrival = { tour_name: string; group_leader: string; sh_no: string; total: number };
 
 const N = (v: unknown) => Math.max(0, Math.floor(Number(v) || 0));
@@ -19,7 +22,7 @@ export const limitOf = (g: Group, limit: number) => (g.limit == null ? limit : g
 /** Split into parts of these sizes: its people are dealt out in order, so a tour group may lie in two of them. */
 export function splitInto(g: Group, sizes: number[]): Group[] {
     const left = g.parts.map(p => ({ ...p }));
-    const out = sizes.map((size, i) => {
+    return sizes.map((size, i) => {
         let room = i === sizes.length - 1 ? Infinity : size;
         const parts: Part[] = [];
         for (const p of left) {
@@ -29,37 +32,33 @@ export function splitInto(g: Group, sizes: number[]): Group[] {
         }
         return { id: newId(), parts, limit: g.limit } as Group;
     }).filter(x => x.parts.length);
-    if (g.parts.length === 1) out.forEach((x, i) => { x.of = { n: i + 1, k: out.length }; });
-    return out;
 }
-/** As few equal parts as the limit allows: 120 at 50 → 40, 40, 40. */
-export const evenSizes = (pax: number, limit: number) => { const k = Math.max(1, Math.ceil(pax / limit)); return Array.from({ length: k }, (_, i) => Math.floor(pax / k) + (i < pax % k ? 1 : 0)); };
-export const splitByLimit = (g: Group, limit: number): Group[] => (limit > 0 && paxOf(g) > limit ? splitInto(g, evenSizes(paxOf(g), limit)) : [g]);
+/** Full groups first, the rest last: 52 at 20 → 20, 20, 12. */
+export const fullSizes = (pax: number, limit: number) => { const out = Array(Math.floor(pax / limit)).fill(limit) as number[]; if (pax % limit) out.push(pax % limit); return out; };
+export const splitByLimit = (g: Group, limit: number): Group[] => (limit > 0 && paxOf(g) > limit ? splitInto(g, fullSizes(paxOf(g), limit)) : [g]);
 export const bundle = (gs: Group[]): Group => ({ id: newId(), parts: gs.flatMap(g => g.parts.map(p => ({ ...p }))), limit: null });
 
-/** The groups for umrah, in order of arrival: a tour group over the limit is split, smaller ones are put together while they fit. */
+/** The groups for umrah, in order of arrival: a tour group over the limit fills groups of its own and its rest, like every smaller group, goes into the
+ *  first group that still has room for all of it. */
 export function arrange(arrivals: Arrival[], limit: number): Group[] {
     const out: Group[] = [];
-    let open: Part[] = [], at = -1;
-    const close = () => { if (open.length) out.splice(at, 0, groupOf(open)); open = []; };
     for (const a of arrivals) {
-        const p = partOf(a);
-        if (limit > 0 && p.pax > limit) { out.push(...splitByLimit(groupOf([p]), limit)); continue; }   // the open group stays open: the next small ones may still fit
-        if (open.length && limit > 0 && open.reduce((s, x) => s + x.pax, 0) + p.pax > limit) close();
-        if (!open.length) at = out.length;
-        open.push(p);
+        const parts = limit > 0 ? splitByLimit(groupOf([partOf(a)]), limit).flatMap(g => g.parts) : [partOf(a)];
+        for (const p of parts) {
+            const room = out.find(g => !(limit > 0) || paxOf(g) + p.pax <= limit);
+            if (room) room.parts.push(p); else out.push(groupOf([p]));
+        }
     }
-    close();
     return out;
 }
 
-/** What a sheet says for each tour group: the same tour and leader once, with everyone it has (a split group: its whole total). */
-export type Line = { name: string; total: number; leader: string };
+/** What a sheet says for each tour group: the same tour and leader once, with its people in this umrah group. */
+export type Line = { name: string; pax: number; leader: string };
 export function linesOf(g: Group, o: { leader: boolean }): Line[] {
     const m = new Map<string, Line>();
     for (const p of g.parts) {
         const k = `${p.tour}|${p.leader}`, had = m.get(k), leader = o.leader && !p.hideLeader ? p.leader : '';
-        if (had) had.total += p.total; else m.set(k, { name: p.tour || p.leader || `SH ${p.sh}`, total: p.total, leader: p.tour ? leader : '' });
+        if (had) had.pax += p.pax; else m.set(k, { name: p.tour || p.leader || `SH ${p.sh}`, pax: p.pax, leader: p.tour ? leader : '' });
     }
     return [...m.values()];
 }
@@ -87,7 +86,7 @@ export type Page = { w: number; h: number; sheets: Sheet[]; cols: number };
 
 /** A name and its leader broken into lines for a cell, and the biggest type they fit in. */
 function fit(l: Line, w: number, h: number, max: number, brackets: boolean) {
-    const tail = brackets && l.total > 0 ? ` (${l.total})` : '';
+    const tail = brackets && l.pax > 0 ? ` (${l.pax})` : '';
     const words = l.name.split(' ').filter(Boolean); if (!words.length) words.push('');
     words[words.length - 1] += tail ? ` ${tail.trim()}` : '';                          // the number never stands alone on a line
     const lead = l.leader ? l.leader.split(' ') : [];
@@ -130,7 +129,7 @@ function again(l: Line, w: number, h: number, size: number, brackets: boolean, h
 }
 
 type LayoutOpts = { max: number; brackets: boolean };
-export type SheetOpts = { landscape: boolean; perPage: number; leader: boolean; brackets: boolean; showLimit: boolean; part: boolean; limit: number };
+export type SheetOpts = { landscape: boolean; perPage: number; leader: boolean; brackets: boolean; showCount: boolean; number: boolean };
 export const MARGIN = 8, SHEET_GAP = 6, MM_PT = 72 / 25.4;
 /** How the sheets of one page share it: equal fields, side by side first on a landscape page. */
 const gridFor = (n: number, landscape: boolean) => { const across = n <= 1 ? 1 : n <= 3 ? (landscape ? n : 1) : n === 4 ? 2 : landscape ? 3 : 2; return { cols: across, rows: Math.ceil(n / across) }; };
@@ -144,10 +143,10 @@ export function layout(groups: Group[], o: SheetOpts): Page[] {
         const sheets = here.map((g, k) => {
             const r = Math.floor(k / cols), inRow = r === rows - 1 ? here.length - r * cols : cols, w = (iw - SHEET_GAP * (inRow - 1)) / inRow;
             const box = { x: MARGIN + (k - r * cols) * (w + SHEET_GAP), y: MARGIN + r * (h + SHEET_GAP), w, h };
-            const say = [o.part && g.of && g.of.k > 1 ? `GROUP ${g.of.n} OF ${g.of.k}` : '', o.showLimit && limitOf(g, o.limit) > 0 ? `PAX LIMIT: ${limitOf(g, o.limit)}` : ''].filter(Boolean).join('     ');
-            const bh = say ? Math.max(9, Math.min(26, h * 0.13)) : 0;
+            const say = [o.number ? `GROUP ${i + k + 1}` : '', o.showCount ? `PAX COUNT: ${paxOf(g)}` : ''].filter(Boolean).join('     ');
+            const bh = say ? Math.max(6, Math.min(13, h * 0.07)) : 0;
             const { cells, cols: c } = cellsIn(linesOf(g, o), { ...box, h: h - bh }, { max: 34 * Math.min(1, w / 200), brackets: o.brackets });
-            return { ...box, cells, cols: c, band: say ? { x: box.x, y: box.y + h - bh, w, h: bh, text: say, size: Math.min(bh * 0.58, (w - 8) / textW(say)) } : null };
+            return { ...box, cells, cols: c, band: say ? { x: box.x, y: box.y + h - bh, w, h: bh, text: say, size: Math.min(bh * 0.5, (w - 8) / textW(say)) } : null };
         });
         pages.push({ w: W0, h: H0, sheets, cols });
     }

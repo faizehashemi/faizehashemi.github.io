@@ -1,5 +1,5 @@
 // The sheets of the umrah groups as SVG (preview and print), PDF and Word, all drawn from layout() in groups.ts. They say only what belongs on the sheet:
-// the groups, the total of each, the leader and the pax limit; no notes, no dates, no file details.
+// the groups, the people of each in this umrah group, the leader and the pax count; no notes, no dates, no file details.
 import { CONSTS, MM_PT, bandText, textsOf, type CellBox, type Page, type Sheet, type Text } from './groups';
 
 type Lib = { loadScript: (url: string) => Promise<unknown>; LIBS: Record<string, string> };
