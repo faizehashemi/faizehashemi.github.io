@@ -170,7 +170,7 @@
 import { API_URL } from '../../app/config.js';
 import { toHijri, formatHijri } from '../../app/core/hijri.js';
 const api = (() => { try { return localStorage.getItem('pms_api_url') || API_URL; } catch { return API_URL; } })().replace(/\/+$/, '');
-const DEPTS = ['Fakkul Ehraam', 'Accounts', 'Maintenance', 'IT', 'Accommodation', 'Transport', 'Public Relations', 'Mawaid', 'Research & Development', 'Warehouses', 'General Management', 'Housekeeping'];
+const DEPTS = ['Fakkul Ehraam', 'Accounts', 'Maintenance', 'IT', 'Accommodation', 'Transport', 'Public Relations', 'Mawaid', 'Research & Development', 'Warehouses', 'General Management', 'Housekeeping', 'Legal'];
 const MASOOL = { makkah: ['Shk Saifuddin Mutawwif', 'Shk Zohair Indorewala', 'Shk Murtaza Nagpurwala', 'Shk Murtaza Morbiwala', 'Shk Yusuf Shajapurwala', 'Shk Huzaifa Raghib'],
     medina: ['Shk Ammar Diwan', 'Shk Taha Bhai', 'Shk Mustafa Poonawala'] };   // the same lists are in worker.js FORM_MASOOL
 const $ = (id) => document.getElementById(id);
