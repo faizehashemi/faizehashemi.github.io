@@ -52,7 +52,8 @@ export default function ReportsPage() {
         const days = daysOf(f, t);
         if (id === 'mawaid') {
             const meals = await loadCore('meals'), all = slips.data ?? [];
-            const opts = { ...meals.MEAL_DEFAULTS, incChildren: siteId === 'medina' };   // as the Mawaid page counts by default
+            const rz = (await guard(cloud.request('GET', `/api/roza?site=${siteId}`))) as Row;
+            const opts = { ...meals.MEAL_DEFAULTS, incChildren: siteId === 'medina', roza: rz.counts };   // as the Mawaid page counts by default
             return mawaidDoc(b, days, days.map(d => meals.mealThalsFor(all, d, opts)));
         }
         if (id === 'occupancy') {

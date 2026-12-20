@@ -21,8 +21,9 @@ const hm = (s: string) => (s ? new Date(s).toLocaleTimeString('en-GB', { hour: '
 const SIPARAS = Array.from({ length: 30 }, (_, i) => i + 1);
 const sips = (x: Row): number[] => (Array.isArray(x.siparas) ? x.siparas.map(Number).filter((n: number) => n >= 1 && n <= 30) : []);
 const COUNTED: Record<string, [string, string]> = { tawaf: ['Tawaf', 'tawaf'], balagh: ['Balagh', 'balagh'], umra: ['Umra Mufradah', 'umra'] };
-const what = (x: Row) => (COUNTED[x.kind] ? x.saheb : x.kind === 'quran' ? `Siparaa ${sips(x).join(', ')}` : x.dua);
-const kindName = (x: Row) => (COUNTED[x.kind]?.[0] ?? (x.kind === 'quran' ? 'Khatmul Quran' : 'Dua'));
+const PLACE: Record<string, string> = { makkah: 'Makkah', medina: 'Madina' };
+const what = (x: Row) => (x.kind === 'roza' ? `${x.h}, ${PLACE[x.place]}` : COUNTED[x.kind] ? x.saheb : x.kind === 'quran' ? `Siparaa ${sips(x).join(', ')}` : x.dua);
+const kindName = (x: Row) => (x.kind === 'roza' ? 'Roza' : COUNTED[x.kind]?.[0] ?? (x.kind === 'quran' ? 'Khatmul Quran' : 'Dua'));
 const kindLabel = kindName;
 // a saheb picked from the list counts by its id (dai-9, had-23 — some names come more than once); a name written by hand by its spelling
 const sahebKey = (x: Row) => (x.saheb_id ? `#${x.saheb_id}` : key(x.saheb));
@@ -49,23 +50,27 @@ export default function TaabbudaatPage() {
     const [from, setFrom] = useState(() => ymd(new Date(Date.now() - 29 * 864e5))), [to, setTo] = useState(() => ymd(new Date()));
     const [q, setQ] = useState('');
     const list = useQuery({ queryKey: ['taabbudaat', siteId, from, to], refetchInterval: 60_000,
-        queryFn: async () => (await guard(cloud.request('GET', `/api/forms?site=makkah&form=2&from=${from}&to=${to}`))) as { items: Row[]; can_edit: boolean } });
-    const items = list.data?.items ?? [];
+        queryFn: async () => (await guard(cloud.request('GET', `/api/forms?site=makkah&form=2&from=${from}&to=${to}`))) as { items: Row[]; roza?: Row[]; can_edit: boolean } });
+    const items = useMemo(() => [...(list.data?.items ?? []), ...(list.data?.roza ?? []).map(x => ({ ...x, kind: 'roza', count: 1 }) as Row)].sort((a, b) => String(b.at).localeCompare(String(a.at))), [list.data]);
     const shown = useMemo(() => { const t = q.trim().toLowerCase(); return t ? items.filter(x => [x.its, x.saheb, x.dua, kindName(x), x.kind === 'quran' ? 'quran siparaa' : ''].some(v => String(v || '').toLowerCase().includes(t))) : items; }, [items, q]);
     const counted = useMemo(() => Object.fromEntries(Object.keys(COUNTED).map(k => [k, totals(shown.filter(x => x.kind === k), 'saheb')])), [shown]);
     const sum = (k: string) => counted[k].reduce((s: number, x: { n: number }) => s + x.n, 0);
     // how many times each siparaa was recited; a full khatm = every one of the 30 recited once more
     const sip = useMemo(() => { const c = Array(31).fill(0); for (const x of shown) if (x.kind === 'quran') for (const n of sips(x)) c[n]++; return c; }, [shown]);
     const sipN = sip.reduce((s, n) => s + n, 0), khatms = Math.min(...sip.slice(1)), reciters = new Set(shown.filter(x => x.kind === 'quran').map(x => x.its)).size;
+    // Roza: guests per fasting date and city
+    const rozas = shown.filter(x => x.kind === 'roza');
+    const rozaDays = [...new Set(rozas.map(x => x.date as string))].sort().map(d => { const L = rozas.filter(x => x.date === d), c = (p: string) => L.filter(x => x.place === p).length; return { d, h: L[0].h as string, mk: c('makkah'), md: c('medina'), n: L.length }; });
     const people = new Set(shown.map(x => x.its)).size;
 
     const remove = async (x: Row) => {
         if (!confirm(`Remove this entry (ITS ${x.its}, ${COUNTED[x.kind] ? `${x.count} ${COUNTED[x.kind][1]}` : what(x)})? It cannot be brought back.`)) return;
-        await guard(cloud.request('DELETE', `/api/forms/${x.id}`));
+        await guard(cloud.request('DELETE', `/api/${x.kind === 'roza' ? 'roza' : 'forms'}/${x.id}`));
+        if (x.kind === 'roza') void qc.invalidateQueries({ queryKey: ['roza'] });
         void qc.invalidateQueries({ queryKey: ['taabbudaat'] });
     };
     const csv = () => {
-        const rows = [['Date', 'Time', 'ITS', 'Kind', 'For / Siparaa', 'Count'], ...shown.map(x => [x.day, hm(x.at), x.its, kindName(x), what(x), x.count])];
+        const rows = [['Date', 'Time', 'ITS', 'Kind', 'For / Siparaa / Roza date', 'Count'], ...shown.map(x => [x.day, hm(x.at), x.its, kindName(x), what(x), x.count])];
         const text = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' })); a.download = `taabbudaat_${from}_${to}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     };
@@ -84,7 +89,7 @@ export default function TaabbudaatPage() {
             <header className="relative overflow-hidden rounded-3xl bg-[radial-gradient(120%_150%_at_100%_0%,#7a5a14_0%,#0b1020_60%)] px-6 py-7 text-white shadow-xl sm:px-9">
                 <div className="text-[11px] font-semibold uppercase tracking-[0.32em] text-[#f5d78e]">{site.label} · Reports</div>
                 <h1 className="mt-1 font-serif text-3xl font-semibold">Taabbudaat</h1>
-                <p className="mt-1 text-sm text-white/80">Makkah &amp; Madina — what the zaereen wrote for araz in Huzurala TUS: tawaf, balagh, umra mufradah and khatmul Quran. From the QR code on the itinerary letter, the helpline and the poster.</p>
+                <p className="mt-1 text-sm text-white/80">Makkah &amp; Madina — what the zaereen wrote for araz in Huzurala TUS: tawaf, balagh, umra mufradah, khatmul Quran and roza. From the QR code on the itinerary letter, the helpline and the poster.</p>
                 <a href={FORM_URL} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-[#f5d78e] hover:underline">Open the guests' form <ExternalLink className="size-3.5" /></a>
             </header>
             <div className="flex flex-wrap items-end gap-3 rounded-2xl border bg-card p-3 shadow-sm">
@@ -94,12 +99,18 @@ export default function TaabbudaatPage() {
                 <div className="ml-auto flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={!shown.length} onClick={csv}><Download className="size-4" />Excel (CSV)</Button></div>
             </div>
             {list.error ? <p className="text-sm text-destructive">{String((list.error as Error).message || list.error)}</p> : null}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {[['Tawaf', sum('tawaf')], ['Balagh', sum('balagh')], ['Umra Mufradah', sum('umra')], ['Siparaa recited', sipN], ['Zaereen (ITS)', people]].map(([l, n]) => (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {[['Tawaf', sum('tawaf')], ['Balagh', sum('balagh')], ['Umra Mufradah', sum('umra')], ['Siparaa recited', sipN], ['Roza', rozas.length], ['Zaereen (ITS)', people]].map(([l, n]) => (
                     <div key={String(l)} className="rounded-2xl border bg-card p-4 shadow-sm"><div className="text-sm text-muted-foreground">{l}</div><div className="text-3xl font-bold tabular-nums">{Number(n).toLocaleString('en-US')}</div></div>))}
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
                 {Object.entries(COUNTED).map(([k, [label, unit]]) => <Card key={k} title={`${label} — for which saheb`} unit={unit} list={counted[k]} />)}
+                <section className="rounded-2xl border bg-card p-4 shadow-sm">
+                    <h2 className="mb-2 font-serif text-lg font-semibold">Roza</h2>
+                    {rozaDays.length ? <table className="w-full text-sm"><thead><tr className="text-left text-xs text-muted-foreground"><th className="font-medium">Date</th><th className="text-right font-medium">Makkah</th><th className="text-right font-medium">Madina</th><th className="text-right font-medium">Total</th></tr></thead>
+                        <tbody>{rozaDays.map(x => <tr key={x.d} className="border-t"><td className="py-1.5 pr-2">{x.h}<div className="text-xs text-muted-foreground">{x.d}</div></td><td className="text-right tabular-nums">{x.mk}</td><td className="text-right tabular-nums">{x.md}</td><td className="text-right text-lg font-bold tabular-nums">{x.n}</td></tr>)}</tbody></table>
+                        : <p className="text-sm text-muted-foreground">Nothing yet.</p>}
+                </section>
                 <section className="rounded-2xl border bg-card p-4 shadow-sm">
                     <h2 className="mb-1 flex items-center gap-2 font-serif text-lg font-semibold">Khatmul Quran — siparaa</h2>
                     <p className="mb-3 text-sm text-muted-foreground"><b className="text-foreground">{khatms}</b> full {khatms === 1 ? 'khatm' : 'khatms'} · {sipN.toLocaleString('en-US')} siparaa by {reciters} {reciters === 1 ? 'person' : 'people'}</p>
@@ -110,10 +121,10 @@ export default function TaabbudaatPage() {
             </div>
             <section className="overflow-x-auto rounded-2xl border bg-card shadow-sm">
                 <table className="w-full text-sm">
-                    <thead className="bg-[#0b1020] text-[#f5d78e]"><tr>{['Date', 'ITS', 'Kind', 'For / Siparaa', 'Count', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
+                    <thead className="bg-[#0b1020] text-[#f5d78e]"><tr>{['Date', 'ITS', 'Kind', 'For / Siparaa / Roza date', 'Count', ''].map(h => <th key={h} className="px-3 py-2 text-left">{h}</th>)}</tr></thead>
                     <tbody>{list.isLoading ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground"><SkLines /></td></tr>
                         : !shown.length ? <tr><td colSpan={6} className="px-3 py-4 text-muted-foreground">No entries in these dates.</td></tr>
-                        : shown.map(x => <tr key={x.id} className="border-t">
+                        : shown.map(x => <tr key={`${x.kind}${x.id}`} className="border-t">
                             <td className="whitespace-nowrap px-3 py-1.5">{x.day} <span className="text-xs text-muted-foreground">{hm(x.at)}</span></td>
                             <td className="px-3 py-1.5 font-mono">{x.its}</td>
                             <td className="px-3 py-1.5">{kindLabel(x)}</td>

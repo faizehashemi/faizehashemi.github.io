@@ -136,7 +136,7 @@ const base = (id: ReportId, b: Base) => { const r = REPORTS.find(x => x.id === i
 const peak = (days: string[], v: number[]) => { let i = -1; v.forEach((x, k) => { if (i < 0 || x > v[i]) i = k; }); return i >= 0 && v[i] > 0 ? `peak ${n0(v[i])} · ${fmtDay(days[i])}` : undefined; };
 
 /** Mawaid: per day the thals and pax of each meal (meals.mealThalsFor) */
-export function mawaidDoc(b: Base, days: string[], perDay: ({ breakfast: number; lunch: number; dinner: number; pax: { breakfast: number; lunch: number; dinner: number } } | null)[]): Doc {
+export function mawaidDoc(b: Base, days: string[], perDay: ({ breakfast: number; lunch: number; dinner: number; pax: { breakfast: number; lunch: number; dinner: number }; roza?: number } | null)[]): Doc {
     const d = days.map((day, i) => ({ day, m: perDay[i] })).filter(x => x.m);
     const T = (k: 'breakfast' | 'lunch' | 'dinner') => d.map(x => x.m![k]), P = (k: 'breakfast' | 'lunch' | 'dinner') => d.map(x => x.m!.pax[k]);
     const thals = d.map(x => x.m!.breakfast + x.m!.lunch + x.m!.dinner), servings = d.map(x => x.m!.pax.breakfast + x.m!.pax.lunch + x.m!.pax.dinner);
@@ -152,6 +152,7 @@ export function mawaidDoc(b: Base, days: string[], perDay: ({ breakfast: number;
             { title: 'Day by day', html: table(['Day', 'Breakfast pax', 'thals', 'Lunch pax', 'thals', 'Dinner pax', 'thals'],
                 d.map(x => [fmtDay(x.day), x.m!.pax.breakfast, x.m!.breakfast, x.m!.pax.lunch, x.m!.lunch, x.m!.pax.dinner, x.m!.dinner]),
                 ['Total', sum(P('breakfast')), sum(T('breakfast')), sum(P('lunch')), sum(T('lunch')), sum(P('dinner')), sum(T('dinner'))]) },
+            ...(d.some(x => x.m!.roza) ? [{ title: 'Roza', note: 'Guests who were fasting: already taken off the breakfast and lunch above.', html: table(['Day', 'Guests fasting'], d.filter(x => x.m!.roza).map(x => [fmtDay(x.day), x.m!.roza!]), ['Total', sum(d.map(x => x.m!.roza || 0))]) }] : []),
         ],
     };
 }

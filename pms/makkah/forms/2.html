@@ -9,7 +9,8 @@
       Public form 2 (no PMS login): https://pms.raajsoftware.com/makkah/forms/2 — a guest (zaereen) writes their taabbudaat for the araz in
       Huzurala TUS: ITS (8 digits), then Tawaf (Makkah), Balagh (Madina) or Umra Mufradah — how many and for which saheb, picked from the
       Du'at Mutlaqeen and Hudood Kiraam (sahebs.js, English / Arabic, searchable; only names from the list — a missing name goes to the admin) — or Khatmul Quran (tick the siparaa
-      recited, 1–30). The QR code on the Makkah itinerary letter, the helpline and the A4 poster (forms/poster.html) opens this page (app/core/forms-qr.js). worker.js publicFormIn keeps it; the PMS shows them in
+      recited, 1–30), or Roza (Makkah or Madina, and which days) — that button is there only while a date is open: the day before and the days of
+      13, 14, 15 and 27 Rajab, and the dates added on the PMS page Roza (GET / POST /api/public/roza). The QR code on the Makkah itinerary letter, the helpline and the A4 poster (forms/poster.html) opens this page (app/core/forms-qr.js). worker.js publicFormIn keeps it; the PMS shows them in
       Reports → Taabbudaat. The site is the first part of the address (makkah / medina).
     -->
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,7 +30,7 @@
         header p { margin: 0; font: italic 17px var(--serif); color: #cfc6b1; }
         form, .done { background: var(--paper); border-radius: 6px; padding: 26px 22px 24px; border-top: 3px solid var(--gold); box-shadow: 0 18px 40px rgba(0,0,0,.35); }
         .step { margin-top: 26px; }
-        .step:first-child { margin-top: 0; }
+        form > .step:first-child { margin-top: 0; }
         .head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding-bottom: 8px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
         .head label, .head .t { display: flex; align-items: baseline; gap: 10px; margin: 0; font: 600 19px var(--serif); color: var(--ink); }
         .head .n { font: 600 13px var(--sans); color: var(--gold); letter-spacing: .08em; font-variant-numeric: tabular-nums; }
@@ -46,6 +47,9 @@
         .kinds button[aria-pressed=true] { background: var(--navy); border-color: var(--navy); color: #f4efe2; }
         .kinds button[aria-pressed=true] .ar { color: var(--gold-l); }
         .kinds button[aria-pressed=true] small { color: #a9a08c; }
+        .kinds button[data-k=roza] { grid-column: 1 / -1; }
+        .kinds.days { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+        .kinds.days button small { letter-spacing: .04em; text-transform: none; font-size: 13px; }
         .count { display: grid; grid-template-columns: 52px 1fr 52px; gap: 8px; }
         .count button { font: 400 24px var(--sans); border: 1px solid var(--line); border-radius: 4px; background: #fff; color: var(--ink); cursor: pointer; }
         .count input { text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -84,6 +88,13 @@
         .done .ar { font-size: 34px; color: var(--gold); line-height: 1.3; }
         .done h2 { margin: 2px 0 0; font: 600 26px var(--serif); }
         .done .rule { width: 80px; height: 1px; margin: 16px auto; background: var(--gold); }
+        .done dl { margin: 18px 0 0; border: 1px solid var(--line); background: #fff; text-align: start; }
+        .done dl div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 12px; border-top: 1px solid #f0ebdf; }
+        .done dl div:first-child { border-top: 0; }
+        .done dt { color: var(--muted); font-size: 14px; flex: none; }
+        .done dd { margin: 0; font: 600 17px var(--serif); text-align: end; }
+        .done dd[dir=rtl] { font: 21px/1.4 var(--ar); }
+        .done .was { margin-top: 14px; padding: 10px 12px; border: 1px solid var(--gold); border-left-width: 3px; background: #fff; text-align: start; font-size: 16px; }
         .done p { margin: 0; font: 17px/1.5 var(--serif); color: #3d3629; }
         .done button { margin-top: 22px; padding: 11px 22px; font: 500 14px var(--sans); letter-spacing: .1em; text-transform: uppercase; border: 1px solid var(--navy); background: transparent; color: var(--navy); border-radius: 4px; cursor: pointer; }
         footer { text-align: center; margin-top: 18px; font-size: 12.5px; color: #8a8270; }
@@ -111,6 +122,7 @@
                 <button type="button" data-k="balagh" aria-pressed="false"><span class="ar" lang="ar">بلاغ</span><b>Balagh</b><small>Madina</small></button>
                 <button type="button" data-k="umra" aria-pressed="false"><span class="ar" lang="ar">عمرة مفردة</span><b>Umra Mufradah</b><small></small></button>
                 <button type="button" data-k="quran" aria-pressed="false"><span class="ar" lang="ar">ختم القرآن</span><b>Khatmul Quran</b><small></small></button>
+                <button type="button" data-k="roza" aria-pressed="false" hidden><span class="ar" lang="ar">روزة</span><b>Roza</b><small id="rozaWhen"></small></button>
             </div>
         </section>
         <div id="count" hidden>
@@ -134,10 +146,20 @@
             <div class="sips" id="sips" role="group" aria-label="Siparaa 1 to 30"></div>
             <div class="sipbar"><span id="sipn">None ticked</span><span><button type="button" class="link" id="sipAll">Tick all 30</button> <button type="button" class="link" id="sipNone">Clear</button></span></div>
         </section>
+        <div id="roza" hidden>
+            <section class="step">
+                <div class="head"><span class="t"><span class="n">03</span>Where will you be</span></div>
+                <div class="kinds" id="rozaSite" role="group" aria-label="Makkah or Madina"><button type="button" data-s="makkah" aria-pressed="false"><b>Makkah</b></button><button type="button" data-s="medina" aria-pressed="false"><b>Madina</b></button></div>
+            </section>
+            <section class="step">
+                <div class="head"><span class="t"><span class="n">04</span>Day of the roza</span><small id="rozaHint">Tick each day</small></div>
+                <div class="kinds days" id="rozaDays" role="group" aria-label="Days"></div>
+            </section>
+        </div>
         <button class="send" type="submit" id="send">Send</button>
         <div class="err" id="err" role="alert"></div>
     </form>
-    <div class="done" id="done" hidden><div class="ar" lang="ar">جزاكم الله خيرا</div><h2>Received</h2><div class="rule"></div><p id="doneText">Your taabbudaat has been recorded for the araz.</p><button type="button" id="again">Add another</button></div>
+    <div class="done" id="done" hidden><div class="ar" lang="ar">جزاكم الله خيرا</div><h2 id="doneH">Received</h2><div class="rule"></div><p id="doneText">Your taabbudaat has been recorded for the araz.</p><dl id="doneList"></dl><div class="was" id="doneWas" hidden></div><button type="button" id="again">Submit another</button></div>
     <footer>Your entry is recorded with your ITS number and presented for araz in Huzurala TUS.</footer>
 </main>
 <script type="module">
@@ -153,16 +175,51 @@ $('sips').addEventListener('change', sipCount);
 $('sipAll').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = true; }); sipCount(); });
 $('sipNone').addEventListener('click', () => { document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); });
 let kind = '', pick = null;   // pick: an entry of SAHEBS (names can't be written by hand — a missing name goes to the admin)
-const KIND = { tawaf: ['Tawaf', 'Number of tawaf', 'tawaf'], balagh: ['Balagh', 'Number of balagh', 'balagh'], umra: ['Umra Mufradah', 'Number of umra', 'umra'], quran: ['Khatmul Quran'] };
+const KIND = { tawaf: ['Tawaf', 'Number of tawaf', 'tawaf'], balagh: ['Balagh', 'Number of balagh', 'balagh'], umra: ['Umra Mufradah', 'Number of umra', 'umra'], quran: ['Khatmul Quran'], roza: ['Roza'] };
 try { $('its').value = localStorage.getItem('form2_its') || ''; } catch { }
 $('its').addEventListener('input', () => { $('its').value = $('its').value.replace(/\D/g, '').slice(0, 8); });
-document.querySelectorAll('.kinds button').forEach(b => b.addEventListener('click', () => {
+document.querySelectorAll('[data-k]').forEach(b => b.addEventListener('click', () => {
     kind = b.dataset.k;
-    document.querySelectorAll('.kinds button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-    $('count').hidden = kind === 'quran'; $('quran').hidden = kind !== 'quran'; $('err').textContent = '';
+    document.querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    $('roza').hidden = kind !== 'roza'; $('count').hidden = kind === 'quran' || kind === 'roza'; $('quran').hidden = kind !== 'quran'; $('err').textContent = '';
     if (KIND[kind][1]) $('countL').innerHTML = `<span class="n">03</span>${KIND[kind][1]}`;
 }));
 document.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { const i = $(b.dataset.for); i.value = Math.max(1, (Number(i.value) || 0) + Number(b.dataset.step)); }));
+
+// ---- Roza: only while a date is open (the server decides); the days of one spell (13, 14, 15 Rajab) can be sent together ----
+let open = [], rozaSite = '', rozaDays = new Set();
+const PLACE = { makkah: 'Makkah', medina: 'Madina' };
+const greg = (d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const drawRoza = () => {
+    document.querySelectorAll('#rozaSite button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.s === rozaSite)));
+    $('rozaHint').textContent = open.length > 1 ? 'Tick each day' : '';
+    $('rozaDays').innerHTML = open.map(x => `<button type="button" data-d="${x.date}" aria-pressed="${rozaDays.has(x.date)}"><b>${esc(x.h.replace(/ \d+H$/, ''))}</b><small>${esc(greg(x.date))}</small></button>`).join('');
+};
+const resetRoza = () => { rozaSite = ''; rozaDays = new Set(open.length === 1 ? [open[0].date] : []); drawRoza(); };
+$('rozaSite').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { rozaSite = b.dataset.s; $('err').textContent = ''; drawRoza(); } });
+$('rozaDays').addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (b) { if (!rozaDays.delete(b.dataset.d)) rozaDays.add(b.dataset.d); $('err').textContent = ''; drawRoza(); } });
+fetch(`${api}/api/public/roza`).then(r => (r.ok ? r.json() : { open: [] })).then(j => {
+    open = j.open || []; if (!open.length) return;
+    const days = open.map(x => x.h.split(' ')), one = days.every(d => d[1] === days[0][1]);
+    $('rozaWhen').textContent = one ? `${days.map(d => d[0]).join(', ')} ${days[0][1]}` : days.map(d => `${d[0]} ${d[1]}`).join(', ');
+    resetRoza(); document.querySelector('[data-k=roza]').hidden = false;
+}).catch(() => { /* no internet: the other kinds show their own error on Send */ });
+async function sendRoza(its) {
+    const r = await fetch(`${api}/api/public/roza`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ its, site: rozaSite, dates: [...rozaDays] }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Could not send (${r.status}).`);
+    const was = j.already || [], added = j.recorded || [];
+    if (added.length) showDone('Received', 'The following has been recorded.', [['ITS number', its], ['Taabbudaat', 'Roza'], ['Place', PLACE[j.site]], ...added.map(x => ['Roza', x.h])],
+        was.length ? `Already recorded before: ${was.map(x => `${x.h} (${PLACE[x.site]})`).join(', ')}.` : '');
+    else showDone('Already recorded', 'This roza has already been recorded. You do not need to send it again.', [['ITS number', its], ['Taabbudaat', 'Roza'], ...was.map(x => [PLACE[x.site], x.h])]);
+}
+/** the thank-you card: what was written, as a list */
+const showDone = (head, line, rows, was = '') => {
+    $('doneH').textContent = head; $('doneText').textContent = line;
+    $('doneList').innerHTML = rows.map(([k, v, rtl]) => `<div><dt>${esc(k)}</dt><dd${rtl ? ' dir="rtl"' : ''}>${esc(v)}</dd></div>`).join('');
+    $('doneWas').textContent = was; $('doneWas').hidden = !was;
+    $('f').hidden = true; $('done').hidden = false; document.querySelector('footer').hidden = true; window.scrollTo(0, 0);
+};
 
 // ---- the saheb list: Du'at Mutlaqeen, then Hudood Kiraam; English or Arabic; searched in both ----
 let lang = (() => { try { return localStorage.getItem('form2_lang') === 'ar' ? 'ar' : 'en'; } catch { return 'en'; } })();
@@ -198,24 +255,25 @@ drawPick();
 $('f').addEventListener('submit', async e => {
     e.preventDefault();
     const its = $('its').value.trim();
-    const counted = kind && kind !== 'quran';
+    const counted = kind && kind !== 'quran' && kind !== 'roza';
     const saheb = pick ? sahebLabel(pick) : '';
     const b = counted ? { site, its, kind, count: Number($('tcount').value), saheb, saheb_id: pick ? pick.id : '' } : { site, its, kind, siparas: ticked() };
-    const err = !/^\d{8}$/.test(its) ? 'The ITS number has 8 digits.' : !kind ? 'Choose Tawaf, Balagh, Umra Mufradah or Khatmul Quran.'
+    const err = !/^\d{8}$/.test(its) ? 'The ITS number has 8 digits.' : !kind ? 'Choose one of the taabbudaat.'
+        : kind === 'roza' && !rozaSite ? 'Choose Makkah or Madina.' : kind === 'roza' && !rozaDays.size ? 'Choose the day of the roza.'
         : counted && !(b.count >= 1) ? 'Enter how many.' : counted && !pick ? 'Choose for which saheb from the list.' : kind === 'quran' && !b.siparas.length ? 'Tick the siparaa you recited.' : '';
     $('err').textContent = err; if (err) return;
     $('send').disabled = true; $('send').textContent = 'Sending…';
     try {
+        if (kind === 'roza') { await sendRoza(its); return; }
         const r = await fetch(`${api}/api/public/forms/2`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || `Could not send (${r.status}).`);
         try { localStorage.setItem('form2_its', its); } catch { }
-        $('doneText').textContent = counted ? `${b.count} ${KIND[kind][2]} for ${nameOf(pick)} has been recorded for the araz.` : `${b.siparas.length === 30 ? 'A full khatm' : `Siparaa ${b.siparas.join(', ')}`} has been recorded for the araz.`;
-        $('f').hidden = true; $('done').hidden = false; document.querySelector('footer').hidden = true; window.scrollTo(0, 0);
+        showDone('Received', 'The following has been recorded for the araz.', [['ITS number', its], ['Taabbudaat', KIND[kind][0]], ...(counted ? [[KIND[kind][1], String(b.count)], ['For', nameOf(pick), lang === 'ar']] : [['Siparaa', b.siparas.length === 30 ? 'All 30, a full khatm' : b.siparas.join(', ')]])]);
     } catch (x) { $('err').textContent = x.message || 'Could not send — check the internet and try again.'; }
     finally { $('send').disabled = false; $('send').textContent = 'Send'; }
 });
-$('again').addEventListener('click', () => { pick = null; $('q').value = ''; drawPick(); $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; document.querySelector('footer').hidden = false; });
+$('again').addEventListener('click', () => { if (kind === 'roza') { $('its').value = ''; resetRoza(); } $('err').textContent = ''; pick = null; $('q').value = ''; drawPick(); $('tcount').value = 1; document.querySelectorAll('#sips input').forEach(x => { x.checked = false; }); sipCount(); $('done').hidden = true; $('f').hidden = false; document.querySelector('footer').hidden = false; });
 </script>
 </body>
 </html>

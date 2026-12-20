@@ -27,6 +27,7 @@ export function siteOf(text: string): string | null {
 
 /** which form a sheet is, from its name and title (Madino before Arkaan, Thaal before Menu: their titles share words) */
 const FORM_RX: [FormId, RegExp][] = [
+    ['istiqbaal', /istiqb|استقبال/],
     ['madino', /madino|مدينو/],
     ['namaz', /namaz|tawall?i|تولي|الصلوه/],
     ['arkaan', /arkaan|arkan|اركان|fakk?ul|فك الاحرام|balagh|بلاغ|ziyarat|زياره/],
@@ -49,7 +50,7 @@ export function formOf(text: string): FormId | null {
 export function formOfHeader(head: string[], body: string[][]): FormId | null {
     const h = norm(head.join(' | '));
     if (/\bnamaz\b/.test(h) && /name/.test(h)) return 'namaz';
-    if (/group count/.test(h)) return /madino|madinu/.test(h) ? 'madino' : 'arkaan';
+    if (/group count/.test(h)) return /istiqb/.test(h) ? 'istiqbaal' : /madino|madinu/.test(h) ? 'madino' : 'arkaan';
     if (/majlis/.test(h) && /darees/.test(h)) return 'majlis';
     if (/miqaat/.test(h)) return 'miqaat';
     if (/agenda/.test(h)) return 'elaqaat';
@@ -244,7 +245,7 @@ export function mergeInto(cur: FormData, add: FormData, def: FormDef): FormData 
     return next;
 }
 
-/** Madina keeps Balagh and Madino in one Arkaan sheet, each name tagged "(BALAAG)" or "(MADINU)": split them into the two forms */
+/** Madina keeps Balagh and Madino in one Arkaan sheet, each name tagged "(BALAAG)" or "(MADINU)" (a "(ZIYARAT)" one is Madino too): split them into the two forms */
 export function splitTagged(p: Parsed): Parsed[] {
     if (p.site !== 'medina' || (p.form !== 'arkaan' && p.form !== 'madino') || !p.data.days) return [p];
     const TAG = /\s*\((balaa?g|balagh|ziyarat|madin[ou]|madino)\)\s*$/i;
@@ -258,5 +259,5 @@ export function splitTagged(p: Parsed): Parsed[] {
         }
         return { ...p, sheet: `${p.sheet} — ${label}`, form, data: { days }, count: Object.keys(days).length };
     };
-    return [part('arkaan', /^(bala|ziy)/i, 'Balagh / Ziyarat rows'), part('madino', /^madin/i, 'Madino rows')];
+    return [part('arkaan', /^bala/i, 'Balagh rows'), part('madino', /^(madin|ziy)/i, 'Madino rows')];
 }

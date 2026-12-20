@@ -20,7 +20,7 @@ export const PRAISE = [
 /** the same line every time on one day for one person, different tomorrow */
 export const dayPick = <T,>(list: T[], salt: string): T => { let h = 0; for (const c of `${ymd(new Date())}|${salt}`) h = (h * 31 + c.charCodeAt(0)) >>> 0; return list[h % list.length]; };
 
-export function dayNumbers(day: string, here: Slip[], all: Slip[], siteId: string, feWin: Fe, stay: any, meals: any, bw: Bw = { gents_by: '13:00', ladies_by: '20:00' }) {
+export function dayNumbers(day: string, here: Slip[], all: Slip[], siteId: string, feWin: Fe, stay: any, meals: any, bw: Bw = { gents_by: '13:00', ladies_by: '20:00' }, roza: Record<string, number> = {}) {
     const isToday = day === ymd(new Date());
     const t = isToday ? new Date() : new Date(`${day}T12:00`);
     const from = new Date(`${day}T03:00`), to = new Date(+from + 864e5);
@@ -50,7 +50,7 @@ export function dayNumbers(day: string, here: Slip[], all: Slip[], siteId: strin
         balagh, balaghPax: { gents: balagh.gents.items.reduce((s, x) => s + x.pax, 0), ladies: balagh.ladies.items.reduce((s, x) => s + x.pax, 0) },
         day, isToday, t, ins, outs, inPax: pax(ins), outPax: outEv.reduce((s, e) => s + e.pax, 0), mk, mkPax: mk.reduce((s, r) => s + stay.paxAt(r, +t).total, 0), fe,
         fePax: Object.fromEntries(Object.entries(fe).map(([k, w]) => [k, w.items.reduce((s, x) => s + x.pax, 0)])) as Record<'morning' | 'night' | 'madina', number>,
-        meals: meals.mealThalsFor(here, day), mealsWho: meals.mealGuestsFor(here, day),
+        meals: meals.mealThalsFor(here, day, { ...meals.MEAL_DEFAULTS, roza }), mealsWho: meals.mealGuestsFor(here, day),
     };
 }
 export type DayNumbers = ReturnType<typeof dayNumbers>;

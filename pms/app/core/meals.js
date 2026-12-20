@@ -179,12 +179,21 @@ export function buildFirstMerged(stats, thal) {
     return { rows, totals };
 }
 
-/** Thals per meal for one day with the Mawaid page's default settings (the Mawaid page's first table total). */
+/** Guests who fast (Roza, forms/2) taken off a breakfast or lunch. Their building is not known, so it comes off the total; only whole thals are
+ *  taken off (7 guests at a thal of 8 = none), so the kitchen is never short. Dinner is not changed. Returns { pax, thals } to take off. */
+export function rozaOff(n, pax, thals, thal) {
+    const p = Math.min(Math.max(0, Number(n) || 0), pax);
+    return { pax: p, thals: p && p === pax ? thals : Math.min(Math.floor(p / thal), thals) };
+}
+
+/** Thals per meal for one day with the Mawaid page's default settings (the Mawaid page's first table total).
+ *  opts.roza: { 'YYYY-MM-DD': guests fasting } (GET /api/roza counts) is taken off breakfast and lunch. */
 export function mealThalsFor(slips, dateStr, opts = MEAL_DEFAULTS) {
     const stats = computeByBuilding(slips, dateStr, opts.ranges, opts.thal, opts.incAdults, opts.incChildren, opts.incInfants);
     if (!stats) return null;
     const m = buildFirstMerged(stats, opts.thal);
-    return { breakfast: m.totals.tBT, lunch: m.totals.tLT, dinner: m.totals.tDT, pax: { breakfast: m.totals.tBP, lunch: m.totals.tLP, dinner: m.totals.tDP } };
+    const t = m.totals, roza = Number(opts.roza?.[dateStr]) || 0, b = rozaOff(roza, t.tBP, t.tBT, opts.thal), l = rozaOff(roza, t.tLP, t.tLT, opts.thal);
+    return { breakfast: t.tBT - b.thals, lunch: t.tLT - l.thals, dinner: t.tDT, pax: { breakfast: t.tBP - b.pax, lunch: t.tLP - l.pax, dinner: t.tDP }, roza };
 }
 
 /** The groups behind each meal's count for one day (same rules as computeByBuilding): { B, L, D } of { r, pax }. */

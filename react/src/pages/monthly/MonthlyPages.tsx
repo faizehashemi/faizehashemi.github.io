@@ -148,7 +148,7 @@ function useAuto(def: FormDef | null, info: MonthInfo | null, siteId: string): A
         (async () => {
             if (def.id === 'thaal') {
                 if (!slips.data) return;
-                const meals = await loadCore('meals'), opts = { ...meals.MEAL_DEFAULTS, incChildren: siteId === 'medina' };
+                const meals = await loadCore('meals'), rz = await guard(cloud.request('GET', `/api/roza?site=${siteId}`)) as Any, opts = { ...meals.MEAL_DEFAULTS, incChildren: siteId === 'medina', roza: rz.counts };
                 const out: Auto = {};
                 for (const x of info.days) { const t = meals.mealThalsFor(slips.data, x.iso, opts); if (t) out[x.d] = { b: String(t.breakfast || ''), l: String(t.lunch || ''), d: String(t.dinner || '') }; }
                 if (live) setAuto(out);
@@ -507,7 +507,7 @@ function ImportExcel({ siteId, info, onDone }: { siteId: string; info: MonthInfo
             <DialogContent className="max-h-[92vh] max-w-[calc(100%-1rem)] overflow-auto sm:max-w-4xl" style={{ fontFamily: FONT }}>
                 <DialogHeader>
                     <DialogTitle>Import “{plan?.file}”</DialogTitle>
-                    <DialogDescription>Each sheet (in a PDF: each printed sheet, over however many pages) is matched to a site and a form; Gregorian dates in it become Misri dates. What the file has is put over what is saved: cells it fills are replaced, Arkaan / Madino days it has are replaced, and the lists (Elaqaat, Non-regular, Challenges) are replaced when the sheet has rows. Change any match below.</DialogDescription>
+                    <DialogDescription>Each sheet (in a PDF: each printed sheet, over however many pages) is matched to a site and a form; Gregorian dates in it become Misri dates. What the file has is put over what is saved: cells it fills are replaced, Arkaan / Madino / Istiqbaal days it has are replaced, and the lists (Elaqaat, Non-regular, Challenges) are replaced when the sheet has rows. Change any match below.</DialogDescription>
                 </DialogHeader>
                 {plan && H && <div className="grid gap-3">
                     <label className="flex flex-wrap items-center gap-2 text-sm">Into the month
@@ -601,13 +601,13 @@ function SummaryPage() {
                         <tbody>{rows.map(r => r.metrics.map((m, i) => { const v = r.per.map(p => (p && m.key in p.v ? p.v[m.key] : null)); return <tr key={r.id + m.key} className={cn(i === 0 && 'border-t-2')}>
                             {i === 0 && <th rowSpan={r.metrics.length} className="px-3 py-2 text-left align-top">
                                 {formsFor(siteId).some(f => f.id === r.id) ? <a className="hover:underline" href={href(r.def.view)}>{r.def.icon} {r.id === 'arkaan' ? 'Arkaan' : r.def.title}</a> : <span>{r.def.icon} {r.def.title}</span>}
-                                <div dir="rtl" className="text-right text-base font-normal text-muted-foreground">{r.id === 'arkaan' ? 'فك الاحرام · بلاغ / زيارة' : r.def.ar}</div></th>}
+                                <div dir="rtl" className="text-right text-base font-normal text-muted-foreground">{r.id === 'arkaan' ? 'فك الاحرام، بلاغ' : r.def.ar}</div></th>}
                             <td className="px-3 py-1.5">{m.label}</td>
                             {v.map((x, j) => <td key={j} className="px-3 py-1.5 text-right tabular-nums">{x == null ? '—' : x.toLocaleString('en-US')}</td>)}
                             <td className="px-3 py-1.5 text-right font-bold tabular-nums">{v.reduce<number>((s, x) => s + (x || 0), 0).toLocaleString('en-US')}</td>
                         </tr>; }))}</tbody>
                     </table>
-                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">Makkah Arkaan is Fakkul Ehraam khidmat; Madina Arkaan is Balagh / Ziyarat and Arkaan Madino is Istiqbaal and Wada, from the KG page. Thaal counts of the other site come from the last time its Thaal count page was opened.</p>
+                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">Makkah Arkaan is Fakkul Ehraam khidmat; Madina Arkaan is Balagh, Arkaan Madino is Ziyarat, and Istiqbaal and Wada have their own form, all from the KG page. Thaal counts of the other site come from the last time its Thaal count page was opened.</p>
                 </div>)}
         </div>
     );
@@ -616,5 +616,5 @@ function SummaryPage() {
 const page = (view: string) => function MonthlyFormPage() { return <FormPage view={view} />; };
 export const PAGES: Record<string, React.ComponentType> = {
     'mr-summary': SummaryPage,
-    ...Object.fromEntries(['mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges'].map(v => [v, page(v)])),
+    ...Object.fromEntries(['mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-istiqbaal', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges'].map(v => [v, page(v)])),
 };

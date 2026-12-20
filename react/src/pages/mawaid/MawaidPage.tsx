@@ -9,17 +9,20 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useSlips } from '@/hooks/useSlips';
 import { cn } from '@/lib/utils';
-import { useCore, useLoadCore, useSite } from '@/pms/PmsContext';
+import { useCore, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
+import { useRoza } from '@/pages/roza/useRoza';
 import { buildCooking, buildManda, colorOf, type MealRow, type Show, type Stats } from './mawaid';
 
 // Mawaid counts (Groups & meals): the building table (BAHA+HUSN merged), a Cooking Count and Manda Counts. A guest counts for a meal when their stay
 // overlaps the meal time. Thals = pax ÷ thal size, rounded up. Slips come from the cloud for the site being viewed.
 
+const nextDay = (d: string) => { const t = Date.parse(`${d}T00:00:00Z`); return isNaN(t) ? '' : new Date(t + 864e5).toISOString().slice(0, 10); };
 const pad = (n: number) => String(n).padStart(2, '0');
 const MEAL = { B: 'bg-[#fff8e6]', L: 'bg-[#eaf9ff]', D: 'bg-[#f3e9ff]' } as const;
 const MEAL_NAMES = { B: 'Breakfast', L: 'Lunch', D: 'Dinner' } as const;
 
-function MealTable({ stats, show, tableRef, id }: { stats: Stats; show: Show; tableRef: React.RefObject<HTMLTableElement>; id: string }) {
+type Off = { n: number; off: (n: number, pax: number, thals: number, thal: number) => { pax: number; thals: number }; thal: number };   // off = core/meals.js rozaOff
+function MealTable({ stats, show, tableRef, id, roza }: { stats: Stats; show: Show; tableRef: React.RefObject<HTMLTableElement>; id: string; roza?: Off | null }) {
     const sub = [show.p && 'Pax', 'Thals', show.g && 'Gents', show.l && 'Ladies', show.c && 'Children', show.i && 'Infants'].filter(Boolean) as string[];
     const sum = (get: (r: MealRow) => number) => stats.rows.reduce((a, r) => a + get(r), 0);
     const cells = (r: MealRow, k: 'B' | 'L' | 'D') => {
@@ -31,6 +34,12 @@ function MealTable({ stats, show, tableRef, id }: { stats: Stats; show: Show; ta
     const plus = (k: 'b' | 'l' | 'd', a: MealRow['b']) => ({ g: a.g + u![k].g, l: a.l + u![k].l, c: a.c + u![k].c, i: a.i + u![k].i });
     const split = (k: 'b' | 'l' | 'd') => plus(k, { g: sum(r => r[k].g), l: sum(r => r[k].l), c: sum(r => r[k].c), i: sum(r => r[k].i) });
     const withNone: MealRow | null = u ? { building: 'Total with them', bp: t0.tBP + u.bp, lp: t0.tLP + u.lp, dp: t0.tDP + u.dp, bt: Math.ceil((t0.tBP + u.bp) / u.thal), lt: Math.ceil((t0.tLP + u.lp) / u.thal), dt: Math.ceil((t0.tDP + u.dp) / u.thal), b: split('b'), l: split('l'), d: split('d') } : null;
+    // Roza: the fasting guests come off breakfast and lunch, under the last total (their building, and gents / ladies, are not known)
+    const last = withNone ? { B: [withNone.bp, withNone.bt], L: [withNone.lp, withNone.lt], D: [withNone.dp, withNone.dt] } : { B: [t0.tBP, t0.tBT], L: [t0.tLP, t0.tLT], D: [t0.tDP, t0.tDT] };
+    const rozaCells = (k: 'B' | 'L' | 'D', net: boolean) => {
+        const [p, th] = last[k], o = k === 'D' ? { pax: 0, thals: 0 } : roza!.off(roza!.n, p, th, roza!.thal), v = net ? [p - o.pax, th - o.thals] : [-o.pax || 0, -o.thals || 0];
+        return [show.p && v[0], v[1], show.g && '', show.l && '', show.c && '', show.i && ''].map((x, i) => x === false ? null : <td key={`${k}${i}`} className={cn('border px-2 py-1.5 text-center font-bold', MEAL[k])}>{x}</td>);
+    };
     const foot = (k: 'B' | 'L' | 'D') => {
         const t = stats.totals, key = k.toLowerCase() as 'b' | 'l' | 'd';
         const vals = [show.p && (k === 'B' ? t.tBP : k === 'L' ? t.tLP : t.tDP), k === 'B' ? t.tBT : k === 'L' ? t.tLT : t.tDT, show.g && sum(r => r[key].g), show.l && sum(r => r[key].l), show.c && sum(r => r[key].c), show.i && sum(r => r[key].i)];
@@ -46,7 +55,10 @@ function MealTable({ stats, show, tableRef, id }: { stats: Stats; show: Show; ta
             <tfoot><tr className="bg-[#fbf2dc] font-bold"><td className="border px-2 py-1.5">Total</td>{foot('B')}{foot('L')}{foot('D')}</tr>
                 {withNone && <>
                     <tr className="text-destructive"><td className="border px-2 py-1.5 text-left font-bold" title="Slips in house at this meal that have no building yet — not in the rows or the Total above">No building yet</td>{cells(u!, 'B')}{cells(u!, 'L')}{cells(u!, 'D')}</tr>
-                    <tr className="bg-[#fbf2dc] font-bold"><td className="border px-2 py-1.5">Total with them</td>{cells(withNone, 'B')}{cells(withNone, 'L')}{cells(withNone, 'D')}</tr></>}</tfoot>
+                    <tr className="bg-[#fbf2dc] font-bold"><td className="border px-2 py-1.5">Total with them</td>{cells(withNone, 'B')}{cells(withNone, 'L')}{cells(withNone, 'D')}</tr></>}
+                {roza && <>
+                    <tr className="text-destructive"><td className="border px-2 py-1.5 text-left font-bold" title="Guests who wrote on the form that they are fasting. Taken off breakfast and lunch, in whole thals">Less Roza ({roza.n} pax)</td>{rozaCells('B', false)}{rozaCells('L', false)}{rozaCells('D', false)}</tr>
+                    <tr className="bg-[#fbf2dc] font-bold"><td className="border px-2 py-1.5">Total after Roza</td>{rozaCells('B', true)}{rozaCells('L', true)}{rozaCells('D', true)}</tr></>}</tfoot>
         </table></div>
     );
 }
@@ -55,10 +67,10 @@ export default function MawaidPage() {
     const { cloud } = useCore();
     const loadCore = useLoadCore();
     const { site, siteId } = useSite();
+    const { href } = useNav();
     const slips = useSlips(60_000);
     const [meals, setMeals] = useState<any>(null);
     useEffect(() => { void loadCore('meals').then(setMeals); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-    void cloud;
 
     const now = new Date();
     const [date, setDate] = useState(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
@@ -67,6 +79,9 @@ export default function MawaidPage() {
     const [incA, setIncA] = useState(true), [incC, setIncC] = useState(siteId === 'medina'), [incI, setIncI] = useState(false);   // Medina counts children in the pax by default
     const [multL, setMultL] = useState('3'), [multD, setMultD] = useState('2.5');
     const [show, setShow] = useState<Show>({ p: false, g: false, l: false, c: false, i: false });
+    const rz = useRoza(siteId), rozaDay = rz.data?.days.find(x => x.date === date), rozaNext = rz.data?.days.find(x => x.open && x.date === nextDay(date));
+    const thalN = Math.max(1, Number(thalSize) || 8);
+    const roza: Off | null = rozaDay && meals ? { n: rozaDay.n, off: meals.rozaOff, thal: thalN } : null;
     const mainRef = useRef<HTMLTableElement>(null!), cookRef = useRef<HTMLTableElement>(null!), mandaRef = useRef<HTMLTableElement>(null!);
     const [status, setStatus] = useState('');
 
@@ -87,6 +102,8 @@ export default function MawaidPage() {
         return { main: { ...meals.buildFirstMerged(st, thal), unassigned: stats.unassigned } as Stats, cook: buildCooking(st, thal), manda: buildManda(st, Number(multL) || 3, Number(multD) || 2.5), names };
     }, [meals, slips.data, date, t, thalSize, incA, incC, incI, multL, multD, hidden]);
 
+    // Manda: the lunch thals the Roza takes off, × the lunch multiplier
+    const mandaOff = roza && res && 'cook' in res ? Math.min(Math.round(roza.off(roza.n, res.cook.totals.tLP, res.cook.totals.tLT, thalN).thals * (Number(multL) || 3)), res.manda.totals.ltx) : 0;
     const exportCsv = () => {
         const table = mainRef.current; if (!table) return;
         const heads = ['Building', ...(['B', 'L', 'D'] as const).flatMap(k => [show.p && `${k}:Pax`, `${k}:Thals`, show.g && `${k}:Gents`, show.l && `${k}:Ladies`, show.c && `${k}:Children`, show.i && `${k}:Infants`].filter(Boolean))];
@@ -135,15 +152,17 @@ export default function MawaidPage() {
                 </div>
             </CardContent></Card>
 
+            {rz.error && <p role="alert" className="font-semibold text-destructive">The Roza counts could not be loaded, so nothing is taken off for fasting guests.</p>}
+            {[rozaDay, rozaNext].map((x, i) => x && <p key={x.date} className="flex flex-wrap items-center gap-x-3 gap-y-1 border bg-card px-4 py-2.5 text-sm"><b>Roza, {x.h}{i ? ' (the next day)' : ''}</b><span>{x.n} {x.n === 1 ? 'guest' : 'guests'} fasting at {site.label}. {i ? 'They come off that day’s breakfast and lunch.' : 'Taken off breakfast and lunch below, in whole thals.'}</span>{cloud.canOpen('roza') && <a className="font-semibold text-primary underline print:hidden" href={href('roza')}>Open Roza</a>}</p>)}
             {!res && <SkLines />}
             {res && 'error' in res && <p role="alert" className="font-semibold text-destructive">{res.error}</p>}
             {res && 'main' in res && <>
-                <Card className="gap-0 py-0"><CardContent className="p-0"><MealTable stats={res.main} show={show} tableRef={mainRef} id="tbl" /></CardContent></Card>
+                <Card className="gap-0 py-0"><CardContent className="p-0"><MealTable roza={roza} stats={res.main} show={show} tableRef={mainRef} id="tbl" /></CardContent></Card>
 
                 <Card className="gap-0 py-0">
                     <CardHeader className="flex-row flex-wrap items-center justify-between border-b py-3"><CardTitle className="text-base">Cooking Count <span className="ml-1 text-xs font-normal text-muted-foreground">• HUSN+BAHA merged. Lunch &amp; Dinner also merge MUFADDAL+MOHAMMEDI.</span></CardTitle>
                         <Button size="sm" variant="outline" className="print:hidden" onClick={() => void copyImage(cookRef, 'Cooking count', 'tblCook')}>Copy image</Button></CardHeader>
-                    <CardContent className="p-0"><MealTable stats={res.cook} show={show} tableRef={cookRef} id="tblCook" /></CardContent>
+                    <CardContent className="p-0"><MealTable roza={roza} stats={res.cook} show={show} tableRef={cookRef} id="tblCook" /></CardContent>
                 </Card>
 
                 <Card className="gap-0 py-0">
@@ -153,7 +172,9 @@ export default function MawaidPage() {
                         <table id="tblManda" ref={mandaRef} className="w-full text-sm">
                             <thead><tr className="bg-[#f3e6ca]"><th className="border px-2 py-1.5">Building</th><th className={cn('border px-2 py-1.5', MEAL.L)}>Lunch Thals×</th><th className={cn('border px-2 py-1.5', MEAL.D)}>Dinner Thals×</th><th className="border px-2 py-1.5">Total</th></tr></thead>
                             <tbody>{res.manda.rows.map(r => <tr key={r.building} style={{ color: colorOf(r.building) }}><td className="border px-2 py-1.5 text-left font-bold">{r.building}</td><td className={cn('border px-2 py-1.5 text-center font-bold', MEAL.L)}>{r.ltx}</td><td className={cn('border px-2 py-1.5 text-center font-bold', MEAL.D)}>{r.dtx}</td><td className="border px-2 py-1.5 text-center">{+(r.ltx + r.dtx).toFixed(2)}</td></tr>)}</tbody>
-                            <tfoot><tr className="bg-[#fbf2dc] font-bold"><td className="border px-2 py-1.5">Total</td><td className={cn('border px-2 py-1.5 text-center', MEAL.L)}>{res.manda.totals.ltx}</td><td className={cn('border px-2 py-1.5 text-center', MEAL.D)}>{res.manda.totals.dtx}</td><td className="border px-2 py-1.5 text-center">{+(res.manda.totals.ltx + res.manda.totals.dtx).toFixed(2)}</td></tr></tfoot>
+                            <tfoot><tr className="bg-[#fbf2dc] font-bold"><td className="border px-2 py-1.5">Total</td><td className={cn('border px-2 py-1.5 text-center', MEAL.L)}>{res.manda.totals.ltx}</td><td className={cn('border px-2 py-1.5 text-center', MEAL.D)}>{res.manda.totals.dtx}</td><td className="border px-2 py-1.5 text-center">{+(res.manda.totals.ltx + res.manda.totals.dtx).toFixed(2)}</td></tr>
+                                {roza && <><tr className="text-destructive"><td className="border px-2 py-1.5 text-left font-bold">Less Roza ({roza.n} pax)</td><td className={cn('border px-2 py-1.5 text-center font-bold', MEAL.L)}>{-mandaOff || 0}</td><td className={cn('border px-2 py-1.5 text-center font-bold', MEAL.D)}>0</td><td className="border px-2 py-1.5 text-center font-bold">{-mandaOff || 0}</td></tr>
+                                    <tr className="bg-[#fbf2dc] font-bold"><td className="border px-2 py-1.5">Total after Roza</td><td className={cn('border px-2 py-1.5 text-center', MEAL.L)}>{res.manda.totals.ltx - mandaOff}</td><td className={cn('border px-2 py-1.5 text-center', MEAL.D)}>{res.manda.totals.dtx}</td><td className="border px-2 py-1.5 text-center">{+(res.manda.totals.ltx - mandaOff + res.manda.totals.dtx).toFixed(2)}</td></tr></>}</tfoot>
                         </table>
                     </CardContent>
                 </Card>

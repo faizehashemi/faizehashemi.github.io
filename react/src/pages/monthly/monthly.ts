@@ -1,14 +1,14 @@
 // Monthly report forms (Reports menu): the forms of the monthly report workbook (FaizeHashimi_MonthlyReportForms), one page each, filled per
 // site and Misri Hijri month. Three shapes:
 //   day      one row per day (Namaz, Thaal count, Menu, Majlis / Darees / Shitabi, Deeni Miqaat)  → data.days[d][col]
-//   daylist  any number of rows per day (Arkaan, Madino)                                          → data.days[d] = rows
+//   daylist  any number of rows per day (Arkaan, Madino, Istiqbaal and Wada)                                          → data.days[d] = rows
 //   list     rows for the month (Elaqaat Amma, Non-regular work, Challenges)                       → data.items = rows
-// Some forms fill themselves (Thaal count from Mawaid, Menu from the Menu Card, Arkaan and Arkaan Madino from the KG log): what someone
+// Some forms fill themselves (Thaal count from Mawaid, Menu from the Menu Card, Arkaan, Arkaan Madino and Istiqbaal and Wada from the KG log): what someone
 // typed always comes first; the automatic value shows where nothing was typed. This file is the pure part (no React, no network).
 
 export type Row = Record<string, string>;
 export type Col = { key: string; label: string; kind: 'text' | 'num' | 'long' };
-export type FormId = 'namaz' | 'arkaan' | 'madino' | 'thaal' | 'menu' | 'majlis' | 'miqaat' | 'elaqaat' | 'nonregular' | 'challenges';
+export type FormId = 'namaz' | 'arkaan' | 'madino' | 'istiqbaal' | 'thaal' | 'menu' | 'majlis' | 'miqaat' | 'elaqaat' | 'nonregular' | 'challenges';
 export type Metric = { key: string; label: string };
 /** dayGroups: the Group count column is one merged cell per day (the day's Fakkul Ehraam groups, morning + evening), not one per name */
 export type FormDef = { id: FormId; view: string; title: string; ar: string; icon: string; hue: string; shape: 'day' | 'daylist' | 'list'; cols: Col[]; metrics: Metric[]; auto?: string; sites?: string[]; blankRows?: number; dayGroups?: boolean };
@@ -35,9 +35,11 @@ export function formsFor(siteId: string): FormDef[] {
             ? { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Fakkul Ehraam khidmat', ar: 'فك الاحرام خدمة', icon: '🕋', hue: '#0f766e', shape: 'daylist', dayGroups: true,
                 auto: 'Names from the KG log (FE1 + FE2 duties); the group count is the day’s Fakkul Ehraam groups, morning + evening, as on Home. Type over either to change it.',
                 cols: [t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] }
-            : { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Balagh / Ziyarat', ar: 'بلاغ / زيارة', icon: '🕋', hue: '#0f766e', shape: 'daylist', auto: 'Names from the KG log (Balagh and Ziyarat duties). Type over them to change.',
+            : { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Balagh', ar: 'بلاغ', icon: '🕋', hue: '#0f766e', shape: 'daylist', auto: 'Names from the KG log (Balagh duty). Type over them to change.',
                 cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
-        { id: 'madino', view: 'mr-madino', title: 'Arkaan — Madino', ar: 'مدينو', icon: '🌴', hue: '#15803d', shape: 'daylist', sites: ['medina'], auto: 'Names from the KG log (Istiqbaal and Wada duties). Type over them to change.',
+        { id: 'madino', view: 'mr-madino', title: 'Arkaan — Madino', ar: 'مدينو', icon: '🌴', hue: '#15803d', shape: 'daylist', sites: ['medina'], auto: 'Names from the KG log (Ziyarat duty). Type over them to change.',
+            cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
+        { id: 'istiqbaal', view: 'mr-istiqbaal', title: 'Istiqbaal and Wada (Ehraam Masjidul Shajara)', ar: 'استقبال / وداع (احرام مسجد الشجرة)', icon: '🕌', hue: '#0369a1', shape: 'daylist', sites: ['medina'], auto: 'Names from the KG log (Istiqbaal, Wada and Wada Masjidul Shajara duties). Type over them to change.',
             cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
         { id: 'thaal', view: 'mr-thaal', title: 'Thaal count', ar: 'موائد / جمن - تهال ني ككنتي', icon: '🍽️', hue: '#b45309', shape: 'day', auto: 'From Mawaid (the slips). Type a number to change it; clear it to go back to Mawaid.',
             cols: [n('b', 'Breakfast'), n('l', 'Lunch'), n('d', 'Dinner')], metrics: [{ key: 'b', label: 'Breakfast thaals' }, { key: 'l', label: 'Lunch thaals' }, { key: 'd', label: 'Dinner thaals' }, { key: 'all', label: 'All thaals' }] },
@@ -105,7 +107,7 @@ export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, 
     const items = (data.items || []).filter(r => Object.values(r || {}).some(filled));
     switch (def.id) {
         case 'namaz': return { filled: days.reduce((s, d) => s + def.cols.filter(c => filled(cell(data, auto, d, c.key).v)).length, 0), of: nDays * 5 };
-        case 'arkaan': case 'madino': {
+        case 'arkaan': case 'madino': case 'istiqbaal': {
             const rows = days.flatMap(d => dayRows(data, auto, d).rows).filter(r => filled(r.name) || filled(r.its));
             if (def.dayGroups) return { entries: rows.length, groups: days.reduce((s, d) => s + num(dayGroup(data, d).v), 0) };
             return { entries: rows.length, groups: rows.reduce((s, r) => s + num(r.groups), 0) };
@@ -123,10 +125,10 @@ export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, 
     }
 }
 
-/** the KG duties (pages/kg/kg.ts) that fill a form: Makkah Arkaan = Fakkul Ehraam; Madina Arkaan = Balagh / Ziyarat, Arkaan Madino = Istiqbaal and Wada */
+/** the KG duties (pages/kg/kg.ts) that fill a form: Makkah Arkaan = Fakkul Ehraam; Madina Arkaan = Balagh, Arkaan Madino = Ziyarat, and Istiqbaal and Wada have a form of their own */
 export const KG_FORM_DUTIES: Record<string, Partial<Record<FormId, string[]>>> = {
     makkah: { arkaan: ['FE1', 'FE2'] },
-    medina: { arkaan: ['Balagh', 'Ziyarat'], madino: ['Istiqbaal', 'Wada', 'Wada Masjidul Shajara'] },
+    medina: { arkaan: ['Balagh'], madino: ['Ziyarat'], istiqbaal: ['Istiqbaal', 'Wada', 'Wada Masjidul Shajara'] },
 };
 /** From the KG log: per Hijri day, who did one of these duties that day (each name once) */
 export function kgAuto(log: { ts: string; person: string; type: string }[], isoOfDay: (d: number) => string, nDays: number, duties: string[] = ['FE1', 'FE2']): Auto {

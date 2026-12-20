@@ -42,9 +42,10 @@ describe('monthly report forms', () => {
         const e = (person: string, type: string) => ({ ts: '2026-12-01T10:00:00', person, type });
         const log = [e('A', 'Istiqbaal'), e('B', 'Balagh'), e('B', 'Ziyarat'), e('C', 'Ziyarat'), e('C', 'Wada'), e('D', 'Wada Masjidul Shajara')], iso = (d: number) => `2026-12-${String(d).padStart(2, '0')}`;
         const M = KG_FORM_DUTIES.medina;
-        expect(kgAuto(log, iso, 30, M.arkaan)).toEqual({ 1: [{ name: 'B' }, { name: 'C' }] });
-        expect(kgAuto(log, iso, 30, M.madino)).toEqual({ 1: [{ name: 'A' }, { name: 'C' }, { name: 'D' }] });
-        expect([...M.arkaan!, ...M.madino!].sort()).toEqual(dutiesFor('medina').map(d => d.key).sort());   // every duty goes to one of the two
+        expect(kgAuto(log, iso, 30, M.arkaan)).toEqual({ 1: [{ name: 'B' }] });
+        expect(kgAuto(log, iso, 30, M.madino)).toEqual({ 1: [{ name: 'B' }, { name: 'C' }] });
+        expect(kgAuto(log, iso, 30, M.istiqbaal)).toEqual({ 1: [{ name: 'A' }, { name: 'C' }, { name: 'D' }] });
+        expect(Object.values(M).flat().sort()).toEqual(dutiesFor('medina').map(d => d.key).sort());   // every duty goes to exactly one form
     });
     it('counts the Fakkul Ehraam guests of a day like the Home cards', () => {
         const mk = { site: 'makkah' };

@@ -1,3 +1,4 @@
+import { useRoza } from '@/pages/roza/useRoza';
 import { SkPage } from '@/components/Skeleton';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -48,6 +49,7 @@ export default function HomePage() {
     const [dl, setDl] = useState<Record<string, { r: Row; pax: number; rooms?: string[] }[]> | null>(null);
     const [summary, setSummary] = useState<{ rows: DayNumbers[]; cut: boolean } | null>(null);
     const [sumRange, setSumRange] = useState({ a: viewDay, b: shift(viewDay, 6) });
+    const roza = useRoza(siteId).data?.counts;   // fasting guests per date: off breakfast and lunch, as on the Mawaid page
     const [tick, setTick] = useState(0);
     const DL_SHOWN = `pms_home_dl_shown:${siteId}`;
     const [dlWas] = useState(() => { try { return localStorage.getItem(DL_SHOWN) === '1'; } catch { return false; } });
@@ -86,7 +88,7 @@ export default function HomePage() {
     }, []);   // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { void loadTransport().catch(e => console.warn('home transport', e)); }, [loadTransport, tick]);
 
-    const N = useMemo(() => (mods ? dayNumbers(viewDay, here, all.length ? all : here, siteId, feWin as any, stay, mods.meals, bw as any) : null), [mods, viewDay, here, all, feWin, bw]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const N = useMemo(() => (mods ? dayNumbers(viewDay, here, all.length ? all : here, siteId, feWin as any, stay, mods.meals, bw as any, roza) : null), [mods, viewDay, here, all, feWin, bw, roza]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // delayed departures
     useEffect(() => {
@@ -146,7 +148,7 @@ export default function HomePage() {
         const days: string[] = [];
         for (let d = a; d <= b && days.length < 92; d = shift(d, 1)) days.push(d);
         const h = (await db.all()) as Row[], al = (await guard<Row[]>(cloud.mirrorAll())).filter(r => !r.deleted);
-        setSummary({ rows: days.map(d => dayNumbers(d, h, al, siteId, feWin as any, stay, mods!.meals, bw as any)), cut: days.length === 92 && days[91] < b });
+        setSummary({ rows: days.map(d => dayNumbers(d, h, al, siteId, feWin as any, stay, mods!.meals, bw as any, roza)), cut: days.length === 92 && days[91] < b });
     }
 
     if (!mods || !N) return <><style>{css}</style><SkPage /></>;
@@ -231,8 +233,8 @@ export default function HomePage() {
                 <section className="hm-mega meals" aria-labelledby="hmMealsTitle">
                     <div className="hm-head"><h2 id="hmMealsTitle">Thaals {label} · {site.label}</h2>{cloud.canOpen('mawaid', desk) && <a className="hm-more" href={href('mawaid')}>Open Mawaid →</a>}</div>
                     <div className="hm-stats meals">{([['b', 'B', '🌅', 'Breakfast', 'breakfast'], ['l', 'L', '☀️', 'Lunch', 'lunch'], ['d', 'D', '🌙', 'Dinner', 'dinner']] as const).map(([cls, k, ico, lbl, key]) => (
-                        <button key={k} type="button" className={`hm-stat ${cls}`} onClick={() => list(siteId, `${lbl} thaals · ${site.label}`, 'adults counted, as on the Mawaid page', N.mealsWho[k], 'guests')}>
-                            <span className="hm-ico" aria-hidden="true">{ico}</span><b>{N.meals ? N.meals[key] : '—'}</b><span className="hm-lbl">{lbl} thaals</span></button>))}</div>
+                        <button key={k} type="button" className={`hm-stat ${cls}`} onClick={() => list(siteId, `${lbl} thaals · ${site.label}`, `adults counted, as on the Mawaid page${N.meals?.roza && k !== 'D' ? `; ${N.meals.roza} fasting (Roza) taken off the thaals` : ''}`, N.mealsWho[k], 'guests')}>
+                            <span className="hm-ico" aria-hidden="true">{ico}</span><b>{N.meals ? N.meals[key] : '—'}</b><span className="hm-lbl">{lbl} thaals{N.meals?.roza && k !== 'D' ? `, less ${N.meals.roza} Roza` : ''}</span></button>))}</div>
                 </section>
 
                 </div>
