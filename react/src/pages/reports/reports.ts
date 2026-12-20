@@ -15,6 +15,8 @@ export const n1 = (v: number) => (Number.isFinite(v) ? (Math.round(v * 10) / 10)
 export const sum = (a: number[]) => a.reduce((s, v) => s + (Number(v) || 0), 0);
 const avg = (a: number[]) => { const x = a.filter(v => Number(v) > 0); return x.length ? sum(x) / x.length : 0; };   // over the days that had any
 
+import { dutiesFor } from '../kg/kg';
+
 export type ReportId = 'mawaid' | 'occupancy' | 'transport' | 'website' | 'softdev' | 'kg' | 'laundry' | 'lost' | 'hrm-staff' | 'hrm-attendance' | 'hrm-roster' | 'hrm-leave' | 'hrm-tasks' | 'hrm-rooms';
 export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string; hue: string; maxDays?: number; sites?: string[] }[] = [
     { id: 'mawaid', icon: '🍽️', title: 'Mawaid stats', blurb: 'Breakfast, lunch and dinner — thals and pax for every day', hue: '#b45309', maxDays: MAX_DAYS },
@@ -22,7 +24,7 @@ export const REPORTS: { id: ReportId; icon: string; title: string; blurb: string
     { id: 'transport', icon: '🚌', title: 'Transport', blurb: 'Groups, guests and vehicles by day and by destination', hue: '#1d4ed8', maxDays: MAX_DAYS },
     { id: 'website', icon: '🌐', title: 'Website stats', blurb: 'Page visits, speed, errors and desk feedback', hue: '#7c3aed' },
     { id: 'softdev', icon: '🛠️', title: 'Software development', blurb: 'What was built and shipped, from the change log', hue: '#be123c' },
-    { id: 'kg', icon: '🕋', title: 'Fakkul Ehraam KG stats', blurb: 'FE1, FE2 and Atraaf duties per person and per day', hue: '#065f46' },
+    { id: 'kg', icon: '🕋', title: 'Fakkul Ehraam KG stats', blurb: 'KG duties per person and per day', hue: '#065f46' },
     { id: 'laundry', icon: '🧺', title: 'Laundry stats', blurb: 'Bills, pieces, cash, staff laundry and building linen', hue: '#0e7490' },
     { id: 'lost', icon: '🧳', title: 'Lost & Found', blurb: 'Items found in rooms, with photos — pending, handed over and returned', hue: '#a16207' },
     // HRM — department by department
@@ -249,25 +251,25 @@ export function softdevDoc(b: Base, data: { CHANGES: Row[]; FEATURES: Record<str
     };
 }
 
-/** Fakkul Ehraam KG: the duty log (FE1, FE2, Atraaf) per person and per day */
-export function kgDoc(b: Base, st: { people: string[]; log: Row[] }): Doc {
-    const hue = base('kg', b).hue;
+/** KG: the site's duty log per person and per day */
+export function kgDoc(b: Base, st: { people: string[]; log: Row[] }, siteId = 'makkah'): Doc {
+    const hue = base('kg', b).hue, top = { ...base('kg', b), ...(siteId === 'medina' ? { title: 'KG stats' } : {}) };
     const day = (ts: string) => ymd(new Date(ts));
     const log = (st.log || []).filter(e => { const d = day(e.ts); return d >= b.from && d <= b.to; });
-    if (!log.length) return { ...base('kg', b), kpis: [], sections: [], empty: 'No KG duties recorded in these dates.' };
-    const types = ['FE1', 'FE2', 'Atraaf'], cnt = (t: string) => log.filter(e => e.type === t).length;
+    if (!log.length) return { ...top, kpis: [], sections: [], empty: 'No KG duties recorded in these dates.' };
+    const types = dutiesFor(siteId).map(d => d.key), cnt = (t: string) => log.filter(e => e.type === t).length;
     const per = new Map<string, Record<string, number>>();
-    for (const e of log) { const p = per.get(e.person) || { FE1: 0, FE2: 0, Atraaf: 0, total: 0 }; p[e.type] = (p[e.type] || 0) + 1; p.total++; per.set(e.person, p); }
+    for (const e of log) { const p = per.get(e.person) || { total: 0 }; p[e.type] = (p[e.type] || 0) + 1; p.total++; per.set(e.person, p); }
     const P = [...per].sort((a, z) => z[1].total - a[1].total || a[0].localeCompare(z[0]));
     const days = daysOf(b.from, b.to), byDay = days.map(d => log.filter(e => day(e.ts) === d).length);
     const idle = (st.people || []).filter(n => !per.has(n));
     return {
-        ...base('kg', b),
+        ...top,
         kpis: [{ label: 'Duties done', value: n0(log.length), sub: peak(days, byDay) }, ...types.map(t => ({ label: t, value: n0(cnt(t)) }))],
         sections: [
             { title: 'Duties per day', html: columns(days, byDay, hue, undefined, ['Duties']) },
             { title: 'Who served most', html: bars(P.slice(0, 15).map(([n, v]) => ({ label: n, value: v.total })), hue) },
-            { title: 'Every person', html: table(['Name', 'FE1', 'FE2', 'Atraaf', 'Total'], P.map(([n, v]) => [esc(n), v.FE1, v.FE2, v.Atraaf, v.total]), ['All', cnt('FE1'), cnt('FE2'), cnt('Atraaf'), log.length]) },
+            { title: 'Every person', html: table(['Name', ...types, 'Total'], P.map(([n, v]) => [esc(n), ...types.map(t => v[t] || 0), v.total]), ['All', ...types.map(cnt), log.length]) },
             ...(idle.length ? [{ title: 'No duty in these dates', html: `<p>${idle.map(esc).join(' · ')}</p>` }] : []),
         ],
     };

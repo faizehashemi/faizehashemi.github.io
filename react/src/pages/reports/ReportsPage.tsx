@@ -89,7 +89,7 @@ export default function ReportsPage() {
             return id === 'hrm-staff' ? hrmStaffDoc(hb, D) : id === 'hrm-attendance' ? hrmAttendanceDoc(hb, D, pickDept) : id === 'hrm-roster' ? hrmRosterDoc(hb, D) : id === 'hrm-leave' ? hrmLeaveDoc(hb, D) : id === 'hrm-rooms' ? hrmRoomsDoc(hb, D) : hrmTasksDoc(hb, D);
         }
         if (id === 'lost') return lostDoc(b, ((await guard(cloud.request('GET', `/api/lost?site=${siteId}`))) as Row).items || []);
-        if (id === 'kg') return kgDoc(b, await guard(cloud.request('GET', `/api/kg?site=${siteId}`)) as Row as any);
+        if (id === 'kg') return kgDoc(b, await guard(cloud.request('GET', `/api/kg?site=${siteId}`)) as Row as any, siteId);
         const { bills } = (await guard(cloud.request('GET', `/api/laundry/bills?site=${siteId}&from=${f}&to=${t}&all=1`))) as Row;
         return laundryDoc(b, bills);
     }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cell, dayGroup, dayRows, feGroups, formsFor, kgAuto, summarize } from './monthly';
+import { dutiesFor } from '../kg/kg';
+import { KG_FORM_DUTIES, cell, dayGroup, dayRows, feGroups, formsFor, kgAuto, summarize } from './monthly';
 
 const def = (site: string, id: string) => formsFor(site).find(f => f.id === id)!;
 
@@ -36,6 +37,14 @@ describe('monthly report forms', () => {
         expect(a[1]).toEqual([{ name: 'Ali' }, { name: 'Zaid' }]);
         expect(a[2]).toEqual([{ name: 'Ali' }]);
         expect(a[3]).toBeUndefined();
+    });
+    it('fills the Madina reports from the Madina duties, each name once a day', () => {
+        const e = (person: string, type: string) => ({ ts: '2026-12-01T10:00:00', person, type });
+        const log = [e('A', 'Istiqbaal'), e('B', 'Balagh'), e('B', 'Ziyarat'), e('C', 'Ziyarat'), e('C', 'Wada'), e('D', 'Wada Masjidul Shajara')], iso = (d: number) => `2026-12-${String(d).padStart(2, '0')}`;
+        const M = KG_FORM_DUTIES.medina;
+        expect(kgAuto(log, iso, 30, M.arkaan)).toEqual({ 1: [{ name: 'B' }, { name: 'C' }] });
+        expect(kgAuto(log, iso, 30, M.madino)).toEqual({ 1: [{ name: 'A' }, { name: 'C' }, { name: 'D' }] });
+        expect([...M.arkaan!, ...M.madino!].sort()).toEqual(dutiesFor('medina').map(d => d.key).sort());   // every duty goes to one of the two
     });
     it('counts the Fakkul Ehraam guests of a day like the Home cards', () => {
         const mk = { site: 'makkah' };

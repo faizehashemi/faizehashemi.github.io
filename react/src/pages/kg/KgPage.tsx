@@ -17,14 +17,15 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { cn } from '@/lib/utils';
 import { useCore, useGuard, useNav, useSite } from '@/pms/PmsContext';
 import { KgSummary } from './KgSummary';
-import { LOCATIONS, LS_FE1_BOOKMARK, LS_LOG, LS_PEOPLE, buildMessage, computeStats, drawHistogram, excelDoc, headerText, natural, nextBus, shortDate, sorter, whenTxt, ymd, type KgState, type LogEntry, type SortKey, type Tick } from './kg';
+import { LOCATIONS, LS_FE1_BOOKMARK, LS_LOG, LS_PEOPLE, blank, buildMessage, computeStats, drawHistogram, dutiesFor, excelDoc, headerText, natural, nextBus, shortDate, sorter, times, whenTxt, ymd, type KgState, type LogEntry, type SortKey, type Tick } from './kg';
 
 // KG — Fakkul Ehraam & Atraaf roster. The name list, FE1 bookmark and saved assignments are in the cloud, one roster per site (GET /api/kg, POST /api/kg/op,
 // POST /api/kg/log, DELETE /api/kg/log/:id), so every desk of the site sees the same list and history. Ticks, bus numbers, the order and the message stay on this
 // screen until saved. Order: random by default (shuffled once per visit); A–Z, last activity, most / least active, or fewest FE1 / FE2 / Atraaf first.
+// The duties differ per site (kg.ts dutiesFor): Makkah FE1, FE2, Atraaf; Madina Istiqbaal, Balagh, Ziyarat, Wada, Wada Masjidul Shajara, which fill the reports
+// Arkaan and Arkaan Madino.
 // Atraaf: each new tick gets the next bus number (highest given so far + 1), editable per row; the message shows it.
 
-const TYPE_CLS: Record<string, string> = { FE1: 'bg-[#e3effb] text-[#1a5da8]', FE2: 'bg-[#e0f4ea] text-[#17784c]', Atraaf: 'bg-[#fbf0d6] text-[#8a6410]' };
 
 export default function KgPage() {
     const { cloud, settings } = useCore();
@@ -33,6 +34,8 @@ export default function KgPage() {
     const nav = useNav();
     const { ask, dialog } = useConfirm();
     const writable = cloud.canWrite(siteId);
+    const mk = siteId === 'makkah', duties = dutiesFor(siteId), typeCls = (k: string) => duties.find(d => d.key === k)?.cls;
+    const [balance, setBalance] = useState(duties[0].key);   // the duty the Balance helper works on (Makkah: always FE1)
     const [state, setState] = useState<KgState>({ people: [], archived: [], bookmark: '', log: [] });
     const [loaded, setLoaded] = useState(false);
     const sig = useRef('');
@@ -78,9 +81,9 @@ export default function KgPage() {
 
     const { people, archived = [], bookmark = '', log: history } = state;
     const stats = useMemo(() => computeStats(people, history), [people, history]);
-    const st = (n: string) => stats.get(n) || { FE1: 0, FE2: 0, Atraaf: 0, total: 0, last: '', lastFE1: '' };
+    const st = (n: string) => stats.get(n) || blank();
     const ordered = useMemo(() => [...people].sort(sorter(sortBy, st, rank)), [people, sortBy, stats, shuffle]);   // eslint-disable-line react-hooks/exhaustive-deps
-    const fe1Order = useMemo(() => [...people].sort(sorter('FE1', st, rank)), [people, stats]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const balanceOrder = useMemo(() => [...people].sort(sorter(balance, st, rank)), [people, stats, balance]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     /* ------------------------------------ ticks and message ------------------------------------ */
     const edit = (name: string, fn: (t: Tick) => void) => setTicks(m => { const n = new Map(m); const t = { ...(n.get(name) || { type: new Set<string>(), location: '', bus: '' }) }; t.type = new Set(t.type); fn(t); n.set(name, t); return n; });
@@ -99,7 +102,7 @@ export default function KgPage() {
         if (on) t.type.add(type); else t.type.delete(type);
         if (type === 'Atraaf' && on && !t.bus) t.bus = nextBus(ticksRef.current);
     });
-    const markFE1 = (names: string[]) => setTicks(m => { const n = new Map(m); for (const name of names) { const t = { ...(n.get(name) || { type: new Set<string>(), location: '', bus: '' }) }; t.type = new Set(t.type).add('FE1'); n.set(name, t); } return n; });
+    const markDuty = (names: string[]) => setTicks(m => { const n = new Map(m); for (const name of names) { const t = { ...(n.get(name) || { type: new Set<string>(), location: '', bus: '' }) }; t.type = new Set(t.type).add(balance); n.set(name, t); } return n; });
 
     async function save() {
         const now = new Date();
@@ -138,7 +141,7 @@ export default function KgPage() {
         const n = Math.max(1, parseInt(recCount2 || '3', 10));
         const start = bookmark ? people.indexOf(bookmark) : -1, chosen: string[] = [];
         for (let i = 1; i <= people.length && chosen.length < n; i++) chosen.push(people[(start + i) % people.length]);
-        markFE1(chosen);
+        markDuty(chosen);
         if (chosen.length) saveBookmark(chosen[chosen.length - 1]);
     }
 
@@ -146,8 +149,8 @@ export default function KgPage() {
     const today = ymd(new Date());
     const isToday = (ts: string) => ymd(new Date(ts)) === today;
     const kpi = (t: string) => history.filter(h => h.type === t && isToday(h.ts)).length;
-    useEffect(() => { if (tab === 'stats' && canvas.current) drawHistogram(canvas.current, people, st); }, [tab, people, stats]);   // eslint-disable-line react-hooks/exhaustive-deps
-    useEffect(() => { const h = () => { if (tab === 'stats' && canvas.current) drawHistogram(canvas.current, people, st); }; window.addEventListener('resize', h); return () => window.removeEventListener('resize', h); }, [tab, people, stats]);   // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (tab !== 'stats') return; const f = requestAnimationFrame(() => { if (canvas.current) drawHistogram(canvas.current, people, st, duties); }); return () => cancelAnimationFrame(f); }, [tab, people, stats]);   // a frame later: the tab's canvas is on the page only then   // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { const h = () => { if (tab === 'stats' && canvas.current) drawHistogram(canvas.current, people, st, duties); }; window.addEventListener('resize', h); return () => window.removeEventListener('resize', h); }, [tab, people, stats]);   // eslint-disable-line react-hooks/exhaustive-deps
     const names = useMemo(() => [...new Set([...people, ...history.map(h => h.person)])].sort(natural), [people, history]);
     const sorted = useMemo(() => [...history].sort((a, b) => b.ts.localeCompare(a.ts)), [history]);
     const mine = profileOf ? sorted.filter(h => h.person === profileOf) : [];
@@ -203,12 +206,14 @@ export default function KgPage() {
         <div className="mx-auto grid grid-cols-[minmax(0,1fr)] max-w-[2400px] min-w-0 gap-3 px-3 pb-10 pt-4 sm:px-4">
             {oldList && <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gold bg-accent p-3 text-sm"><span className="min-w-0 flex-1">This browser still has its own KG list from before ({oldList.people.length} name{oldList.people.length === 1 ? '' : 's'}, {oldList.log.length} saved assignment{oldList.log.length === 1 ? '' : 's'}). Move it to the {site.label} cloud list so every desk sees it?</span><Button size="sm" onClick={() => void moveOld()}>Move to cloud</Button><Button size="sm" variant="outline" onClick={() => setOldList(null)}>Not now</Button></div>}
             <header className="flex flex-wrap items-end justify-between gap-3">
-                <div><h1 className="text-2xl font-bold text-primary">Fakkul Ehraam &amp; Atraaf</h1><p className="text-sm text-muted-foreground">Tick who goes, pick a floor, copy the message. Saving logs it for the counts.</p></div>
+                <div><h1 className="text-2xl font-bold text-primary">{mk ? 'Fakkul Ehraam & Atraaf' : 'Istiqbaal, Balagh, Ziyarat & Wada'}</h1><p className="text-sm text-muted-foreground">Tick who goes, pick a floor, copy the message. Saving logs it for the counts.</p></div>
                 <div className="flex flex-wrap gap-3">
                     <div className="grid gap-1"><Label htmlFor="sessionTitle">Event</Label>
                         <Select value={session} onValueChange={setSession}><SelectTrigger id="sessionTitle" className="min-w-56"><SelectValue /></SelectTrigger><SelectContent>{sessions.map((s, i) => <SelectItem key={i} value={sessionLabel(s)}>{sessionLabel(s)}</SelectItem>)}</SelectContent></Select></div>
                     <div className="grid gap-1"><Label htmlFor="sessionDate">Date</Label><Input id="sessionDate" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
                     {siteId === 'makkah' && <Button className="self-end" variant="outline" asChild title="The monthly Fakkul Ehraam khidmat report (Reports → Arkaan), filled from this log"><a href={nav.href('mr-arkaan')}>🕋 Fakkul Ehraam report</a></Button>}
+                    {siteId === 'medina' && <><Button className="self-end" variant="outline" asChild title="The monthly report Arkaan: Balagh and Ziyarat, filled from this log"><a href={nav.href('mr-arkaan')}>Arkaan report</a></Button>
+                        <Button className="self-end" variant="outline" asChild title="The monthly report Arkaan Madino: Istiqbaal and Wada, filled from this log"><a href={nav.href('mr-madino')}>Arkaan Madino report</a></Button></>}
                     {siteId === 'makkah' && <Button className="self-end" variant="outline" title="Atraaf, Wada Sabaq, Raate Haram and Kaale Fajare Haram lists for this date — PDF, Word, Excel or a picture" onClick={() => setSummaryOpen(true)}>Export summary</Button>}
                 </div>
             </header>
@@ -217,8 +222,8 @@ export default function KgPage() {
                 <Card className="min-w-0"><CardContent className="grid gap-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex flex-wrap items-center gap-2">
-                            <Select value={sortBy} onValueChange={v => setSortBy(v as SortKey)}><SelectTrigger className="w-60" aria-label="Order"><SelectValue /></SelectTrigger>
-                                <SelectContent>{([['random', 'Random'], ['az', 'A – Z'], ['last', 'Last activity'], ['most', 'Most active'], ['least', 'Least active'], ['FE1', 'Fakkul Ehraam 1 (fewest first)'], ['FE2', 'Fakkul Ehraam 2 (fewest first)'], ['Atraaf', 'Atraaf (fewest first)']] as const).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent></Select>
+                            <Select value={sortBy} onValueChange={setSortBy}><SelectTrigger className="w-60" aria-label="Order"><SelectValue /></SelectTrigger>
+                                <SelectContent>{([['random', 'Random'], ['az', 'A – Z'], ['last', 'Last activity'], ['most', 'Most active'], ['least', 'Least active'], ...duties.map(d => [d.key, `${d.name} (fewest first)`])] as [string, string][]).map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent></Select>
                             <Button variant="outline" title="A new random order" onClick={() => { ranks.current.clear(); setSortBy('random'); setShuffle(x => x + 1); }}><Shuffle className="size-4" />Shuffle</Button>
                             <Input type="search" className="w-40" placeholder="Find name…" aria-label="Find name" autoComplete="off" value={find} onChange={e => setFind(e.target.value)} />
                         </div>
@@ -229,16 +234,17 @@ export default function KgPage() {
                             if (qq && !name.toLowerCase().includes(qq)) return null;
                             const t = ticks.get(name), s = st(name), on = !!t && t.type.size > 0;
                             return (
-                                <div key={name} className={cn('grid items-center gap-2 rounded-lg border bg-white p-2 sm:grid-cols-[2rem_minmax(0,1.6fr)_auto_auto_auto_minmax(0,11rem)_auto]', on && 'border-gold bg-accent/50')}>
+                                <div key={name} className={cn('grid items-center gap-2 rounded-lg border bg-white p-2', mk ? 'sm:grid-cols-[2rem_minmax(0,1.6fr)_auto_auto_auto_minmax(0,11rem)_auto]' : 'sm:grid-cols-[2rem_minmax(0,1fr)_minmax(0,11rem)_auto]', on && 'border-gold bg-accent/50')}>
                                     <span className="text-xs text-muted-foreground">{i + 1}</span>
                                     <div className="min-w-0"><b className="break-words">{name}</b>
-                                        <span className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground"><i title="Fakkul Ehraam 1">FE1 {s.FE1}</i><i title="Fakkul Ehraam 2">FE2 {s.FE2}</i><i title="Fakkul Ehraam total (FE1 + FE2)">FE total {s.FE1 + s.FE2}</i><i title="Atraaf">AT {s.Atraaf}</i><i title="Last activity">{shortDate(s.last)}</i></span></div>
-                                    {(['FE1', 'FE2'] as const).map(k => <label key={k} className="flex items-center gap-1.5 text-sm"><Checkbox checked={!!t?.type.has(k)} onCheckedChange={v => toggleType(name, k, v === true)} />{k}</label>)}
-                                    <div className="flex items-center gap-1.5"><label className="flex items-center gap-1.5 text-sm"><Checkbox checked={!!t?.type.has('Atraaf')} onCheckedChange={v => toggleType(name, 'Atraaf', v === true)} />Atraaf</label>
-                                        {t?.type.has('Atraaf') && <Input className="h-8 w-16" maxLength={6} placeholder="Bus" aria-label={`Bus number for ${name}`} value={t.bus} onChange={e => edit(name, x => { x.bus = e.target.value.trim(); })} />}</div>
+                                        <span className="flex flex-wrap gap-x-2 text-[11px] text-muted-foreground">{duties.map(d => <i key={d.key} title={d.name}>{d.short} {times(s, d.key)}</i>)}{mk && <i title="Fakkul Ehraam total (FE1 + FE2)">FE total {times(s, 'FE1') + times(s, 'FE2')}</i>}<i title="Last activity">{shortDate(s.last)}</i></span></div>
+                                    {mk && (['FE1', 'FE2'] as const).map(k => <label key={k} className="flex items-center gap-1.5 text-sm"><Checkbox checked={!!t?.type.has(k)} onCheckedChange={v => toggleType(name, k, v === true)} />{k}</label>)}
+                                    {mk && <div className="flex items-center gap-1.5"><label className="flex items-center gap-1.5 text-sm"><Checkbox checked={!!t?.type.has('Atraaf')} onCheckedChange={v => toggleType(name, 'Atraaf', v === true)} />Atraaf</label>
+                                        {t?.type.has('Atraaf') && <Input className="h-8 w-16" maxLength={6} placeholder="Bus" aria-label={`Bus number for ${name}`} value={t.bus} onChange={e => edit(name, x => { x.bus = e.target.value.trim(); })} />}</div>}
                                     <Select value={t?.location || 'none'} onValueChange={v => edit(name, x => { x.location = v === 'none' ? '' : v; })}><SelectTrigger className="h-8 w-full" aria-label={`Location for ${name}`}><SelectValue placeholder="Location…" /></SelectTrigger>
                                         <SelectContent><SelectItem value="none">Location…</SelectItem>{LOCATIONS.map(l => <SelectItem key={l} value={l}>{l}</SelectItem>)}</SelectContent></Select>
                                     <Button variant="ghost" size="icon" className="size-8" title={`Archive ${name} — keeps the record, hides them from assignment`} aria-label={`Archive ${name}`} onClick={() => void archive(name)}><Archive className="size-4" /></Button>
+                                    {!mk && <div className="flex flex-wrap gap-x-4 gap-y-1.5 sm:col-span-3 sm:col-start-2">{duties.map(d => <label key={d.key} className="flex items-center gap-1.5 text-sm"><Checkbox checked={!!t?.type.has(d.key)} onCheckedChange={v => toggleType(name, d.key, v === true)} />{d.name}</label>)}</div>}
                                 </div>
                             );
                         }) : <p className="p-3 text-center text-muted-foreground">{loaded ? 'No names yet — add the first one below.' : <SkLines />}</p>}
@@ -247,7 +253,7 @@ export default function KgPage() {
                         <details className="rounded-lg border bg-white p-2.5"><summary className="cursor-pointer text-sm font-semibold">Archived <Badge variant="secondary">{archived.length}</Badge></summary>
                             <p className="my-2 text-xs text-muted-foreground">Hidden from the assignment list; their saved history is kept. Restore to assign them again.</p>
                             <ul className="grid gap-1">{[...archived].sort(natural).map(n => { const s = st(n); return (
-                                <li key={n} className="flex flex-wrap items-center gap-2 text-sm"><span className="font-semibold">{n}</span><small className="min-w-0 flex-1 text-muted-foreground">FE1 {s.FE1} · FE2 {s.FE2} · AT {s.Atraaf}{s.last ? ` · last ${shortDate(s.last)}` : ' · no history'}</small>
+                                <li key={n} className="flex flex-wrap items-center gap-2 text-sm"><span className="font-semibold">{n}</span><small className="min-w-0 flex-1 text-muted-foreground">{duties.map(d => `${d.short} ${times(s, d.key)}`).join(', ')}{s.last ? `, last ${shortDate(s.last)}` : ', no history'}</small>
                                     <Button size="sm" variant="outline" onClick={() => void op(n, 'unarchive-person', `${n} restored.`)}><Undo2 className="size-3.5" />Restore</Button>
                                     <Button size="icon" variant="ghost" className="size-8" title={`Take ${n} off the roster entirely (saved history still kept)`} aria-label={`Remove ${n} from the roster`} onClick={() => void removeFromRoster(n)}><X className="size-4" /></Button></li>); })}</ul></details>
                     )}
@@ -256,33 +262,34 @@ export default function KgPage() {
 
                 <Card className="min-w-0"><CardContent>
                     <Tabs value={tab} onValueChange={setTab}>
-                        <TabsList className="flex h-auto flex-wrap"><TabsTrigger value="msg">✉️ Message</TabsTrigger><TabsTrigger value="fe1">⚖️ FE1 helper</TabsTrigger><TabsTrigger value="stats">📊 Stats</TabsTrigger><TabsTrigger value="hist">🕘 History</TabsTrigger></TabsList>
+                        <TabsList className="flex h-auto flex-wrap"><TabsTrigger value="msg">✉️ Message</TabsTrigger><TabsTrigger value="fe1">⚖️ {mk ? 'FE1 helper' : 'Balance helper'}</TabsTrigger><TabsTrigger value="stats">📊 Stats</TabsTrigger><TabsTrigger value="hist">🕘 History</TabsTrigger></TabsList>
 
                         <TabsContent value="msg" className="grid gap-2 pt-3">
                             <div className="flex items-center justify-between"><h2 className="font-bold text-primary">Message</h2><Button onClick={() => void copy()}><ClipboardCopy className="size-4" />Copy</Button></div>
                             <Textarea rows={14} spellCheck={false} className="min-h-72 font-mono text-sm" value={message} onChange={e => setMessage(e.target.value)} />
-                            <p className="text-xs text-muted-foreground">Names are numbered under each floor; Atraaf names carry their bus. FE1 / FE2 are not shown in the message. You can edit the text before copying.</p>
+                            <p className="text-xs text-muted-foreground">Names are numbered under each floor{mk ? '; ' : '. '}{mk ? 'Atraaf names carry their bus. FE1 / FE2 are not shown in the message.' : 'The duty is not shown in the message; the event at the top says it.'} You can edit the text before copying.</p>
                         </TabsContent>
 
                         <TabsContent value="fe1" className="grid gap-3 pt-3">
-                            <h2 className="font-bold text-primary">FE1 balance helper</h2>
-                            <div className="grid gap-1.5"><p className="text-xs text-muted-foreground">Tick FE1 for the people with the fewest FE1 (ties: longest since their last FE1).</p>
-                                <div className="flex gap-2"><Input type="number" min={1} step={1} className="w-20" aria-label="How many" value={recCount} onChange={e => setRecCount(e.target.value)} /><Button variant="outline" onClick={() => markFE1(fe1Order.slice(0, Math.max(1, parseInt(recCount || '3', 10))))}>Tick lowest FE1</Button></div></div>
+                            <h2 className="font-bold text-primary">{mk ? 'FE1 balance helper' : 'Balance helper'}</h2>
+                            {!mk && <div className="flex items-center gap-2"><Label>Duty</Label><Select value={balance} onValueChange={setBalance}><SelectTrigger className="w-64" aria-label="Duty"><SelectValue /></SelectTrigger><SelectContent>{duties.map(d => <SelectItem key={d.key} value={d.key}>{d.name}</SelectItem>)}</SelectContent></Select></div>}
+                            <div className="grid gap-1.5"><p className="text-xs text-muted-foreground">Tick {balance} for the people with the fewest {balance} (ties: longest since their last {balance}).</p>
+                                <div className="flex gap-2"><Input type="number" min={1} step={1} className="w-20" aria-label="How many" value={recCount} onChange={e => setRecCount(e.target.value)} /><Button variant="outline" onClick={() => markDuty(balanceOrder.slice(0, Math.max(1, parseInt(recCount || '3', 10))))}>Tick lowest {balance}</Button></div></div>
                             <div className="grid gap-1.5"><p className="text-xs text-muted-foreground">Or go round the list: tick the next N after the bookmark, then move the bookmark on.</p>
                                 <div className="flex gap-2"><Select value={bookmarkPick || bookmark || 'none'} onValueChange={v => setBookmarkPick(v === 'none' ? '' : v)}><SelectTrigger className="w-full" aria-label="Bookmark"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">— choose —</SelectItem>{people.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}</SelectContent></Select>
                                     <Button variant="ghost" onClick={() => { const v = bookmarkPick || bookmark; if (!v) { toast('Pick a name to bookmark.'); return; } if (!people.includes(v)) { toast('That name is not in the list.'); return; } saveBookmark(v); }}>Set bookmark</Button></div>
                                 <div className="flex flex-wrap items-center gap-2"><Input type="number" min={1} step={1} className="w-20" aria-label="How many" value={recCount2} onChange={e => setRecCount2(e.target.value)} /><Button variant="outline" onClick={tickNext}>Tick next N</Button><span className="text-xs text-muted-foreground">Bookmark: {bookmark || '—'}</span></div></div>
-                            <h3 className="font-bold">FE1 so far <span className="text-xs font-normal text-muted-foreground">fewest first</span></h3>
-                            <ol className="grid gap-1 text-sm">{fe1Order.map(n => <li key={n} className="flex items-center gap-2 rounded border bg-white px-2 py-1"><span className="min-w-0 flex-1 truncate">{n}</span><b>{st(n).FE1}</b><small className="text-muted-foreground">{shortDate(st(n).lastFE1)}</small></li>)}</ol>
+                            <h3 className="font-bold">{balance} so far <span className="text-xs font-normal text-muted-foreground">fewest first</span></h3>
+                            <ol className="grid gap-1 text-sm">{balanceOrder.map(n => <li key={n} className="flex items-center gap-2 rounded border bg-white px-2 py-1"><span className="min-w-0 flex-1 truncate">{n}</span><b>{times(st(n), balance)}</b><small className="text-muted-foreground">{shortDate(st(n).lastOf[balance])}</small></li>)}</ol>
                         </TabsContent>
 
                         <TabsContent value="stats" className="grid gap-3 pt-3">
                             <h2 className="font-bold text-primary">Today</h2>
-                            <div className="grid grid-cols-4 gap-2 text-center">{[['FE1', kpi('FE1')], ['FE2', kpi('FE2')], ['Atraaf', kpi('Atraaf')], ['All time', history.length]].map(([l, v]) => <div key={l} className="rounded-lg border bg-white p-2"><b className="block text-xl">{v}</b><span className="text-xs text-muted-foreground">{l}</span></div>)}</div>
-                            <h3 className="font-bold">Per person <span className="text-xs font-normal text-muted-foreground"><i className="mx-1 inline-block size-2.5 rounded-sm bg-[#2e7dd1]" />FE1 <i className="mx-1 inline-block size-2.5 rounded-sm bg-[#23a56b]" />FE2 <i className="mx-1 inline-block size-2.5 rounded-sm bg-[#e3a92b]" />Atraaf</span></h3>
+                            <div className={cn('grid gap-2 text-center', mk ? 'grid-cols-4' : 'grid-cols-3')}>{[...duties.map(d => [d.key, kpi(d.key)]), ['All time', history.length]].map(([l, v]) => <div key={l} className="rounded-lg border bg-white p-2"><b className="block text-xl">{v}</b><span className="text-xs text-muted-foreground">{l}</span></div>)}</div>
+                            <h3 className="font-bold">Per person <span className="text-xs font-normal text-muted-foreground">{duties.map(d => <span key={d.key} className="whitespace-nowrap"><i className="mx-1 inline-block size-2.5 rounded-sm" style={{ background: d.color }} />{d.key} </span>)}</span></h3>
                             <canvas ref={canvas} className="h-64 w-full rounded-lg border" />
                             <div className="flex flex-wrap gap-2">
-                                <Button onClick={() => download('Assignments_FE_AT.xls', new Blob([excelDoc(people, history, session, date)], { type: 'application/vnd.ms-excel' }))}>⬇ Excel (.xls)</Button>
+                                <Button onClick={() => download(mk ? 'Assignments_FE_AT.xls' : 'Assignments_Madina.xls', new Blob([excelDoc(people, history, session, date, siteId)], { type: 'application/vnd.ms-excel' }))}>⬇ Excel (.xls)</Button>
                                 <Button variant="outline" onClick={() => download('umrah-atraaf-history.json', new Blob([JSON.stringify(history, null, 2)], { type: 'application/json' }))}>Export JSON</Button>
                                 <Button variant="outline" onClick={importJson}>Import JSON</Button>
                                 <Button variant="destructive" onClick={() => void reset()}>Reset all</Button>
@@ -296,16 +303,16 @@ export default function KgPage() {
                             {!profileOf ? (
                                 <div className="max-h-[28rem] overflow-auto rounded-lg border"><Table>
                                     <TableHeader><TableRow><TableHead>When</TableHead><TableHead>Type</TableHead><TableHead>Person</TableHead><TableHead>Location</TableHead><TableHead /></TableRow></TableHeader>
-                                    <TableBody>{sorted.length ? sorted.map(r => <TableRow key={r.id}><TableCell className="whitespace-nowrap">{whenTxt(r.ts)}</TableCell><TableCell><span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', TYPE_CLS[r.type])}>{r.type}</span></TableCell>
+                                    <TableBody>{sorted.length ? sorted.map(r => <TableRow key={r.id}><TableCell className="whitespace-nowrap">{whenTxt(r.ts)}</TableCell><TableCell><span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', typeCls(r.type))}>{r.type}</span></TableCell>
                                         <TableCell><button type="button" className="font-semibold text-primary underline" title={`Open ${r.person}'s profile`} onClick={() => setProfileOf(r.person)}>{r.person}</button></TableCell><TableCell>{r.location || ''}</TableCell><TableCell><DelBtn r={r} /></TableCell></TableRow>) : <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing saved yet.</TableCell></TableRow>}</TableBody></Table></div>
                             ) : (() => {
                                 const c = (k: string) => mine.filter(h => h.type === k).length;
                                 return <div className="grid gap-3">
                                     <div className="flex items-center gap-3"><Button variant="outline" onClick={() => setProfileOf('')}>← Everyone</Button>
                                         <div><h3 className="text-lg font-bold">{profileOf}</h3><p className="text-xs text-muted-foreground">{mine.length ? `${mine.length} assignment${mine.length === 1 ? '' : 's'} · first ${whenTxt(mine[mine.length - 1].ts)} · last ${whenTxt(mine[0].ts)}` : 'No saved assignments yet.'}{people.includes(profileOf) ? '' : archived.includes(profileOf) ? ' · archived' : ' · no longer in the name list'}</p></div></div>
-                                    <div className="grid grid-cols-4 gap-2 text-center">{[['FE1', c('FE1')], ['FE2', c('FE2')], ['FE total', c('FE1') + c('FE2')], ['Atraaf', c('Atraaf')]].map(([l, v]) => <div key={l} className="rounded-lg border bg-white p-2"><b className="block text-xl">{v}</b><span className="text-xs text-muted-foreground">{l}</span></div>)}</div>
+                                    <div className={cn('grid gap-2 text-center', mk ? 'grid-cols-4' : 'grid-cols-3')}>{(mk ? [['FE1', c('FE1')], ['FE2', c('FE2')], ['FE total', c('FE1') + c('FE2')], ['Atraaf', c('Atraaf')]] : duties.map(d => [d.key, c(d.key)])).map(([l, v]) => <div key={l} className="rounded-lg border bg-white p-2"><b className="block text-xl">{v}</b><span className="text-xs text-muted-foreground">{l}</span></div>)}</div>
                                     <div className="max-h-96 overflow-auto rounded-lg border"><Table><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Type</TableHead><TableHead>Location</TableHead><TableHead /></TableRow></TableHeader>
-                                        <TableBody>{mine.length ? mine.map(r => <TableRow key={r.id}><TableCell className="whitespace-nowrap">{whenTxt(r.ts)}</TableCell><TableCell><span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', TYPE_CLS[r.type])}>{r.type}</span></TableCell><TableCell>{r.location || ''}</TableCell><TableCell><DelBtn r={r} /></TableCell></TableRow>) : <TableRow><TableCell colSpan={4} className="text-muted-foreground">Nothing saved yet.</TableCell></TableRow>}</TableBody></Table></div>
+                                        <TableBody>{mine.length ? mine.map(r => <TableRow key={r.id}><TableCell className="whitespace-nowrap">{whenTxt(r.ts)}</TableCell><TableCell><span className={cn('rounded-full px-2 py-0.5 text-xs font-bold', typeCls(r.type))}>{r.type}</span></TableCell><TableCell>{r.location || ''}</TableCell><TableCell><DelBtn r={r} /></TableCell></TableRow>) : <TableRow><TableCell colSpan={4} className="text-muted-foreground">Nothing saved yet.</TableCell></TableRow>}</TableBody></Table></div>
                                 </div>;
                             })()}
                         </TabsContent>

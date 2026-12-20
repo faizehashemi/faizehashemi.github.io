@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS kg_log (
     site        TEXT NOT NULL CHECK (site IN ('makkah', 'medina')),
     ts          TEXT NOT NULL,              -- when the duty is (ISO)
     person      TEXT NOT NULL,
-    type        TEXT NOT NULL,              -- FE1 | FE2 | Atraaf
+    type        TEXT NOT NULL,              -- Makkah: FE1 | FE2 | Atraaf; Madina: Istiqbaal | Balagh | Ziyarat | Wada | Wada Masjidul Shajara
     location    TEXT NOT NULL DEFAULT '',
     created_at  TEXT NOT NULL,
     created_by  INTEGER

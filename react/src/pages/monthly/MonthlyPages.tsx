@@ -11,7 +11,7 @@ import { useCore, useGuard, useLoadCore, useNav, useSite } from '@/pms/PmsContex
 import { FONT, coverSheet, downloadPdf, downloadXlsx, ensureFonts, formSheet, picIds, previewHtml, type Sheet } from './export';
 import { mergeInto, monthOf, parseSheet, splitTagged, type Grid, type Parsed } from './importer';
 import { pdfGrids, type PdfBox, type PdfPage, type PdfText } from './pdfgrid';
-import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, formOfView, formsFor, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
+import { HIJRI_AR, cell, dayGroup, dayRows, feGroups, formOfView, formsFor, KG_FORM_DUTIES, kgAuto, summarize, type Auto, type Fe, type FormData, type FormDef, type FormId, type Row } from './monthly';
 
 // Monthly report forms (Reports menu → Namaz, Arkaan, Thaal count, …, Monthly summary). Each page is one form of the monthly report workbook for
 // a Misri Hijri month: typed values are saved on the server as you type; the automatic values (Mawaid thaals, Menu Card, KG Fakkul Ehraam)
@@ -157,9 +157,9 @@ function useAuto(def: FormDef | null, info: MonthInfo | null, siteId: string): A
                 const out: Auto = {};
                 for (const x of info.days) { const m = (r.days || []).find((y: Any) => y.day === x.iso); if (m) out[x.d] = { b: m.breakfast || '', l: m.lunch || '', d: m.dinner || '' }; }
                 if (live) setAuto(out);
-            } else if (def.id === 'arkaan' && siteId === 'makkah') {
-                const r = await guard(cloud.request('GET', `/api/kg?site=makkah`)) as Any;
-                if (live) setAuto(kgAuto(r.log || [], info.iso, info.n));
+            } else if (KG_FORM_DUTIES[siteId]?.[def.id]) {
+                const r = await guard(cloud.request('GET', `/api/kg?site=${siteId}`)) as Any;
+                if (live) setAuto(kgAuto(r.log || [], info.iso, info.n, KG_FORM_DUTIES[siteId][def.id]));
             }
         })().catch(() => { });
         return () => { live = false; };
@@ -559,8 +559,8 @@ function SummaryPage() {
             const r = await guard(cloud.request('GET', `/api/report-forms?site=all&month=${info.key}`)) as Any;
             const A: Record<string, Record<string, Auto>> = { makkah: {}, medina: {} };
             const from = info.days[0].iso, to = info.days[info.n - 1].iso;
-            const [kg, ...menus] = await Promise.all([guard(cloud.request('GET', '/api/kg?site=makkah')).catch(() => ({ log: [] })), ...SITE_LIST.map(s => guard(cloud.request('GET', `/api/menus?site=${s.id}&from=${from}&to=${to}`)).catch(() => ({ days: [] })))]) as Any[];
-            A.makkah.arkaan = kgAuto(kg.log || [], info.iso, info.n);
+            const [kgMk, kgMd, ...menus] = await Promise.all([...['makkah', 'medina'].map(s => guard(cloud.request('GET', `/api/kg?site=${s}`)).catch(() => ({ log: [] }))), ...SITE_LIST.map(s => guard(cloud.request('GET', `/api/menus?site=${s.id}&from=${from}&to=${to}`)).catch(() => ({ days: [] })))]) as Any[];
+            for (const [s, kg] of [['makkah', kgMk], ['medina', kgMd]] as [string, Any][]) for (const [id, duties] of Object.entries(KG_FORM_DUTIES[s])) A[s][id] = kgAuto(kg.log || [], info.iso, info.n, duties);
             SITE_LIST.forEach((s, i) => { const m: Auto = {}; for (const x of info.days) { const y = (menus[i].days || []).find((z: Any) => z.day === x.iso); if (y) m[x.d] = { b: y.breakfast || '', l: y.lunch || '', d: y.dinner || '' }; } A[s.id].menu = m; });
             for (const s of SITE_LIST) A[s.id].thaal = r.sites?.[s.id]?.forms?.thaal?.auto || {};
             if (live) setRes({ key: info.key, sites: r.sites || {}, auto: A });
@@ -607,7 +607,7 @@ function SummaryPage() {
                             <td className="px-3 py-1.5 text-right font-bold tabular-nums">{v.reduce<number>((s, x) => s + (x || 0), 0).toLocaleString('en-US')}</td>
                         </tr>; }))}</tbody>
                     </table>
-                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">Makkah Arkaan is Fakkul Ehraam khidmat; Madina Arkaan is Balagh / Ziyarat. Thaal counts of the other site come from the last time its Thaal count page was opened.</p>
+                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">Makkah Arkaan is Fakkul Ehraam khidmat; Madina Arkaan is Balagh / Ziyarat and Arkaan Madino is Istiqbaal and Wada, from the KG page. Thaal counts of the other site come from the last time its Thaal count page was opened.</p>
                 </div>)}
         </div>
     );

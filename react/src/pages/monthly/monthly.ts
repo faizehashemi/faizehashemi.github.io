@@ -3,7 +3,7 @@
 //   day      one row per day (Namaz, Thaal count, Menu, Majlis / Darees / Shitabi, Deeni Miqaat)  → data.days[d][col]
 //   daylist  any number of rows per day (Arkaan, Madino)                                          → data.days[d] = rows
 //   list     rows for the month (Elaqaat Amma, Non-regular work, Challenges)                       → data.items = rows
-// Some forms fill themselves (Thaal count from Mawaid, Menu from the Menu Card, Makkah Arkaan = Fakkul Ehraam from the KG log): what someone
+// Some forms fill themselves (Thaal count from Mawaid, Menu from the Menu Card, Arkaan and Arkaan Madino from the KG log): what someone
 // typed always comes first; the automatic value shows where nothing was typed. This file is the pure part (no React, no network).
 
 export type Row = Record<string, string>;
@@ -35,9 +35,9 @@ export function formsFor(siteId: string): FormDef[] {
             ? { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Fakkul Ehraam khidmat', ar: 'فك الاحرام خدمة', icon: '🕋', hue: '#0f766e', shape: 'daylist', dayGroups: true,
                 auto: 'Names from the KG log (FE1 + FE2 duties); the group count is the day’s Fakkul Ehraam groups, morning + evening, as on Home. Type over either to change it.',
                 cols: [t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] }
-            : { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Balagh / Ziyarat', ar: 'بلاغ / زيارة', icon: '🕋', hue: '#0f766e', shape: 'daylist',
+            : { id: 'arkaan', view: 'mr-arkaan', title: 'Arkaan — Balagh / Ziyarat', ar: 'بلاغ / زيارة', icon: '🕋', hue: '#0f766e', shape: 'daylist', auto: 'Names from the KG log (Balagh and Ziyarat duties). Type over them to change.',
                 cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
-        { id: 'madino', view: 'mr-madino', title: 'Arkaan — Madino', ar: 'مدينو', icon: '🌴', hue: '#15803d', shape: 'daylist', sites: ['medina'],
+        { id: 'madino', view: 'mr-madino', title: 'Arkaan — Madino', ar: 'مدينو', icon: '🌴', hue: '#15803d', shape: 'daylist', sites: ['medina'], auto: 'Names from the KG log (Istiqbaal and Wada duties). Type over them to change.',
             cols: [t('its', 'ITS Id'), t('name', 'Name'), n('groups', 'Group count')], metrics: [{ key: 'entries', label: 'Khidmat entries' }, { key: 'groups', label: 'Groups' }] },
         { id: 'thaal', view: 'mr-thaal', title: 'Thaal count', ar: 'موائد / جمن - تهال ني ككنتي', icon: '🍽️', hue: '#b45309', shape: 'day', auto: 'From Mawaid (the slips). Type a number to change it; clear it to go back to Mawaid.',
             cols: [n('b', 'Breakfast'), n('l', 'Lunch'), n('d', 'Dinner')], metrics: [{ key: 'b', label: 'Breakfast thaals' }, { key: 'l', label: 'Lunch thaals' }, { key: 'd', label: 'Dinner thaals' }, { key: 'all', label: 'All thaals' }] },
@@ -123,13 +123,18 @@ export function summarize(def: FormDef, data: FormData, auto: Auto | undefined, 
     }
 }
 
-/** Fakkul Ehraam from the KG log: per Hijri day, who did FE1 / FE2 duty that day */
-export function kgAuto(log: { ts: string; person: string; type: string }[], isoOfDay: (d: number) => string, nDays: number): Auto {
+/** the KG duties (pages/kg/kg.ts) that fill a form: Makkah Arkaan = Fakkul Ehraam; Madina Arkaan = Balagh / Ziyarat, Arkaan Madino = Istiqbaal and Wada */
+export const KG_FORM_DUTIES: Record<string, Partial<Record<FormId, string[]>>> = {
+    makkah: { arkaan: ['FE1', 'FE2'] },
+    medina: { arkaan: ['Balagh', 'Ziyarat'], madino: ['Istiqbaal', 'Wada', 'Wada Masjidul Shajara'] },
+};
+/** From the KG log: per Hijri day, who did one of these duties that day (each name once) */
+export function kgAuto(log: { ts: string; person: string; type: string }[], isoOfDay: (d: number) => string, nDays: number, duties: string[] = ['FE1', 'FE2']): Auto {
     const pad = (x: number) => String(x).padStart(2, '0');
     const local = (ts: string) => { const x = new Date(ts); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
     const byDay = new Map<string, Map<string, number>>();
     for (const e of log || []) {
-        if (e.type !== 'FE1' && e.type !== 'FE2') continue;
+        if (!duties.includes(e.type)) continue;
         const k = local(e.ts), m = byDay.get(k) || new Map<string, number>();
         m.set(e.person, (m.get(e.person) || 0) + 1); byDay.set(k, m);
     }
