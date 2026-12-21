@@ -35,6 +35,7 @@ export const PAGES: Record<string, () => Promise<PageModule>> = {
     housekeeping: () => import('@/pages/housekeeping/HousekeepingPage'),
     departures: () => import('@/pages/departures/DeparturesPage'),
     roza: () => import('@/pages/roza/RozaPage'),
+    'menu-planner': () => import('@/pages/menu-planner/MenuPlannerPage'),
     tosha: () => import('@/pages/tosha/ToshaPage'),
     grouping: () => import('@/pages/grouping/GroupingPage'),
     kg: () => import('@/pages/kg/KgPage'),
@@ -59,5 +60,6 @@ export const PAGES: Record<string, () => Promise<PageModule>> = {
     'transport-import': () => import('@/pages/transport-import/TransportImportPage'),
     'transport-print': () => import('@/pages/transport-print/TransportPrintPage'),
     arrival: () => import('@/pages/arrival/ArrivalPage'),
+    vehicles: () => import('@/pages/vehicles/VehiclesPage'),
     passport: () => import('@/pages/passport/PassportPage'),
 };

@@ -611,7 +611,7 @@ CREATE TABLE IF NOT EXISTS report_forms (site TEXT NOT NULL, month TEXT NOT NULL
 CREATE TABLE IF NOT EXISTS report_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, month TEXT NOT NULL, form TEXT NOT NULL, photo TEXT NOT NULL, created_at TEXT NOT NULL, created_by TEXT);
 CREATE INDEX IF NOT EXISTS report_photos_month ON report_photos (month, site, form);
 -- the Menu Card's menu of each day (kept on the server, for the Daily Menu report form)
-CREATE TABLE IF NOT EXISTS menu_days (site TEXT NOT NULL, day TEXT NOT NULL, lunch TEXT, dinner TEXT, updated_at TEXT, updated_by TEXT, breakfast TEXT, PRIMARY KEY (site, day));
+CREATE TABLE IF NOT EXISTS menu_days (site TEXT NOT NULL, day TEXT NOT NULL, lunch TEXT, dinner TEXT, updated_at TEXT, updated_by TEXT, breakfast TEXT, tea TEXT, counts TEXT, season TEXT, PRIMARY KEY (site, day));
 
 -- Public forms (no login): pms.raajsoftware.com/<site>/forms/1 = a department's challenge (also added to the Challenges monthly form),
 -- /forms/2 = a guest's taabbudaat (ITS, tawaf / dua with a count). Photos of form 1 (data URLs, made small in the browser) apart.
@@ -627,3 +627,14 @@ CREATE TABLE IF NOT EXISTS roza (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT
 CREATE UNIQUE INDEX IF NOT EXISTS roza_once ON roza (its, date);
 CREATE INDEX IF NOT EXISTS roza_date ON roza (site, date);
 CREATE TABLE IF NOT EXISTS roza_dates (date TEXT PRIMARY KEY, created_at TEXT NOT NULL, created_by TEXT);
+
+-- 2026-12-21: Transport → Vehicles. The cars, H1s, Hiaces and buses the hotel hires for a group's airport arrival or departure: the driver list,
+-- one trip per site, kind ('arr' | 'dep') and SH, with its driver, vehicle, status and the REF number of the driver's message (per site, from
+-- laundry_counters key '<site>|vehicle-ref'). info = what the messages were made from (name, contact, flight, pax …), kept for the driver ledger.
+CREATE TABLE IF NOT EXISTS vehicle_drivers (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, phone TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, UNIQUE (site, name));
+CREATE TABLE IF NOT EXISTS vehicle_trips (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('arr', 'dep')), sh TEXT NOT NULL,
+    day TEXT NOT NULL, driver_id INTEGER, vehicle TEXT NOT NULL DEFAULT '', terminal TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', ref INTEGER, note TEXT NOT NULL DEFAULT '',
+    info TEXT, updated_at TEXT NOT NULL, updated_by TEXT, UNIQUE (site, kind, sh));
+CREATE INDEX IF NOT EXISTS vehicle_trips_day ON vehicle_trips (site, day);
+CREATE INDEX IF NOT EXISTS vehicle_trips_driver ON vehicle_trips (driver_id, day);

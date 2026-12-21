@@ -20,7 +20,9 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-type Draft = { breakfast?: string; lunch: string; dinner: string; greg?: string; hijri?: string };
+// wait = the site it was typed for while it is not on the server yet; saved = the site it is on the server for: there the server's menu counts, also one changed
+// or removed on the Menu planner. Older drafts have neither: they count only while the server has no menu for the date.
+type Draft = { breakfast?: string; lunch: string; dinner: string; greg?: string; hijri?: string; wait?: string; saved?: string };
 type Store = { drafts: Record<string, Draft>; breakfastTime?: string; lunchTime?: string; dinnerTime?: string };
 const readStore = (): Store => { try { const s = JSON.parse(localStorage.getItem(STORE) || '{}') || {}; s.drafts ||= {}; return s; } catch { return { drafts: {} }; } };
 const writeStore = (s: Store) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* storage full or blocked: the card still works */ } };
@@ -30,13 +32,13 @@ export default function MenuCardPage() {
     const guard = useGuard();
     const loadCore = useLoadCore();
     const { cloud } = useCore() as any;
-    const saved = useRef<{ date: string; breakfast: string; lunch: string; dinner: string } | null>(null), saveTimer = useRef<any>(null), pendingPut = useRef<any>(null);
+    const saved = useRef<{ date: string; breakfast: string; lunch: string; dinner: string; site?: string } | null>(null), saveTimer = useRef<any>(null), pendingPut = useRef<any>(null);
     const canvas = useRef<HTMLCanvasElement>(null);
     const store = useRef<Store>(readStore());
     const [hijri, setHijriLib] = useState<any>(null);
     const [assets, setAssets] = useState<Assets | null>(null);
     const [loadError, setLoadError] = useState(false);
-    const [date, setDate] = useState(menuDay());   // from 9 PM (Saudi time) the next day's menu
+    const [date, setDate] = useState(() => { try { const d = sessionStorage.getItem('pms_menu_card_day') || ''; sessionStorage.removeItem('pms_menu_card_day'); if (/^\d{4}-\d{2}-\d{2}$/.test(d)) return d; } catch { /* the running day */ } return menuDay(); });   // the day the Menu planner sends, else from 9 PM (Saudi time) the next day's menu
     const [breakfastTime, setBreakfastTime] = useState(store.current.breakfastTime || '7:30');
     const [lunchTime, setLunchTime] = useState(store.current.lunchTime || '1:30');
     const [dinnerTime, setDinnerTime] = useState(store.current.dinnerTime || '7:30');
@@ -54,22 +56,30 @@ export default function MenuCardPage() {
         return { greg: `${WEEKDAYS[d.getDay()]} ${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`, hijri: h ? `${pad(h.day)} ${hijri.HIJRI_MONTHS[h.month]} ${h.year}` : '' };
     };
 
+    const onServer = (b: { site: string; day: string; breakfast: string; lunch: string; dinner: string }) => {   // the draft is the server's menu now
+        const x = store.current.drafts[b.day];
+        if (x && (x.breakfast || '') === b.breakfast && x.lunch === b.lunch && x.dinner === b.dinner) { delete x.wait; x.saved = b.site; writeStore(store.current); }
+        window.dispatchEvent(new Event('pms:menu-saved'));
+    };
+
     // load the date's draft (once the Hijri library is there for the automatic lines)
     useEffect(() => {
         if (!hijri) return;
         const dr = store.current.drafts[date] || ({} as Draft), a = autoLines(date);
         setBreakfast(dr.breakfast || ''); setLunch(dr.lunch || ''); setDinner(dr.dinner || '');
         setGreg(dr.greg || a.greg); setHij(dr.hijri || a.hijri);
-        if (pendingPut.current) { clearTimeout(saveTimer.current); void cloud.request('PUT', '/api/menus', pendingPut.current).catch(() => { }); pendingPut.current = null; }   // the last date's menu, typed just before switching
+        if (pendingPut.current) { clearTimeout(saveTimer.current); const b = pendingPut.current; pendingPut.current = null; void cloud.request('PUT', '/api/menus', b).then(() => onServer(b)).catch(() => { }); }   // the last date's menu, typed just before switching
         saved.current = { date, breakfast: dr.breakfast || '', lunch: dr.lunch || '', dinner: dr.dinner || '' };
         // the server's menu for the date (typed on another desk), when this browser has none
         let live = true;
         guard(cloud.request('GET', `/api/menus?site=${siteId}&from=${date}&to=${date}`)).then((r: any) => {
             const m = r?.days?.[0];
-            if (!live || !m) return;
-            saved.current = { date, breakfast: m.breakfast || '', lunch: m.lunch || '', dinner: m.dinner || '' };
-            if (!(dr.breakfast || '').trim()) setBreakfast(m.breakfast || '');
-            if (!(dr.lunch || '').trim() && !(dr.dinner || '').trim()) { setLunch(m.lunch || ''); setDinner(m.dinner || ''); }
+            const s = saved.current;
+            if (!live || pendingPut.current || !s || s.date !== date || s.breakfast !== (dr.breakfast || '') || s.lunch !== (dr.lunch || '') || s.dinner !== (dr.dinner || '')) return;   // something was typed meanwhile
+            if (dr.wait === siteId) { const b = { site: siteId, day: date, breakfast: s.breakfast, lunch: s.lunch, dinner: s.dinner }; void cloud.request('PUT', '/api/menus', b).then(() => onServer(b)).catch(() => { }); return; }   // typed while offline: it goes up now
+            if (!m && dr.saved !== siteId) return;
+            saved.current = { date, breakfast: m?.breakfast || '', lunch: m?.lunch || '', dinner: m?.dinner || '', site: siteId };
+            setBreakfast(m?.breakfast || ''); setLunch(m?.lunch || ''); setDinner(m?.dinner || '');
         }).catch(() => { });
         return () => { live = false; };
     }, [date, hijri]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -77,8 +87,9 @@ export default function MenuCardPage() {
     // keep the draft (only edited date lines are kept) and the meal times
     useEffect(() => {
         if (!hijri) return;
-        const a = autoLines(date), s = store.current;
-        const dr: Draft = { breakfast, lunch, dinner, greg: greg !== a.greg ? greg : undefined, hijri: hij !== a.hijri ? hij : undefined };
+        const a = autoLines(date), s = store.current, s0 = saved.current, old = s.drafts[date];
+        const same = !!s0 && s0.date === date && s0.breakfast === breakfast && s0.lunch === lunch && s0.dinner === dinner;
+        const dr: Draft = { breakfast, lunch, dinner, wait: same ? old?.wait : siteId, saved: same ? s0.site ?? old?.saved : undefined, greg: greg !== a.greg ? greg : undefined, hijri: hij !== a.hijri ? hij : undefined };
         if (breakfast.trim() || dr.lunch.trim() || dr.dinner.trim() || dr.greg || dr.hijri) s.drafts[date] = dr; else delete s.drafts[date];
         const keys = Object.keys(s.drafts).sort();
         for (const k of keys.slice(0, Math.max(0, keys.length - 60))) delete s.drafts[k];   // keep the 60 most recent dates
@@ -95,7 +106,7 @@ export default function MenuCardPage() {
         saveTimer.current = setTimeout(() => {
             const b = pendingPut.current; pendingPut.current = null; if (!b) return;
             saved.current = { date: b.day, breakfast: b.breakfast, lunch: b.lunch, dinner: b.dinner };
-            cloud.request('PUT', '/api/menus', b).then(() => window.dispatchEvent(new Event('pms:menu-saved'))).catch(() => { saved.current = s0; });
+            cloud.request('PUT', '/api/menus', b).then(() => onServer(b)).catch(() => { saved.current = s0; });
         }, 1200);
     }, [breakfast, lunch, dinner]);   // eslint-disable-line react-hooks/exhaustive-deps
 

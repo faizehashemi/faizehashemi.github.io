@@ -29,7 +29,7 @@ export const DEFAULT_SITE = 'makkah';
 // The menu bar, router and page frame as React (react/src/shell) instead of core/nav.js + legacy-shell.js. On for everybody since 2026-11-02 (approved after staging);
 // one browser: localStorage pms_react_shell = 1 (on) / 0 (off); one visit: ?shell=react / ?shell=legacy in the address (see main.js).
 export const REACT_SHELL = true;
-export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','grouping','kg','mawaid','timeline','grid','checkins','transport','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
+export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','menu-planner','grouping','kg','mawaid','timeline','grid','checkins','transport','vehicles','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
 
 // Every page. `key` is its default Alt+<key> shortcut (each browser can change them in Settings);
 // `hint` shows in the menus.
@@ -49,6 +49,7 @@ export const VIEWS = [
     { id: 'admin',        label: 'Slip admin',         title: 'Admin',                 key: '9', hint: 'Search, delete, back up slips' },
     { id: 'mawaid',       label: 'Mawaid',             title: 'Mawaid Stats',          key: '0', hint: 'Meal counts and thals per building' },
     { id: 'tosha',        label: 'Tosha summary',      title: 'Tosha Summary',         hint: 'Travel refreshments for tomorrow’s and today’s buses' },
+    { id: 'menu-planner', label: 'Menu planner',       title: 'Menu planner',          hint: 'Plan the menus by week with the Misri calendar; past menus, Excel and PDF' },
     { id: 'roza',         label: 'Roza',               title: 'Roza',                  hint: 'Guests who are fasting, the dates it is open, and what is taken off Mawaid' },
     { id: 'menu-card',    label: 'Menu Card',          title: 'Menu Card',             hint: 'Breakfast, lunch & dinner menu image to download or copy' },
     { id: 'housekeeping', label: 'Room cleaning',      title: 'Room Cleaning',         hint: 'Which rooms housekeeping does first today, from check-ins and check-outs' },
@@ -84,6 +85,7 @@ export const VIEWS = [
     { id: 'pending-checkouts', label: 'Pending checkouts', title: 'Pending Checkouts',    hint: 'UMS checkout list: zero-advance groups and their rooms' },
     { id: 'building-hisaab',  label: 'Building Hisaab',    title: 'Building Hisaab',       hint: 'Charge per room per night; occupied / vacant chart and payable for a period' },
     { id: 'transport',    label: 'Transport day',      title: 'Transport',             hint: 'The day\'s trips, bus numbers, signage link' },
+    { id: 'vehicles',     label: 'Vehicles',           title: 'Vehicles',              hint: 'Drivers for airport arrivals and departures; their messages and trips' },
     { id: 'transport-import', label: 'Transport import', title: 'Transport Import',    hint: 'Paste the transport list; review changes before saving' },
     { id: 'arrival', label: 'Arrival sheet', title: 'Arrival Sheet', hint: 'Buses and flights arriving on a day, with time and floor' },
     { id: 'transport-print', label: 'Bus sheets',      title: 'Bus Sheets',            hint: 'One printout per bus to stick on it' },
@@ -99,8 +101,8 @@ export const VIEWS = [
 export const NAV = [
     { id: 'desk',   label: 'Front desk',     views: ['slip', 'checkins', 'departures', 'paxchart', 'print', 'slip-builder'] },
     { id: 'rooms',  label: 'Rooms',          views: ['forecast', 'grid', 'timeline', 'occupancy', 'housekeeping', 'services', 'key-cards', 'lost-found', 'builder'] },
-    { id: 'groups', label: 'Groups & meals', views: ['grouping', 'kg', 'mawaid', 'roza', 'tosha', 'menu-card'] },
-    { id: 'transport', label: 'Transport',   views: ['transport', 'transport-import', 'transport-print', 'arrival', 'notice-screens', 'signage-builder'] },
+    { id: 'groups', label: 'Groups & meals', views: ['grouping', 'kg', 'mawaid', 'roza', 'tosha', 'menu-planner', 'menu-card'] },
+    { id: 'transport', label: 'Transport',   views: ['transport', 'vehicles', 'transport-import', 'transport-print', 'arrival', 'notice-screens', 'signage-builder'] },
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },
     { id: 'accounts', label: 'Accounts',     views: ['pending-checkouts', 'building-hisaab', 'passport'] },
     { id: 'hr',      label: 'HRM',           views: ['hr'] },

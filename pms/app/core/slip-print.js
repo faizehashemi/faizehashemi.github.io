@@ -147,15 +147,15 @@ export const SLIP_FIELDS = {
     infants: ['INFANTS', (r) => r.infants],
     // key cards handed to the group: gents + ladies (children and infants usually get none)
     cards: ['CARDS GIVEN', (r) => cardsOf(r)],
-    arrival: ['ARRIVAL', (r) => { const a = r.ums?.arrival; return a ? `${ymdToDMY(a.date)} ${a.time || ''} ${a.flight || ''}`.trim() : '-'; }],
+    arrival: ['ARRIVAL FLIGHT', (r) => { const a = r.ums?.arrival; return a ? `${ymdToDMY(a.date)} ${a.time || ''} ${a.flight || ''}${a.port ? ` @ ${a.port}` : ''}`.trim() : '-'; }],
     departure: ['DEPARTURE', (r) => { const d = r.ums?.departure; return d ? `${ymdToDMY(d.date)} ${d.time || ''} ${d.flight || ''}`.trim() : '-'; }],
 };
 export const cardsOf = (r) => (Math.max(0, parseInt(r.gents, 10) || 0) + Math.max(0, parseInt(r.ladies, 10) || 0));
 const HL = (color) => ({ color, bold: true, size: 13.5 });
 export const DEFAULT_LAYOUT = {
     title: 'ACCOMODATION DETAILS', titleSize: 14, size: 11,
-    rows: [['tour'], ['leader'], ['checkin'], ['checkout'], ['building'], ['from', 'to'], ['mode_from', 'mode_to'], ['sh', 'total'], ['gents', 'ladies'], ['children', 'infants'], ['cards']],
-    fields: { checkin: HL('#0a8a3a'), checkout: HL('#0a8a3a'), sh: HL('#c8102e'), total: HL('#1a3fc4'), cards: HL('#7a4b00') },
+    rows: [['tour'], ['leader'], ['checkin'], ['checkout'], ['building'], ['from', 'to'], ['mode_from', 'mode_to'], ['arrival'], ['sh', 'total'], ['gents', 'ladies'], ['children', 'infants'], ['cards']],
+    fields: { checkin: HL('#0a8a3a'), checkout: HL('#0a8a3a'), sh: HL('#c8102e'), total: HL('#1a3fc4'), cards: HL('#7a4b00'), arrival: { bold: true } },
     rooms: { show: true, gentsTitle: 'GENTS', ladiesTitle: 'LADIES', roomLabel: 'Room No', bedsLabel: 'Assigned Beds', color: '#c8102e', bold: true, size: 15 },
     notes: true, adminBox: true, note: 'This slip is required during Hisaab / Passport collection / Key card submission and Checkout.',
 };
@@ -187,7 +187,8 @@ export function layoutSlip(rec, rows, opts, L) {
     const td = (id, extra = '') => `<td${extra}${cssOf(F[id], base)}>${esc(val(id) ?? '')}</td>`;
     let rowsL = L.rows || [];
     if (!rowsL.some(r => r && r.includes('cards'))) { const i = rowsL.findIndex(r => r && (r.includes('children') || r.includes('infants'))); rowsL = [...rowsL]; rowsL.splice(i < 0 ? rowsL.length : i + 1, 0, ['cards']); }
-    const body = rowsL.filter(r => r && r.length && SLIP_FIELDS[r[0]]).map(r => {
+    // the arrival flight only on slips that have one (a slip typed by hand has no UMS flight)
+    const body = rowsL.filter(r => r && r.length && SLIP_FIELDS[r[0]] && !(r.length === 1 && r[0] === 'arrival' && !rec.ums?.arrival)).map(r => {
         const [a, b] = r;
         if (!b || !SLIP_FIELDS[b]) {
             if (SLIP_FIELDS[a][2] === 'dt') { const [d, t] = val(a); return `<tr><th>${lab(a)}</th><td${cssOf(F[a], base)}>${esc(d)}</td><td>${esc(t)}</td><td></td></tr>`; }
@@ -216,7 +217,7 @@ export function layoutSlip(rec, rows, opts, L) {
   <div class="slip slip-l" data-rec-id="${esc(rec.id)}"${sz}>
     <div class="title"${L.titleSize && L.titleSize !== 14 ? ` style="font-size:${Number(L.titleSize)}px"` : ''}>${esc(L.title ?? 'ACCOMODATION DETAILS')}</div>
     <table class="grid pair"><tbody>${body}</tbody></table>
-    ${notes ? `<table class="grid pair" style="margin-top:2mm"><tbody><tr><th>NOTES</th><td colspan="3" class="slip-notes" style="text-align:left!important;white-space:pre-wrap">${esc(String(rec.notes).trim())}</td></tr></tbody></table>` : ''}
+    ${notes ? `<table class="grid pair" style="margin-top:2mm"><tbody><tr><th>NOTES</th><td colspan="3" class="slip-notes" style="text-align:left!important;white-space:pre-wrap;font-weight:800">${esc(String(rec.notes).trim())}</td></tr></tbody></table>` : ''}
     ${R.show !== false ? `<div class="subtables">${mini(R.gentsTitle || 'GENTS', (rec.rooms?.gents || []).slice(0, rows))}${mini(R.ladiesTitle || 'LADIES', (rec.rooms?.ladies || []).slice(0, rows))}</div>` : ''}
     ${opts.admin && L.adminBox !== false ? ADMIN_BOX : ''}${L.note ? `<div class="slip-req" style="margin-top:1.5mm;border:1px dashed #111;border-left:3px solid #111;padding:1mm 1.8mm;font-size:9px;line-height:1.25;text-align:left"><b>Note:</b> ${esc(L.note)}</div>` : ''}
   </div>`;
