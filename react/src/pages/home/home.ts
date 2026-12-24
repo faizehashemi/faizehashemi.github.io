@@ -11,6 +11,15 @@ const num = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x
 export const guests = (r: Slip) => num(r.total) || (num(r.gents) + num(r.ladies) + num(r.children) + num(r.infants));
 export const shift = (d: string, n: number) => { const x = new Date(`${d}T12:00`); x.setDate(x.getDate() + n); return ymd(x); };
 
+export type BackupStatus = { ok?: boolean; ok_at?: string | null; failed_at?: string | null } | null;
+/** what Home tells an admin when the last backup failed, or none was made for over two hours; null when all is well */
+export function backupProblem(s: BackupStatus, now: string): { title: string; detail: string } | null {
+    const age = s?.ok_at ? Date.parse(now) - Date.parse(s.ok_at) : Infinity;
+    if (s && s.ok !== false && age <= 2 * 3600e3) return null;
+    const last = s?.ok_at ? new Date(s.ok_at).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+    return { title: s?.ok === false ? 'The last backup failed' : 'The backups have stopped', detail: last ? `The last good backup is from ${last}. Changes made after it are not in any backup.` : 'There is no good backup yet.' };
+}
+
 export const PRAISE = [
     'The guests of Allah are in wonderful hands today.', 'Your care turns a room number into a home away from home.', 'Calm, careful and kind — the desk simply runs better when you are on it.',
     'You make the busiest day at the desk look effortless.', 'Every pilgrim who rests well tonight owes a little of it to you.', 'Thank you for the patience you pour into every check-in.',

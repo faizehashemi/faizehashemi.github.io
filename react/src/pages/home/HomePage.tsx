@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useCore, useDb, useGuard, useLoadApp, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
 import css from './home.css?raw';
+import { BackupWarning } from './BackupWarning';
 import { PRAISE, dayNumbers, dayPick, shift, ymd, type DayNumbers } from './home';
 
 // Home: a friendly start page — welcome, today's numbers (this site), today's thaals (Mawaid rules), Gregorian + Misri Hijri date (tap it for the in-house calendar).
@@ -169,6 +170,8 @@ export default function HomePage() {
                     <div className="hm-dates"><button type="button" className="hm-hijri" title="Open the calendar" onClick={() => void mods.cal?.openCalendar({ host: rootRef.current, date: new Date() })}>{formatHijri(toHijri(now))}</button>
                         <div className="hm-greg">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</div></div>
                 </header>
+
+                <BackupWarning />
 
                 <section className="hm-tt" id="hmTt" aria-label="Look at another day">
                     <div className="hm-tt-row">
