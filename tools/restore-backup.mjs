@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Turns PMS backup files (worker.js "hourly backups") into SQL for an EMPTY database made from worker/schema.sql.
+// Turns PMS backup files (worker.js "hourly backups") into SQL for an EMPTY database. Backups since 24 Dec 2026 bring their own
+// tables and indexes; for an older one run worker/schema.sql on the database first.
 //
 //   node tools/restore-backup.mjs slips.json.gz rest.json.gz auth.json.gz pictures/*.json.gz > restore.sql
 //   npx wrangler d1 create pms-restored                                   (new, empty database)
-//   npx wrangler d1 execute pms-restored --remote --file worker/schema.sql
 //   npx wrangler d1 execute pms-restored --remote --file restore.sql
 //
 // slips / rest come from the Backups page (Download); auth (the logins with their password hashes) is never served by the
@@ -36,8 +36,12 @@ if (stems.size > 1) console.error(`WARNING: these files are from different backu
 const hasAuth = docs.some((d) => d.part === 'auth');
 const q = (v) => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? (Number.isFinite(v) ? String(v) : 'NULL') : `'${String(v).replace(/'/g, "''")}'`;
 
+const schema = docs.flatMap((d) => d.schema || []);
+if (!schema.length) console.error('NOTE: this backup has no table definitions: run worker/schema.sql on the empty database first.');
 let tables = 0, rows = 0;
-console.log(`-- PMS restore from backup ${[...stems].join(', ')} — run on an empty database created from worker/schema.sql`);
+console.log(`-- PMS restore from backup ${[...stems].join(', ')} — run on an empty database${schema.length ? '' : ' created from worker/schema.sql'}`);
+console.log('PRAGMA defer_foreign_keys = true;');
+for (const s of schema) if (s.type === 'table') console.log(s.sql + '\n;');
 for (const d of docs) {
     for (const [name, t] of Object.entries(d.tables)) {
         if (name === 'desks' && d.part === 'rest' && hasAuth) continue;                     // the auth copy has the hashes
@@ -47,5 +51,6 @@ for (const d of docs) {
         for (const r of t.rows) { console.log(`INSERT INTO "${name}" (${cols}) VALUES (${r.map((v) => q(pic(v))).join(', ')});`); rows++; }
     }
 }
+for (const s of schema) if (s.type !== 'table') console.log(s.sql + '\n;');
 if (missing && !noPics) { console.error(`${missing} pictures are missing: give all the pictures files too. Do not use this restore.sql.`); process.exitCode = 1; }
 console.error(`${rows} rows in ${tables} tables written.`);
