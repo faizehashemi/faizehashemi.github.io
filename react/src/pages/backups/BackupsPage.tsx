@@ -18,6 +18,7 @@ import { useCore, useGuard, useNav } from '@/pms/PmsContext';
 
 type Part = { rows?: number; bytes?: number; sha?: string };
 type Item = { kind: 'h' | 'd'; stem: string; at: string; trigger?: string; parts: Record<string, Part> };
+type Pack = { id: string; at?: string; bytes?: number; n?: number };
 type Status = { ok?: boolean; ok_at?: string; bytes?: number; rows?: number; tables?: number; ms?: number; error?: string; failed_at?: string } | null;
 type Match = { id: number; sh_no?: string; site: string; data: Record<string, any>; live?: { deleted?: boolean; data: Record<string, any> } | null };
 
@@ -34,6 +35,7 @@ export default function BackupsPage() {
     const { ask, dialog } = useConfirm();
     const isAdmin = cloud.currentDesk()?.role === 'admin';
     const [items, setItems] = useState<Item[]>([]);
+    const [packs, setPacks] = useState<Pack[]>([]);
     const [status, setStatus] = useState<Status>(null);
     const [now, setNow] = useState(Date.now());
     const [msg, setMsg] = useState<{ text: string; bad?: boolean }>({ text: '' });
@@ -47,7 +49,7 @@ export default function BackupsPage() {
     async function load() {
         try {
             const r: any = await guard(cloud.request('GET', '/api/backups'));
-            setItems(r.items); setStatus(r.status); setNow(Date.parse(r.now) || Date.now());
+            setItems(r.items); setPacks(r.packs ?? []); setStatus(r.status); setNow(Date.parse(r.now) || Date.now());
             setPick(p => p || (r.items[0] ? key(r.items[0]) : ''));
         } catch (e) { say(errText(e, 'Could not load the backups.'), true); }
     }
@@ -63,15 +65,16 @@ export default function BackupsPage() {
     }
 
     // download one part with the login's token (the file is a gzip of JSON)
-    async function download(kind: string, stem: string, part: string) {
+    const download = (kind: string, stem: string, part: string) => fetchFile(`kind=${encodeURIComponent(kind)}&stem=${encodeURIComponent(stem)}&part=${encodeURIComponent(part)}`, `pms-${stem}-${part}.json.gz`);
+    async function fetchFile(query: string, name: string) {
         say('Preparing the download…');
         try {
             const s = cloud.getSession();
-            const res = await fetch(`${cloud.apiBase()}/api/backups/download?kind=${encodeURIComponent(kind)}&stem=${encodeURIComponent(stem)}&part=${encodeURIComponent(part)}`, { headers: { Authorization: 'Bearer ' + s.token } });
+            const res = await fetch(`${cloud.apiBase()}/api/backups/download?${query}`, { headers: { Authorization: 'Bearer ' + s.token } });
             if (!res.ok) throw new cloud.UserError((await res.json().catch(() => ({}))).error || 'Could not download.');
             const a = document.createElement('a');
             a.href = URL.createObjectURL(await res.blob());
-            a.download = `pms-${stem}-${part}.json.gz`;
+            a.download = name;
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 4000);
             say('');
@@ -203,14 +206,22 @@ export default function BackupsPage() {
                 </CardContent>
             </Card>
 
+            {!!packs.length && <Card className="gap-0 py-0">
+                <CardHeader className="border-b py-3"><CardTitle className="text-base">Pictures <span className="ml-1 text-xs font-normal text-muted-foreground">each picture is saved once and kept; a full restore needs all of these files</span></CardTitle></CardHeader>
+                <CardContent className="overflow-x-auto p-0"><Table>
+                    <TableHeader><TableRow><TableHead>Saved</TableHead><TableHead className="text-right">Pictures</TableHead><TableHead className="text-right">Size</TableHead><TableHead /></TableRow></TableHeader>
+                    <TableBody>{packs.map(k => <TableRow key={k.id}><TableCell className="whitespace-nowrap">{when(k.at)}</TableCell><TableCell className="text-right">{k.n}</TableCell><TableCell className="text-right whitespace-nowrap">{kb(k.bytes)}</TableCell>
+                        <TableCell><Button variant="link" size="sm" onClick={() => void fetchFile(`pack=${encodeURIComponent(k.id)}`, `pms-pictures-${k.id}.json.gz`)}>Download</Button></TableCell></TableRow>)}</TableBody></Table></CardContent>
+            </Card>}
+
             <Card><CardContent>
                 <details>
                     <summary className="cursor-pointer"><b>Restoring everything</b> — if the whole database is ever lost</summary>
                     <ol className="mt-2 grid list-decimal gap-2 pl-5 text-sm">
                         <li>Do not panic and do not delete anything: switch the PMS to read-only (deploy the Worker with <code>--var MAINTENANCE:1</code>).</li>
-                        <li>Download the <b>slips</b> and <b>rest</b> files of the backup you want from the table above. The login passwords are in a third file, <b>auth</b>, that this page never shows: fetch it with{' '}
+                        <li>Download the <b>slips</b> and <b>rest</b> files of the backup you want from the table above, and all the <b>Pictures</b> files. The login passwords are in a third file, <b>auth</b>, that this page never shows: fetch it with{' '}
                             <code className="break-all">npx wrangler kv key get "bk:h:&lt;time&gt;:auth" --namespace-id 48710e49e880465987b706a98f70096e --remote &gt; auth.json.gz</code> (the time is the one in the key, e.g. 2026-10-23T18-00).</li>
-                        <li>Turn them into SQL: <code className="break-all">node tools/restore-backup.mjs slips.json.gz rest.json.gz auth.json.gz &gt; restore.sql</code>, create an empty database from <code>worker/schema.sql</code> and run <code>restore.sql</code> on it (<code>wrangler d1 execute … --file restore.sql</code>).</li>
+                        <li>Turn them into SQL: <code className="break-all">node tools/restore-backup.mjs slips.json.gz rest.json.gz auth.json.gz pictures/*.json.gz &gt; restore.sql</code>, create an empty database from <code>worker/schema.sql</code> and run <code>restore.sql</code> on it (<code>wrangler d1 execute … --file restore.sql</code>).</li>
                         <li>Point the Worker at that database (<code>worker/wrangler.toml</code>), deploy, and switch maintenance off. Cloudflare's own <b>Time Travel</b> (any minute of the last 7 days) is the other way back: <code className="break-all">wrangler d1 time-travel restore pms-weur --timestamp=…</code>.</li>
                     </ol>
                     <p className="mt-2 text-xs text-muted-foreground">One slip, or a few slips deleted or edited by mistake, do not need any of this: use <b>Find a slip in a backup</b> above.</p>

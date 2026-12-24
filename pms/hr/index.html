@@ -398,7 +398,7 @@ async function dashboard() {
             ${tile('⌛', H(A.worked), 'কাজের ঘণ্টা', 'Hours worked')}${tile('➕', H(A.overtime), 'ওভারটাইম', 'Overtime')}${tile('🔥', A.streak, 'সময়মতো (দিন)', 'On time in a row')}
             ${tile('📋', `${d.tasks.done}<small>/${d.tasks.given}</small>`, 'কাজ শেষ', 'Tasks done', 'g')}${tile('📷', d.tasks.photos, 'ছবি সহ', 'With photo')}
             ${me.room_log ? tile('🧹', d.rooms.cleaned, 'রুম পরিষ্কার', 'Rooms cleaned', 'g') + tile('⭐', d.rooms.rating ?? '—', 'অতিথির রেটিং', 'Guest rating') : ''}
-            ${tile('🏖️', d.leave.annualLeft, 'ছুটি বাকি (দিন)', 'Leave days left')}${tile('⏳', d.leave.pending, 'ছুটির অপেক্ষা', 'Leave waiting', d.leave.pending ? 'y' : '')}
+            ${tile('🏖️', d.leave.annualLeft ?? '-', 'ছুটি বাকি (দিন)', 'Leave days left')}${tile('⏳', d.leave.pending, 'ছুটির অপেক্ষা', 'Leave waiting', d.leave.pending ? 'y' : '')}
         </div>
         <div class="cal">${d.days.map(x => `<span style="background:${COL[x.status]}" title="${x.day}">${Number(x.day.slice(8))}</span>`).join('')}</div>
         <div class="legend">${[['present', '🟢', 'উপস্থিত', 'Present'], ['late', '⏰', 'দেরি', 'Late'], ['absent', '❌', 'অনুপস্থিত', 'Absent'], ['leave', '🏖️', 'ছুটি', 'Leave']].map(([k, ic, bn, en]) => `<span><i style="background:${COL[k]}"></i>${L1(bn, en)}</span>`).join('')}</div>

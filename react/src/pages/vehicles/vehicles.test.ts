@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { choiceOf, hotelsFor, messagesOf, reportOf, summaryOf, tripsOf, vehicleFor, type Saved } from './vehicles';
+import { BUS_FIELDS, DEFAULT_FORMATS, FIELDS, choiceOf, hotelsFor, messagesOf, reportOf, summaryOf, tripsOf, unknownFields, vehicleFor, type Saved } from './vehicles';
 
 const byRoad = (l: any) => /^(CAR|BUS|TRAIN)\b/i.test(String(l?.flight || ''));
 const slip = (o: any) => ({ id: 1, sh_no: '43199', tour_name: 'TEST TOURS', gents: 1, ladies: 0, children: 0, infants: 0, total: 1, checkin_date: '2026-07-18', checkin_time: '05:00', checkout_date: '2026-07-25', checkout_time: '10:00',
     ums: { operator: 'TEST TOURS (USA)', phone: '15550000000', country: 'USA', arrival: { date: '2026-07-18', time: '01:40', flight: 'QATAR AIRWAYS-QR1182', port: 'JEDDAH' }, departure: { date: '2026-07-29', time: '22:00', flight: 'QATAR AIRWAYS-QR1193', port: 'JEDDAH' } }, ...o });
-const sv = (o: Partial<Saved>): Saved => ({ id: 1, site: 'makkah', kind: 'arr', sh: '43199', day: '2026-07-18', driver_id: null, vehicle: '', terminal: '', note: '', deleted: 0, time: '', info: null, updated_at: '', updated_by: null, ...o });
+const sv = (o: Partial<Saved>): Saved => ({ id: 1, site: 'makkah', kind: 'arr', sh: '43199', day: '2026-07-18', driver_id: null, vehicle: '', terminal: '', note: '', deleted: 0, time: '', payment: '', info: null, updated_at: '', updated_by: null, ...o });
 const LINE = '-'.repeat(60);
 
 describe('vehicles', () => {
@@ -54,5 +54,18 @@ describe('vehicles', () => {
     it('a trip of the old sheet stays on its day', () => {
         const s = sv({ sh: 'H380', day: '2025-02-26', driver_id: 2, vehicle: 'CAR', info: { name: 'X', contact: '+91', when: '26-02-2025 17:10', flight: 'OMAN AIR -WY673 @ JEDDAH', pax: 2, dest: 'JEDDAH AIRPORT TO MAKKAH' } });
         expect(tripsOf({ kind: 'arr', day: '2025-02-26', site: 'makkah', slips: [], saved: [s], byRoad })[0]).toMatchObject({ sh: 'H380', time: '17:10', pax: 2 });
+    });
+    it('a site’s own format; the defaults use only known fields', () => {
+        const [t] = tripsOf({ kind: 'arr', day: '2026-07-18', site: 'makkah', slips: [slip({})], saved: [], byRoad });
+        expect(messagesOf(t, undefined, hotelsFor('makkah'), { driver: 'SH {sh}, {Pax} pax\n{when}' }).driverMsg).toBe('SH 43199, 1 pax\n18-07-2026 01:40');
+        for (const f of Object.values(DEFAULT_FORMATS)) expect(unknownFields(f)).toEqual([]);
+        expect(unknownFields('{nmae} {name} {payment}')).toEqual(['{nmae}', '{payment}']);
+    });
+    it('voucher or cash is in the report and never in a message', () => {
+        const info = { name: 'X', contact: '', when: '', flight: '', pax: 1, dest: '' }, saved = [sv({ driver_id: 1, payment: 'Voucher', vehicle: 'BUS', info }), sv({ sh: '2', driver_id: 1, payment: 'Cash', info }), sv({ sh: '3', driver_id: 1, info })];
+        expect(reportOf(saved, []).rows[0]).toMatchObject({ voucher: 1, cash: 1, notChosen: 1 });
+        const [t] = tripsOf({ kind: 'arr', day: '2026-07-18', site: 'makkah', slips: [slip({})], saved, byRoad });
+        const every = [...FIELDS, ...BUS_FIELDS].map(([k]) => `{${k}}`).join(' ');
+        expect(JSON.stringify(messagesOf(t, undefined, hotelsFor('makkah'), { driver: every, guest: every, bus: every }))).not.toMatch(/voucher|cash/i);
     });
 });

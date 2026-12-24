@@ -9,9 +9,12 @@ export const VEHICLES = ['CAR', 'H1', 'HIACE', 'COASTER', 'BUS'] as const;
 /** the sheet's rule: 10 pax and more a bus, 7 to 9 a Hiace, 3 to 6 an H1, else a car */
 export const vehicleFor = (pax: number) => (pax >= 10 ? 'BUS' : pax >= 7 ? 'HIACE' : pax >= 3 ? 'H1' : 'CAR');
 
+/** how the trip's driver is paid: for the desks and the report, never in a message */
+export const PAYMENTS = ['Voucher', 'Cash'] as const;
+
 export type Driver = { id: number; name: string; phone: string; active: number };
 export type Info = { name: string; contact: string; when: string; flight: string; pax: number; dest: string; vehicle?: string; driver?: string; driver_no?: string; terminal?: string; pickup?: string };
-export type Saved = { id: number; site: string; kind: Kind; sh: string; day: string; driver_id: number | null; vehicle: string; terminal: string; note: string; deleted: number; time: string; info: Info | null; updated_at: string; updated_by: string | null };
+export type Saved = { id: number; site: string; kind: Kind; sh: string; day: string; driver_id: number | null; vehicle: string; terminal: string; note: string; deleted: number; time: string; payment: string; info: Info | null; updated_at: string; updated_by: string | null };
 export type Trip = {
     key: string; kind: Kind; sh: string; day: string; slip: Slip | null;
     name: string; contact: string; country: string;
@@ -73,7 +76,7 @@ export function tripsOf({ kind, day, site, slips, saved, byRoad }: { kind: Kind;
 }
 
 /** what a trip is set to: the saved choices, else the defaults */
-export const choiceOf = (t: Trip) => ({ vehicle: t.saved?.vehicle || vehicleFor(t.pax), terminal: t.saved?.terminal || '1', driver_id: t.saved?.driver_id ?? null, note: t.saved?.note || '', deleted: !!t.saved?.deleted, time: t.saved?.time || '' });
+export const choiceOf = (t: Trip) => ({ vehicle: t.saved?.vehicle || vehicleFor(t.pax), terminal: t.saved?.terminal || '1', driver_id: t.saved?.driver_id ?? null, note: t.saved?.note || '', deleted: !!t.saved?.deleted, time: t.saved?.time || '', payment: t.saved?.payment || '' });
 export const isDeleted = (t: Trip) => !!t.saved?.deleted;
 /** the trip's date and time as the messages write it */
 export const whenOf = (t: Trip) => `${dmy(t.tripDate)}${t.time ? ` ${t.time}` : ''}`;
@@ -85,89 +88,122 @@ export const infoOf = (t: Trip, driver: Driver | undefined): Info => {
 };
 
 const LINE = '-'.repeat(60);
-/** The messages of a trip. Arrival: the driver's and the guest's message, the WhatsApp bulk line and, for a bus, the Ministry's bus form.
- *  Departure: the one message in the desks' format. */
-export function messagesOf(t: Trip, driver: Driver | undefined, hotel: { makkah: string; madina: string; company: string; signoff: string }) {
-    const c = choiceOf(t), dno = driver ? phoneOf(driver.phone) : 'N/A';
-    if (t.kind === 'dep') {
-        return { driverMsg: `Name: ${t.name}
-SH No.: ${t.sh}
+/** The messages a site can write in its own format (Message format tab; kept in the site's settings). {field} is filled in from the trip. */
+export type FormatId = 'driver' | 'guest' | 'bulk' | 'bus' | 'departure';
+export type Formats = Partial<Record<FormatId, string>>;
+export const FORMAT_NAMES: [FormatId, string][] = [['driver', 'Driver’s message'], ['guest', 'Guest’s message'], ['bulk', 'WhatsApp bulk'], ['bus', 'Bus form (Ministry)'], ['departure', 'Departure message']];
+export const DEFAULT_FORMATS: Record<FormatId, string> = {
+    driver: `Name: *{name}*
+SH No.: *{sh}*
+Contact: *{contact}*
 ${LINE}
-
-Terminal: ${c.terminal}
-Pax: ${t.pax}
-Pick-up date and time: ${whenOf(t)}
+Arrival date & time: *{when}*
+Flight details: *{flight}*
+Terminal: *{terminal}*
+Pax: *{pax}*
 ${LINE}
-Vehicle type: ${c.vehicle}
-Destination: ${t.dest}
-${LINE}`, guestMsg: '', bulk: '', bus: '' };
-    }
-    const driverMsg = `Name: *${t.name}*
-SH No.: *${t.sh}*
-Contact: *${t.contact || 'N/A'}*
+Driver name: *{driver}*
+Driver no.: *{driver_no}*
+Vehicle type: *{vehicle}*
+Destination: *{destination}*
 ${LINE}
-Arrival date & time: *${whenOf(t)}*
-Flight details: *${flightOf(t) || 'N/A'}*
-Terminal: *${c.terminal}*
-Pax: *${t.pax}*
-${LINE}
-Driver name: *${driver?.name || 'N/A'}*
-Driver no.: *${dno}*
-Vehicle type: *${c.vehicle}*
-Destination: *${t.dest}*
-${LINE}
-Please contact your driver on WhatsApp on arrival at the airport.`;
-    const guestMsg = `Afzal Us Salam,
+Please contact your driver on WhatsApp on arrival at the airport.`,
+    guest: `Afzal Us Salam,
 Kem Cho?
 
 Below are the details we have received regarding your arrival:
 
-Name: ${t.name}
-SH No.: ${t.sh}
-Arrival date & time: ${whenOf(t)}
-Flight details: ${flightOf(t) || 'N/A'}
-Terminal: ${c.terminal}
-Pax: ${t.pax}
+Name: {name}
+SH No.: {sh}
+Arrival date & time: {when}
+Flight details: {flight}
+Terminal: {terminal}
+Pax: {pax}
 
 Your transportation arrangements have been made. The driver’s details will be shared with you soon. Kindly share your all visa and ticket details for further coordination.
 
 Thank you,
-${hotel.signoff}`;
-    const bulk = `Name: ${t.name}\nContact: ${t.contact || 'N/A'}`;
-    let bus = '';
-    if (c.vehicle === 'BUS' || c.vehicle === 'COASTER') {
-        const u = t.slip?.ums || {}, a = u.arrival, d = u.departure;
-        const legOf = (x: any) => (x ? `${dmy(x.date)} ${x.time || ''}`.trim() : 'N/A'), fl = (x: any) => (x ? `${legOf(x)}, ${x.flight || ''} @ ${portName(x.port)}` : 'N/A');
-        bus = `GROUP NUMBER :
+{hotel}`,
+    bulk: `Name: {name}\nContact: {contact}`,
+    bus: `GROUP NUMBER :
 
-NO OF PAX : ${t.pax}
-NATIONALITY : ${t.country || 'N/A'}
-HOTEL NAME MAKKA : ${hotel.makkah}
+NO OF PAX : {pax}
+NATIONALITY : {nationality}
+HOTEL NAME MAKKA : {makkah_hotel}
 
-Check in : ${legOf(a)}
-Check Out : ${legOf(d)}
+Check in : {entry}
+Check Out : {exit}
 
-HOTEL NAME MADEENA : ${hotel.madina}
-Check in : ${u.madinaDate ? dmy(u.madinaDate) : 'N/A'}
-Check out: ${u.makkahDate ? dmy(u.makkahDate) : u.depFromMadina && d ? dmy(d.date) : 'N/A'}
+HOTEL NAME MADEENA : {madina_hotel}
+Check in : {madina_in}
+Check out: {madina_out}
 
-ENTRY DATE WITH FLIGHT NO : ${fl(a)}
-Airport : ${a ? portName(a.port) : 'N/A'}
+ENTRY DATE WITH FLIGHT NO : {entry_flight}
+Airport : {entry_airport}
 
-EXIT DATE WITH FLIGHT NO : ${fl(d)}
-Airport : ${d ? portName(d.port) : 'N/A'}
+EXIT DATE WITH FLIGHT NO : {exit_flight}
+Airport : {exit_airport}
 
-The name of the transport company is present in the system: ${hotel.company}
+The name of the transport company is present in the system: {company}
 
 Bus Plate Number:
 
 Driver's name and
-mobile number:${driver ? ` ${driver.name} ${dno}` : ''}
+mobile number: {driver_and_no}
 
-I pledge that the above-mentioned data is correct according to the instructions of the Ministry of Hajj`;
-    }
-    return { driverMsg, guestMsg, bulk, bus };
+I pledge that the above-mentioned data is correct according to the instructions of the Ministry of Hajj`,
+    departure: `Name: {name}
+SH No.: {sh}
+${LINE}
+
+Terminal: {terminal}
+Pax: {pax}
+Pick-up date and time: {when}
+${LINE}
+Vehicle type: {vehicle}
+Destination: {destination}
+${LINE}`,
+};
+/** The fields a format can use, with their names on the buttons. Voucher or cash and the note are the desks' own and are not offered here. */
+export const FIELDS: [string, string][] = [['name', 'Name'], ['sh', 'SH No.'], ['contact', 'Contact'], ['nationality', 'Nationality'], ['when', 'Trip date and time'], ['date', 'Trip date'], ['time', 'Trip time'], ['flight', 'Flight details'], ['flight_time', 'Flight time'],
+    ['terminal', 'Terminal'], ['pax', 'Pax'], ['gents', 'Gents'], ['ladies', 'Ladies'], ['children', 'Children'], ['infants', 'Infants'], ['driver', 'Driver name'], ['driver_no', 'Driver no.'], ['vehicle', 'Vehicle type'], ['destination', 'Destination'], ['hotel', 'Hotel (sign-off)']];
+export const BUS_FIELDS: [string, string][] = [['entry', 'Entry date and time'], ['entry_flight', 'Entry flight'], ['entry_airport', 'Entry airport'], ['exit', 'Exit date and time'], ['exit_flight', 'Exit flight'], ['exit_airport', 'Exit airport'],
+    ['makkah_hotel', 'Makkah hotel'], ['madina_hotel', 'Madina hotel'], ['madina_in', 'Madina check in'], ['madina_out', 'Madina check out'], ['company', 'Transport company'], ['driver_and_no', 'Driver name and no. (blank if none)']];
+const KNOWN = new Set([...FIELDS, ...BUS_FIELDS].map(([k]) => k));
+const FIELD_RX = /\{\s*([^{}\n]*?)\s*\}/g;
+const keyOf = (f: string) => f.toLowerCase().replace(/\s+/g, '_');
+/** {…} that is not a field (a spelling mistake): such a format is not saved */
+export const unknownFields = (text: string) => [...new Set([...text.matchAll(FIELD_RX)].filter(m => !KNOWN.has(keyOf(m[1]))).map(m => m[0]))];
+export const fillFormat = (text: string, v: Record<string, string>) => text.replace(FIELD_RX, (all, f) => v[keyOf(f)] ?? all).replace(/[ \t]+$/gm, '');
+
+type Hotels = { makkah: string; madina: string; company: string; signoff: string };
+function fieldsOf(t: Trip, driver: Driver | undefined, hotel: Hotels): Record<string, string> {
+    const c = choiceOf(t), dno = driver ? phoneOf(driver.phone) : '', u = t.slip?.ums || {}, a = u.arrival, d = u.departure, NA = 'N/A';
+    const legOf = (x: any) => (x ? `${dmy(x.date)} ${x.time || ''}`.trim() : NA), fl = (x: any) => (x ? `${legOf(x)}, ${x.flight || ''} @ ${portName(x.port)}` : NA), air = (x: any) => (x ? portName(x.port) : NA);
+    return {
+        name: t.name, sh: t.sh, contact: t.contact || NA, nationality: t.country || NA, when: whenOf(t), date: dmy(t.tripDate), time: t.time || NA, flight: flightOf(t) || NA, flight_time: t.flightTime || NA,
+        terminal: c.terminal, pax: String(t.pax), gents: String(t.gents), ladies: String(t.ladies), children: String(t.children), infants: String(t.infants),
+        driver: driver?.name || NA, driver_no: dno || NA, vehicle: c.vehicle, destination: t.dest, hotel: hotel.signoff,
+        entry: legOf(a), entry_flight: fl(a), entry_airport: air(a), exit: legOf(d), exit_flight: fl(d), exit_airport: air(d), makkah_hotel: hotel.makkah, madina_hotel: hotel.madina, company: hotel.company,
+        madina_in: u.madinaDate ? dmy(u.madinaDate) : NA, madina_out: u.makkahDate ? dmy(u.makkahDate) : u.depFromMadina && d ? dmy(d.date) : NA, driver_and_no: driver ? `${driver.name} ${dno}`.trim() : '',
+    };
 }
+/** One message of a trip, in the given format */
+export const messageOf = (t: Trip, driver: Driver | undefined, hotel: Hotels, format: string) => fillFormat(format, fieldsOf(t, driver, hotel));
+/** The messages of a trip, in the site's formats (else the defaults). Arrival: the driver's and the guest's message, the WhatsApp bulk line and, for a
+ *  bus, the Ministry's bus form. Departure: the one departure message. */
+export function messagesOf(t: Trip, driver: Driver | undefined, hotel: Hotels, formats: Formats = {}) {
+    const v = fieldsOf(t, driver, hotel), make = (id: FormatId) => fillFormat(formats[id] || DEFAULT_FORMATS[id], v), veh = choiceOf(t).vehicle;
+    if (t.kind === 'dep') return { driverMsg: make('departure'), guestMsg: '', bulk: '', bus: '' };
+    return { driverMsg: make('driver'), guestMsg: make('guest'), bulk: make('bulk'), bus: veh === 'BUS' || veh === 'COASTER' ? make('bus') : '' };
+}
+/** a made-up trip for the preview, when the day has none */
+export const sampleTrip = (kind: Kind, site: string, day: string): Trip => {
+    const leg = { date: day, time: '14:30', flight: 'SAUDIA -SV000', port: 'JEDDAH' };
+    const t = tripsOf({ kind, day, site, saved: [], byRoad: () => false, slips: [{ sh_no: '00000', gents: 6, ladies: 5, children: 1, infants: 0, total: 12, checkin_date: day, checkout_date: day, checkout_time: '09:00',
+        ums: { operator: 'SAMPLE GROUP', phone: '910000000000', country: 'INDIA', arrival: leg, departure: leg } }] });
+    return t[0];
+};
 /** the names in the messages (as on the sheet); the guest's message is signed by the site's hotel */
 export const hotelsFor = (site: string) => ({ makkah: 'MOHAMMEDI MAKAN', madina: 'HOTEL ATRAAL TAIBA', company: 'MUASSAH NASIR ALI MEHDI', signoff: site === 'medina' ? 'Faiz e Hashemi, Madina' : 'Mohammedi Makan, Makkah' });
 /** a WhatsApp link that opens a chat with the message typed in */
@@ -185,14 +221,15 @@ export function summaryOf(arr: Trip[], dep: Trip[], driverName: (id: number | nu
 }
 
 /** The drivers' hisaab from the saved trips of a period: only trips with a driver that are not deleted */
-export type ReportRow = { driver: string; trips: Saved[]; arr: number; dep: number; pax: number; vehicles: [string, number][] };
+export type ReportRow = { driver: string; trips: Saved[]; arr: number; dep: number; pax: number; voucher: number; cash: number; notChosen: number; vehicles: [string, number][] };
 export function reportOf(trips: Saved[], drivers: Driver[]): { rows: ReportRow[]; noDriver: number } {
     const live = trips.filter(t => !t.deleted), m = new Map<string, Saved[]>();
     for (const t of live) { if (!t.driver_id) continue; const d = drivers.find(x => x.id === t.driver_id)?.name || t.info?.driver || `Driver ${t.driver_id}`; m.set(d, [...(m.get(d) ?? []), t]); }
     const rows = [...m].map(([driver, ts]) => {
         ts.sort((a, b) => a.day.localeCompare(b.day) || (a.info?.when || '').localeCompare(b.info?.when || ''));
         const v = [...ts.reduce((mm, t) => { const k = t.vehicle || t.info?.vehicle || 'Not set'; return mm.set(k, (mm.get(k) || 0) + 1); }, new Map<string, number>())].sort((a, b) => b[1] - a[1]) as [string, number][];
-        return { driver, trips: ts, arr: ts.filter(t => t.kind === 'arr').length, dep: ts.filter(t => t.kind === 'dep').length, pax: ts.reduce((n, t) => n + (Number(t.info?.pax) || 0), 0), vehicles: v };
+        return { driver, trips: ts, arr: ts.filter(t => t.kind === 'arr').length, dep: ts.filter(t => t.kind === 'dep').length, pax: ts.reduce((n, t) => n + (Number(t.info?.pax) || 0), 0), vehicles: v,
+            voucher: ts.filter(t => t.payment === 'Voucher').length, cash: ts.filter(t => t.payment === 'Cash').length, notChosen: ts.filter(t => !t.payment).length };
     }).sort((a, b) => b.trips.length - a.trips.length || a.driver.localeCompare(b.driver));
     return { rows, noDriver: live.filter(t => !t.driver_id).length };
 }

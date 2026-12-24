@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Apple, History, Pencil } from 'lucide-react';
+import { Apple, ClipboardList, History, Pencil, Printer } from 'lucide-react';
 import { SkLines } from '@/components/Skeleton';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useNav } from '@/pms/PmsContext';
 import { NutritionDialog } from './NutritionDialog';
 import { fmt, lineKcal, totalOf } from './nutrition';
 import { MEALS, addDays, dateOf, eventsOn, isEmpty, lines, mealLabels, pastDates, seasonLabel, seasonsOn, type HijriLib, type Meal, type MenuDay, type Span } from './planner';
@@ -72,8 +73,9 @@ export function PastList({ list, lib, siteId, use }: { list: PastMenu[]; lib: Li
         </section>); })}</div>;
 }
 
-export function Week({ id, week, name, lib, by, today, siteId, fetchPast, onEdit, tools }: { id: string; week: string; name: string; lib: Lib; by: Map<string, Row> | null; today: string; siteId: string; fetchPast: FetchPast; onEdit?: (d: string) => void; tools: React.ReactNode }) {
+export function Week({ id, week, name, lib, by, today, siteId, fetchPast, onEdit, onPrint, tools }: { id: string; week: string; name: string; lib: Lib; by: Map<string, Row> | null; today: string; siteId: string; fetchPast: FetchPast; onEdit?: (d: string) => void; onPrint?: (d: string) => void; tools: React.ReactNode }) {
     const days = Array.from({ length: 7 }, (_, i) => addDays(week, i)), past = usePast(days, lib, fetchPast), [open, setOpen] = useState<string | null>(null), [nut, setNut] = useState<string | null>(null);
+    const { href } = useNav();
     const h1 = lib.H.toHijri(dateOf(week)), h2 = lib.H.toHijri(dateOf(days[6]));
     return (
         <section id={id} aria-label={name} className="scroll-mt-20 border bg-card">
@@ -86,6 +88,7 @@ export function Week({ id, week, name, lib, by, today, siteId, fetchPast, onEdit
                 const m = by.get(d), none = isEmpty(m), pms = lib.pms?.(d), old = pastOf(d, past.data ?? [], lib, siteId), years = [...new Set(old.filter(x => x.by === 'misri').map(x => lib.H.toHijri(dateOf(x.day)).year))];
                 return (
                     <div key={d} className={cn('border-b p-3 last:border-b-0', d === today && 'bg-accent/60')} aria-current={d === today ? 'date' : undefined}>
+                        {onPrint && !none && <div className="mb-2 flex flex-wrap justify-end gap-2"><Button size="sm" variant="outline" onClick={() => onPrint(d)}><Printer className="size-4" />Print ingredients</Button><Button size="sm" variant="ghost" asChild><a href={href('store-requisition', { day: d })}><ClipboardList className="size-4" />Ingredients</a></Button></div>}
                         <div className={COLS}>
                             <div className="grid content-start gap-1.5">{d === today && <span className="justify-self-start bg-primary px-1.5 py-0.5 text-xs font-bold text-primary-foreground">Today</span>}<DateCell day={d} lib={lib} season={m?.season} /></div>
                             {none ? <div className="self-center text-sm text-muted-foreground md:col-span-3"><p>{d < today ? 'No menu was written.' : 'Not planned yet.'}</p>{pms && (pms.breakfast || pms.lunch || pms.dinner) ? <p className="mt-1 text-xs font-semibold text-foreground">In the PMS: breakfast {pms.breakfast} thaal, lunch {pms.lunch} thaal, dinner {pms.dinner} thaal</p> : null}</div> : <Meals m={m} day={d} lib={lib} pms={pms} />}

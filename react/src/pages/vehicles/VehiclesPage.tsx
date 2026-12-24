@@ -8,14 +8,16 @@ import { Input } from '@/components/ui/input';
 import { useSlips } from '@/hooks/useSlips';
 import { cn } from '@/lib/utils';
 import { useCore, useGuard, useLoadCore, useParams, useSite } from '@/pms/PmsContext';
-import { VEHICLES, choiceOf, dmy, hotelsFor, infoOf, isDeleted, messagesOf, phoneOf, reportOf, summaryOf, tripsOf, waLink, type Driver, type Kind, type Saved, type Trip } from './vehicles';
+import { MessageFormat } from './MessageFormat';
+import { PAYMENTS, VEHICLES, choiceOf, dmy, hotelsFor, infoOf, isDeleted, messagesOf, phoneOf, reportOf, summaryOf, tripsOf, waLink, type Driver, type Formats, type Kind, type Saved, type Trip } from './vehicles';
 
 // Transport → Vehicles: who collects each group at the airport, and who takes each group to it. Every group of the day comes from this site's slips;
 // the desks choose the driver, vehicle, terminal and time, copy or send the messages shown in the row, and delete the trip when the guests use their
-// own transport. Report: each driver's trips for the month's hisaab. #/<site>/vehicles?day=YYYY-MM-DD&tab=arr|dep|report|drivers
+// own transport. Report: each driver's trips for the month's hisaab, with voucher or cash. Message format: the site's own wording of the messages.
+// #/<site>/vehicles?day=YYYY-MM-DD&tab=arr|dep|report|drivers|format
 
-type Data = { trips: Saved[]; drivers: Driver[]; can_edit: boolean };
-type Tab = Kind | 'report' | 'drivers';
+type Data = { trips: Saved[]; drivers: Driver[]; formats?: Formats; can_edit: boolean };
+type Tab = Kind | 'report' | 'drivers' | 'format';
 const p2 = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const shift = (day: string, n: number) => { const [y, m, d] = day.split('-').map(Number); return iso(new Date(y, m - 1, d + n)); };
@@ -32,7 +34,7 @@ export default function VehiclesPage() {
     const today = iso(new Date());
     const [day, setDay] = useState(/^\d{4}-\d{2}-\d{2}$/.test(params.get('day') || '') ? params.get('day')! : today);
     const t0 = params.get('tab');
-    const [tab, setTab] = useState<Tab>(t0 === 'dep' || t0 === 'report' || t0 === 'drivers' ? t0 : 'arr');
+    const [tab, setTab] = useState<Tab>(t0 === 'dep' || t0 === 'report' || t0 === 'drivers' || t0 === 'format' ? t0 : 'arr');
     const slips = useSlips(120_000);
     const q = useQuery({ queryKey: ['vehicles', siteId, day], placeholderData: keepPreviousData, refetchInterval: 30_000, queryFn: async () => (await guard(cloud.request('GET', `/api/vehicles?site=${siteId}&from=${day}&to=${day}`))) as Data });
     const drivers = q.data?.drivers ?? [], canEdit = !!q.data?.can_edit && !!cloud.canWrite(siteId);
@@ -58,7 +60,7 @@ export default function VehiclesPage() {
         <div className="mx-auto grid w-full max-w-[1500px] grid-cols-[minmax(0,1fr)] gap-4 px-3 pb-12 pt-4 sm:px-5">
             <header className="flex flex-wrap items-end justify-between gap-3">
                 <div><h1 className="text-2xl font-bold text-primary">Vehicles</h1><p className="max-w-3xl text-sm text-muted-foreground">{site.label}. Every group landing, or checking out for the airport, from the slips. Choose the driver and vehicle; the messages are in each row.</p></div>
-                {tab !== 'report' && tab !== 'drivers' && <div className="flex flex-wrap items-center gap-2">
+                {(tab === 'arr' || tab === 'dep') && <div className="flex flex-wrap items-center gap-2">
                     <Button variant="outline" size="icon" aria-label="The day before" onClick={() => setDay(shift(day, -1))}><ChevronLeft className="size-4" /></Button>
                     <Input type="date" className="w-40" value={day} onChange={e => e.target.value && setDay(e.target.value)} aria-label="Day" />
                     <Button variant="outline" size="icon" aria-label="The day after" onClick={() => setDay(shift(day, 1))}><ChevronRight className="size-4" /></Button>
@@ -66,7 +68,7 @@ export default function VehiclesPage() {
                 </div>}
             </header>
             {q.error && <p role="alert" className="font-semibold text-destructive">{(q.error as Error).message}</p>}
-            {tab !== 'report' && tab !== 'drivers' && (!sum ? <SkLines rows={2} /> : <section aria-label="Summary of the day" className="grid gap-2 border bg-card p-3">
+            {(tab === 'arr' || tab === 'dep') && (!sum ? <SkLines rows={2} /> : <section aria-label="Summary of the day" className="grid gap-2 border bg-card p-3">
                 <h2 className="font-bold">Summary, {longDay(day)}</h2>
                 <div className="grid gap-3 sm:grid-cols-2">{([['arr', 'Arrivals'], ['dep', 'Departures']] as const).map(([k, l]) => { const s = sum[k]; return (
                     <div key={k} className="grid content-start gap-0.5 border-l-4 border-l-primary pl-3 text-sm">
@@ -77,18 +79,19 @@ export default function VehiclesPage() {
                         {!!s.deleted && <p className="text-muted-foreground">Deleted (own transport): {s.deleted}</p>}
                     </div>); })}</div>
             </section>)}
-            <div role="tablist" className="flex flex-wrap border-b">{([['arr', 'Arrivals'], ['dep', 'Departures'], ['report', 'Report'], ['drivers', 'Drivers']] as const).map(([id, l]) =>
+            <div role="tablist" className="flex flex-wrap border-b">{([['arr', 'Arrivals'], ['dep', 'Departures'], ['report', 'Report'], ['drivers', 'Drivers'], ['format', 'Message format']] as const).map(([id, l]) =>
                 <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={cn('-mb-px border-b-2 px-4 py-2 text-sm font-semibold', tab === id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground')}>{l}</button>)}</div>
-            {tab === 'report' ? <Report siteId={siteId} /> : tab === 'drivers' ? <Drivers siteId={siteId} drivers={drivers} canEdit={canEdit} /> : <>
+            {tab === 'report' ? <Report siteId={siteId} /> : tab === 'drivers' ? <Drivers siteId={siteId} drivers={drivers} canEdit={canEdit} />
+                : tab === 'format' ? (!q.data ? <SkLines rows={8} /> : <MessageFormat key={siteId} siteId={siteId} formats={q.data.formats ?? {}} canEdit={canEdit} hotels={hotels} arr={both?.arr.find(t => !isDeleted(t))} dep={both?.dep.find(t => !isDeleted(t))} driverOf={driverOf} day={day} />) : <>
                 <h2 className="text-lg font-bold">{tab === 'arr' ? 'Arrivals' : 'Departures'}, {longDay(day)}</h2>
                 {!trips ? <SkLines rows={8} /> : !trips.length ? <p className="border bg-card p-4 text-sm text-muted-foreground">{tab === 'arr' ? 'No group lands on this day by the slips.' : 'No group checks out for the airport on this day by the slips.'}</p>
-                    : <div className="grid gap-3">{trips.map(t => <TripRow key={t.key} t={t} drivers={drivers} driver={driverOf(choiceOf(t).driver_id)} hotels={hotels} canEdit={canEdit} save={save} />)}</div>}
+                    : <div className="grid gap-3">{trips.map(t => <TripRow key={t.key} t={t} drivers={drivers} driver={driverOf(choiceOf(t).driver_id)} hotels={hotels} formats={q.data?.formats} canEdit={canEdit} save={save} />)}</div>}
             </>}
         </div>
     );
 }
 
-function TripRow({ t, drivers, driver, hotels, canEdit, save }: { t: Trip; drivers: Driver[]; driver: Driver | undefined; hotels: ReturnType<typeof hotelsFor>; canEdit: boolean; save: (t: Trip, p: any) => Promise<void> }) {
+function TripRow({ t, drivers, driver, hotels, formats, canEdit, save }: { t: Trip; drivers: Driver[]; driver: Driver | undefined; hotels: ReturnType<typeof hotelsFor>; formats?: Formats; canEdit: boolean; save: (t: Trip, p: any) => Promise<void> }) {
     const c = choiceOf(t), [busy, setBusy] = useState(false), gone = isDeleted(t), arr = t.kind === 'arr';
     const set = async (p: any) => { setBusy(true); try { await save(t, p); } catch (e) { say(e); } finally { setBusy(false); } };
     const head = (
@@ -104,7 +107,7 @@ function TripRow({ t, drivers, driver, hotels, canEdit, save }: { t: Trip; drive
             <div className="min-w-0">{head}<p className="mt-1 text-sm font-semibold">Deleted: own transport. Not counted and not in the drivers’ hisaab.</p></div>
             {canEdit && <Button variant="outline" disabled={busy} onClick={() => void set({ deleted: false })}><RotateCcw className="size-4" />Restore</Button>}
         </div>);
-    const m = messagesOf(t, driver, hotels);
+    const m = messagesOf(t, driver, hotels, formats);
     const box = (title: string, text: string, actions: React.ReactNode, rows?: number) => (
         <section className="grid min-w-0 content-start gap-1.5"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold">{title}</h3><div className="flex flex-wrap gap-1.5">{actions}</div></div>
             <textarea readOnly rows={rows ?? Math.min(18, text.split('\n').length)} className="w-full resize-y border bg-background p-2 font-mono text-xs leading-snug" value={text} aria-label={title} /></section>);
@@ -115,11 +118,13 @@ function TripRow({ t, drivers, driver, hotels, canEdit, save }: { t: Trip; drive
                 <div className="grid gap-2 sm:grid-cols-3">
                     <label className="grid gap-0.5 text-xs font-semibold">Driver<select className={sel} disabled={!canEdit || busy} value={c.driver_id ?? ''} onChange={e => void set({ driver_id: e.target.value ? Number(e.target.value) : null })}>
                         <option value="">Not chosen</option>{drivers.filter(d => d.active || d.id === c.driver_id).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+                    <label className="grid gap-0.5 text-xs font-semibold">Voucher or cash<select className={sel} disabled={!canEdit || busy} value={c.payment} onChange={e => void set({ payment: e.target.value })}>
+                        <option value="">Not chosen</option>{PAYMENTS.map(v => <option key={v}>{v}</option>)}</select></label>
                     <label className="grid gap-0.5 text-xs font-semibold">Vehicle<select className={sel} disabled={!canEdit || busy} value={c.vehicle} onChange={e => void set({ vehicle: e.target.value })}>{VEHICLES.map(v => <option key={v}>{v}</option>)}</select></label>
                     <label className="grid gap-0.5 text-xs font-semibold">{arr ? 'Arrival time' : 'Pick-up time'}<Input type="time" className="h-9" disabled={!canEdit || busy} defaultValue={t.time} key={t.time}
                         onBlur={e => { const v = e.target.value; if (v !== t.time) void set({ time: v === t.baseTime ? '' : v }); }} /></label>
                     <label className="grid gap-0.5 text-xs font-semibold">Terminal<Input className="h-9" disabled={!canEdit || busy} defaultValue={c.terminal} key={c.terminal} onBlur={e => { if (e.target.value.trim() !== c.terminal) void set({ terminal: e.target.value.trim() }); }} /></label>
-                    <label className="grid gap-0.5 text-xs font-semibold sm:col-span-2">Note<Input className="h-9" disabled={!canEdit || busy} defaultValue={c.note} key={c.note} maxLength={500} onBlur={e => { if (e.target.value.trim() !== c.note) void set({ note: e.target.value.trim() }); }} /></label>
+                    <label className="grid gap-0.5 text-xs font-semibold">Note<Input className="h-9" disabled={!canEdit || busy} defaultValue={c.note} key={c.note} maxLength={500} onBlur={e => { if (e.target.value.trim() !== c.note) void set({ note: e.target.value.trim() }); }} /></label>
                     {c.time && <p className="text-xs text-muted-foreground sm:col-span-3">Time changed from {t.baseTime || 'none'} on the slip.</p>}
                     {canEdit && <Button variant="outline" className="sm:col-span-3" disabled={busy} onClick={() => void set({ deleted: true })}><Trash2 className="size-4" />Delete: guests use their own transport</Button>}
                 </div>
@@ -147,10 +152,11 @@ function Report({ siteId }: { siteId: string }) {
     const q = useQuery({ queryKey: ['vehicles', siteId, 'report', from, to], placeholderData: keepPreviousData, queryFn: async () => (await guard(cloud.request('GET', `/api/vehicles?site=${siteId}&from=${from}&to=${to}`))) as Data });
     const r = q.data ? reportOf(q.data.trips, q.data.drivers) : null;
     const total = r?.rows.reduce((n, x) => n + x.trips.length, 0) ?? 0;
+    const add = (k: 'arr' | 'dep' | 'pax' | 'voucher' | 'cash' | 'notChosen') => r?.rows.reduce((n, x) => n + x[k], 0) ?? 0;
     const shown = r ? (who ? r.rows.filter(x => x.driver === who) : r.rows) : [];
     const month = (n: number) => { const a = new Date(now.getFullYear(), now.getMonth() + n, 1); setFrom(iso(a)); setTo(iso(new Date(a.getFullYear(), a.getMonth() + 1, 0))); setWho(null); };
-    const cell = (t: Saved) => [dmy(t.day), t.kind === 'arr' ? 'Arrival' : 'Departure', /^H/.test(t.sh) ? '' : t.sh, t.info?.name ?? '', (t.info?.when || '').replace(/^\S+\s*/, ''), t.info?.flight ?? '', Number(t.info?.pax) || 0, t.vehicle || t.info?.vehicle || '', t.info?.dest ?? ''];
-    const HEAD = ['Date', 'Arrival or departure', 'SH', 'Name', 'Time', 'Flight', 'Pax', 'Vehicle', 'Destination'];
+    const cell = (t: Saved) => [dmy(t.day), t.kind === 'arr' ? 'Arrival' : 'Departure', /^H/.test(t.sh) ? '' : t.sh, t.info?.name ?? '', (t.info?.when || '').replace(/^\S+\s*/, ''), t.info?.flight ?? '', Number(t.info?.pax) || 0, t.vehicle || t.info?.vehicle || '', t.info?.dest ?? '', t.payment || 'Not chosen'];
+    const HEAD = ['Date', 'Arrival or departure', 'SH', 'Name', 'Time', 'Flight', 'Pax', 'Vehicle', 'Destination', 'Voucher or cash'];
     async function excel() {
         if (!r) return;
         try {
@@ -158,12 +164,12 @@ function Report({ siteId }: { siteId: string }) {
             await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
             const wb = new (window as any).ExcelJS.Workbook(), safe = (s: string) => s.slice(0, 30).replace(/[\\/?*[\]:]/g, ' ');
             const s0 = wb.addWorksheet('Summary');
-            s0.columns = [['Driver', 22], ['Trips', 8], ['Arrivals', 10], ['Departures', 11], ['Pax', 8], ['Vehicles', 40]].map(([header, width]) => ({ header, width }));
-            for (const x of r.rows) s0.addRow([x.driver, x.trips.length, x.arr, x.dep, x.pax, list(x.vehicles)]);
-            s0.addRow(['Total', total]); s0.getRow(1).font = { bold: true }; s0.lastRow.font = { bold: true };
+            s0.columns = [['Driver', 22], ['Trips', 8], ['Arrivals', 10], ['Departures', 11], ['Pax', 8], ['Voucher', 9], ['Cash', 8], ['Not chosen', 11], ['Vehicles', 40]].map(([header, width]) => ({ header, width }));
+            for (const x of r.rows) s0.addRow([x.driver, x.trips.length, x.arr, x.dep, x.pax, x.voucher, x.cash, x.notChosen, list(x.vehicles)]);
+            s0.addRow(['Total', total, add('arr'), add('dep'), add('pax'), add('voucher'), add('cash'), add('notChosen')]); s0.getRow(1).font = { bold: true }; s0.lastRow.font = { bold: true };
             for (const x of r.rows) {
                 const ws = wb.addWorksheet(safe(x.driver));
-                ws.columns = HEAD.map((header, i) => ({ header, width: [12, 12, 10, 34, 8, 34, 6, 10, 30][i] }));
+                ws.columns = HEAD.map((header, i) => ({ header, width: [12, 12, 10, 34, 8, 34, 6, 10, 30, 14][i] }));
                 ws.getRow(1).font = { bold: true };
                 for (const t of x.trips) ws.addRow(cell(t));
                 ws.addRow(['Total', `${x.trips.length} trips`]); ws.lastRow.font = { bold: true };
@@ -182,11 +188,11 @@ function Report({ siteId }: { siteId: string }) {
                     <label className="grid gap-0.5 text-xs font-semibold">To<Input type="date" className="h-9" value={to} onChange={e => e.target.value && setTo(e.target.value)} /></label>
                     <Button variant="outline" disabled={!total} onClick={() => void excel()}><FileSpreadsheet className="size-4" />Excel</Button></div></div>
             {!r ? <SkLines rows={6} /> : !r.rows.length ? <p className="border bg-card p-4 text-sm text-muted-foreground">No trips with a driver between these dates.</p> : <>
-                <div className="overflow-x-auto border bg-card"><table className="w-full text-sm"><thead><tr className="border-b text-left text-xs text-muted-foreground">{['Driver', 'Trips', 'Arrivals', 'Departures', 'Pax', 'Vehicles'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
+                <div className="overflow-x-auto border bg-card"><table className="w-full text-sm"><thead><tr className="border-b text-left text-xs text-muted-foreground">{['Driver', 'Trips', 'Arrivals', 'Departures', 'Pax', 'Voucher', 'Cash', 'Not chosen', 'Vehicles'].map(h => <th key={h} className="px-3 py-2">{h}</th>)}</tr></thead>
                     <tbody>{r.rows.map(x => <tr key={x.driver} className={cn('cursor-pointer border-t hover:bg-muted/50', who === x.driver && 'bg-primary/10')} onClick={() => setWho(who === x.driver ? null : x.driver)}>
                         <td className="px-3 py-2 font-semibold underline-offset-2 hover:underline">{x.driver}</td><td className="px-3 py-2 font-bold tabular-nums">{x.trips.length}</td><td className="px-3 py-2 tabular-nums">{x.arr}</td><td className="px-3 py-2 tabular-nums">{x.dep}</td>
-                        <td className="px-3 py-2 tabular-nums">{x.pax}</td><td className="px-3 py-2">{list(x.vehicles)}</td></tr>)}
-                        <tr className="border-t font-bold"><td className="px-3 py-2">Total</td><td className="px-3 py-2 tabular-nums">{total}</td><td colSpan={4} className="px-3 py-2 text-xs font-normal text-muted-foreground">{r.noDriver ? `${r.noDriver} saved trips have no driver and are not counted.` : ''}</td></tr></tbody></table></div>
+                        <td className="px-3 py-2 tabular-nums">{x.pax}</td><td className="px-3 py-2 tabular-nums">{x.voucher}</td><td className="px-3 py-2 tabular-nums">{x.cash}</td><td className="px-3 py-2 tabular-nums">{x.notChosen}</td><td className="px-3 py-2">{list(x.vehicles)}</td></tr>)}
+                        <tr className="border-t font-bold"><td className="px-3 py-2">Total</td><td className="px-3 py-2 tabular-nums">{total}</td>{(['arr', 'dep', 'pax', 'voucher', 'cash', 'notChosen'] as const).map(k => <td key={k} className="px-3 py-2 tabular-nums">{add(k)}</td>)}<td className="px-3 py-2 text-xs font-normal text-muted-foreground">{r.noDriver ? `${r.noDriver} saved trips have no driver and are not counted.` : ''}</td></tr></tbody></table></div>
                 <p className="text-sm text-muted-foreground">{who ? `The trips of ${who}. Click the name again to see every driver.` : 'Click a driver to see only their trips.'}</p>
                 {shown.map(x => <div key={x.driver} className="grid gap-1.5"><h3 className="font-bold">{x.driver}: {x.trips.length} {x.trips.length === 1 ? "trip" : "trips"}</h3>
                     <div className="overflow-x-auto border bg-card"><table className="w-full text-sm"><thead><tr className="border-b text-left text-xs text-muted-foreground">{HEAD.map(h => <th key={h} className="px-2 py-1.5">{h}</th>)}</tr></thead>

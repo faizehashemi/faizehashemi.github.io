@@ -29,7 +29,7 @@ export const DEFAULT_SITE = 'makkah';
 // The menu bar, router and page frame as React (react/src/shell) instead of core/nav.js + legacy-shell.js. On for everybody since 2026-11-02 (approved after staging);
 // one browser: localStorage pms_react_shell = 1 (on) / 0 (off); one visit: ?shell=react / ?shell=legacy in the address (see main.js).
 export const REACT_SHELL = true;
-export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','menu-planner','grouping','kg','mawaid','timeline','grid','checkins','transport','vehicles','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
+export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','menu-planner','grouping','kg','mawaid','timeline','grid','checkins','transport','vehicles','store-requisition','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
 
 // Every page. `key` is its default Alt+<key> shortcut (each browser can change them in Settings);
 // `hint` shows in the menus.
@@ -50,6 +50,7 @@ export const VIEWS = [
     { id: 'mawaid',       label: 'Mawaid',             title: 'Mawaid Stats',          key: '0', hint: 'Meal counts and thals per building' },
     { id: 'tosha',        label: 'Tosha summary',      title: 'Tosha Summary',         hint: 'Travel refreshments for tomorrow’s and today’s buses' },
     { id: 'menu-planner', label: 'Menu planner',       title: 'Menu planner',          hint: 'Plan the menus by week with the Misri calendar; past menus, Excel and PDF' },
+    { id: 'store-requisition', label: 'Store requisition', title: 'Store requisition', hint: 'The items each meal needs from the store, from the planned menu, the recipes and the thaal counts' },
     { id: 'roza',         label: 'Roza',               title: 'Roza',                  hint: 'Guests who are fasting, the dates it is open, and what is taken off Mawaid' },
     { id: 'menu-card',    label: 'Menu Card',          title: 'Menu Card',             hint: 'Breakfast, lunch & dinner menu image to download or copy' },
     { id: 'housekeeping', label: 'Room cleaning',      title: 'Room Cleaning',         hint: 'Which rooms housekeeping does first today, from check-ins and check-outs' },
@@ -101,7 +102,7 @@ export const VIEWS = [
 export const NAV = [
     { id: 'desk',   label: 'Front desk',     views: ['slip', 'checkins', 'departures', 'paxchart', 'print', 'slip-builder'] },
     { id: 'rooms',  label: 'Rooms',          views: ['forecast', 'grid', 'timeline', 'occupancy', 'housekeeping', 'services', 'key-cards', 'lost-found', 'builder'] },
-    { id: 'groups', label: 'Groups & meals', views: ['grouping', 'kg', 'mawaid', 'roza', 'tosha', 'menu-planner', 'menu-card'] },
+    { id: 'groups', label: 'Groups & meals', views: ['grouping', 'kg', 'mawaid', 'roza', 'tosha', 'menu-planner', 'store-requisition', 'menu-card'] },
     { id: 'transport', label: 'Transport',   views: ['transport', 'vehicles', 'transport-import', 'transport-print', 'arrival', 'notice-screens', 'signage-builder'] },
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },
     { id: 'accounts', label: 'Accounts',     views: ['pending-checkouts', 'building-hisaab', 'passport'] },

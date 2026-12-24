@@ -13,7 +13,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { useCore, useGuard, useLoadCore, useSite } from '@/pms/PmsContext';
 import { DEPTS, ROLES, TASKS, type LibRole, type LibTask } from './library';
 import { namesOf, startArabic } from './arabic';
-import { FLAG, STATUS, addDays, annualTaken, dayLine, daysBetween, dow, hm, hoursText, offDays, rosterOf, usualOn, weekHours, saudiNow, setGrace, shiftOf, usualHours, type DayLine, type Hours, type Roster, type Row, type Shift } from './hr';
+import { FLAG, STATUS, addDays, annualLeft, dayLine, daysBetween, dow, hm, hoursText, offDays, rosterOf, usualOn, weekHours, saudiNow, setGrace, shiftOf, usualHours, type DayLine, type Hours, type Roster, type Row, type Shift } from './hr';
 
 // Main menu → HR: staff, faces and PINs, the check-in link, today at a glance, attendance and timesheets, the weekly roster, leave, the day's tasks,
 // job roles with their duties, working hours and the workplace circle. Server: worker.js hrRoute; the public check-in page: pms/hr/index.html.
@@ -192,6 +192,7 @@ function Staff(c: Ctx) {
                     <div className="grid min-w-0 flex-1 gap-0.5 text-sm">
                         <b className="truncate text-base">{s.name}</b>{s.name_local && <span className="text-muted-foreground">{s.name_local}</span>}{s.sub_dept && s.sub_dept !== s.dept && <span className="w-fit rounded bg-muted px-1.5 text-xs">{s.sub_dept}</span>}
                         <span className="text-muted-foreground">{[s.emp_no && '#' + s.emp_no, role(s.role_id)?.title, usualHours(s) && `🕒 ${hoursText(usualHours(s))}`, s.phone].filter(Boolean).join(' · ') || '—'}</span>
+                        <span className="text-muted-foreground">{s.leave_days == null ? 'Annual leave days not set' : `Annual leave: ${annualLeft(c.leaves, s, c.today.slice(0, 4))} left of ${s.leave_days} days`}</span>
                         {s.iqama_expiry && daysBetween(c.today, s.iqama_expiry).length <= 60 && <span className="text-xs font-semibold text-red-700">🪪 Iqama {s.iqama_expiry < c.today ? 'expired' : 'expires'} {fmtDay(s.iqama_expiry)}</span>}
                         <span className="flex flex-wrap gap-1"><Badge variant={s.has_face ? 'default' : 'outline'}>{s.has_face ? `🙂 face · ${s.face_n || 1} angle${(s.face_n || 1) === 1 ? '' : 's'}` : '⚠ no face'}</Badge>{s.app_seen && <Badge variant="secondary" title={`HRM app last seen ${new Date(s.app_seen).toLocaleString()}`}>📱 app{Date.now() - Date.parse(s.app_seen) > 864e5 ? ' · asleep' : ''}</Badge>}</span>
                         {(c.p('staff.edit') || c.p('staff.delete')) && <span className="mt-1 flex flex-wrap gap-1">
@@ -239,7 +240,7 @@ function StaffForm({ c, s, onClose }: { c: Ctx; s: Row; onClose: () => void }) {
                 <span className="flex flex-wrap gap-1.5">{DOW.map((d, i) => { const w = weekHours(f), on = !!w[i]; return <button key={d} type="button" disabled={offDays(f).includes(i)} title={offDays(f).includes(i) ? 'A day off' : ''} onClick={() => { const n = { ...w }; if (on) delete n[i]; else n[i] = { start: f.work_start || '20:00', end: f.work_end || '08:00' }; set('week_hours', n); }} className={cn('rounded border px-2 py-1 text-xs disabled:opacity-40', on && 'border-indigo-400 bg-indigo-50 font-bold text-indigo-900')}>{d}</button>; })}</span>
                 {Object.entries(weekHours(f)).map(([i, h]) => <span key={i} className="flex flex-wrap items-center gap-2 font-normal"><b className="w-10">{DOW[Number(i)]}</b>From <Input type="time" className="w-32" value={h.start} onChange={e => set('week_hours', { ...weekHours(f), [i]: { ...h, start: e.target.value } })} /> To <Input type="time" className="w-32" value={h.end} onChange={e => set('week_hours', { ...weekHours(f), [i]: { ...h, end: e.target.value } })} /></span>)}</div>
             <label className="hidden">Usual shift<select className={sel} value={f.shift_id ?? ''} onChange={e => set('shift_id', Number(e.target.value) || null)}><option value="">—</option>{c.shifts.map(x => <option key={x.id} value={x.id}>{x.name} {x.start}–{x.end}</option>)}</select></label>
-            {field('Department', 'dept', { list: 'hrm-depts' })}{field('Sub-department (the original one, kept)', 'sub_dept')}<datalist id="hrm-depts">{[...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean).map((d: string) => <option key={d} value={d} />)}</datalist>{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}
+            {field('Department', 'dept', { list: 'hrm-depts' })}{field('Sub-department (the original one, kept)', 'sub_dept')}<datalist id="hrm-depts">{[...new Set([...(c.D.settings.depts || []), ...c.depts])].filter(Boolean).map((d: string) => <option key={d} value={d} />)}</datalist>{field('Nationality', 'nationality')}{field('Monthly wage (SAR)', 'wage', { type: 'number', min: 0 })}{field('Joined on', 'joined_on', { type: 'date' })}{field('Annual leave days a year', 'leave_days', { type: 'number', min: 0, max: 365, placeholder: 'Not set' })}
             <label className="grid gap-1 text-xs font-semibold sm:col-span-2">Notes<Textarea value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active !== false} onChange={e => set('active', e.target.checked)} />Active (can check in)</label>
             <label className="text-xs font-semibold">Photo <input type="file" accept="image/*" onChange={async e => { if (e.target.files?.[0]) set('photo', await shrink(e.target.files[0], 360)); }} /></label>
@@ -456,19 +457,19 @@ function Leave(c: Ctx) {
     const [add, setAdd] = useState<Row | null>(null), [photo, setPhoto] = useState<string | null>(null);
     const person = (id: number) => c.all.find(s => s.id === id);
     const name = (id: number) => person(id)?.name || '—';
-    const year = c.today.slice(0, 4), annual = c.D.settings.annualDays ?? 21;
+    const year = c.today.slice(0, 4), left = (id: number) => annualLeft(c.leaves, person(id), year), unset = c.active.filter(s => s.leave_days == null).length;
     const list = c.leaves.filter(l => c.ids.has(l.staff_id)).sort((a, b) => (a.status === 'pending' ? -1 : 0) - (b.status === 'pending' ? -1 : 0));
     const decide = async (l: Row, status: string) => { await c.api('PUT', `/api/hr/leaves/${l.id}`, { status }); await c.reload(); };
     return (
         <div className="grid gap-3">
             <div className="flex flex-wrap gap-2">{c.p('leave.approve') && <Button onClick={() => setAdd({ type: 'annual', from_day: c.today, to_day: c.today, approved: true })}>➕ Add leave</Button>}
-                <span className="text-sm text-muted-foreground">Annual leave: {annual} days a year each (Settings).</span></div>
+                <span className="text-sm text-muted-foreground">Each person’s annual leave days are set in their profile (Staff, Edit).{unset ? ` Not set yet for ${unset}.` : ''}</span></div>
             <Card className="overflow-x-auto p-0"><table className="w-full text-sm">
                 <thead className="bg-muted/60 text-left"><tr><th className="p-2">Person</th><th className="p-2">Type</th><th className="p-2">Dates</th><th className="p-2 text-right">Days</th><th className="p-2">Reason</th><th className="p-2">Annual left</th><th className="p-2">Status</th><th className="p-2" /></tr></thead>
                 <tbody>{c.groups(list, l => person(l.staff_id)).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={9}>{g.items.filter(l => l.status === 'pending').length} waiting</DeptRow>, ...g.items.map(l => <tr key={l.id} className={cn('border-t', l.status === 'pending' && 'bg-amber-50 dark:bg-amber-950/30')}>
                     <td className="p-2">{name(l.staff_id)}{l.via === 'worker' && <span className="ml-1 text-xs text-muted-foreground" title="Asked by the person from the phone / HRM app">📱</span>}</td><td className="p-2">{l.type}</td><td className="p-2 whitespace-nowrap">{fmtDay(l.from_day)}{l.to_day !== l.from_day ? ` – ${fmtDay(l.to_day)}` : ''}</td><td className="p-2 text-right">{l.days}</td>
                     <td className="p-2">{l.reason}{l.has_photo ? <button type="button" className="ml-1 text-primary underline" onClick={async () => setPhoto((await c.api('GET', `/api/hr/leaves/${l.id}/photo`)).photo)}>📎 note</button> : null}<small className="block text-muted-foreground">{l.via === 'worker' ? 'asked on the check-in page' : 'entered by a manager'}</small></td>
-                    <td className="p-2">{annual - annualTaken(c.leaves, l.staff_id, year)}</td>
+                    <td className={cn('p-2', (left(l.staff_id) ?? 0) < 0 && 'font-bold text-destructive')}>{left(l.staff_id) ?? 'Not set'}</td>
                     <td className="p-2"><Badge variant={l.status === 'approved' ? 'default' : 'outline'}>{l.status}</Badge>{l.decided_by && <small className="block text-muted-foreground">{l.decided_by}</small>}</td>
                     <td className="p-2 whitespace-nowrap">{c.p('leave.approve') && l.status === 'pending' && <><Button size="sm" onClick={() => void decide(l, 'approved')}>✔ Approve</Button> <Button size="sm" variant="outline" onClick={() => void decide(l, 'rejected')}>✖ Refuse</Button></>}
                         {c.p('leave.approve') && l.status === 'approved' && <Button size="sm" variant="ghost" onClick={() => void decide(l, 'cancelled')}>Cancel</Button>}</td></tr>)])}</tbody>
@@ -479,6 +480,7 @@ function Leave(c: Ctx) {
                 <div className="grid grid-cols-2 gap-2"><Input type="date" value={add.from_day} onChange={e => setAdd({ ...add, from_day: e.target.value })} /><Input type="date" value={add.to_day} onChange={e => setAdd({ ...add, to_day: e.target.value })} /></div>
                 <Input placeholder="Reason" value={add.reason ?? ''} onChange={e => setAdd({ ...add, reason: e.target.value })} />
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!add.approved} onChange={e => setAdd({ ...add, approved: e.target.checked })} />Approved</label>
+                {add.type === 'annual' && add.staff_id ? <p className="text-sm text-muted-foreground">{left(add.staff_id) == null ? 'Annual leave days are not set for this person.' : `Annual leave left this year: ${left(add.staff_id)} of ${person(add.staff_id)?.leave_days} days.`}</p> : null}
                 {add.err && <p className="text-sm text-destructive">{add.err}</p>}
                 <Button onClick={async () => { try { await c.api('POST', '/api/hr/leaves', { site: c.siteId, ...add }); setAdd(null); await c.reload(); } catch (e: any) { setAdd({ ...add, err: e.message }); } }}>Save</Button></DialogContent></Dialog>}
             {photo && <Dialog open onOpenChange={() => setPhoto(null)}><DialogContent><img src={photo} alt="Note" className="w-full rounded-xl" /></DialogContent></Dialog>}
@@ -671,14 +673,14 @@ function Access(c: Ctx) {
 /* ------------------------------ settings and the public link ------------------------------ */
 function Settings(c: Ctx) {
     const s = c.D.settings;
-    const [f, setF] = useState<Row>({ lat: s.geo.lat ?? '', lng: s.geo.lng ?? '', radius: s.geo.radius ?? 200, code: s.geo.code ?? '', faceMax: s.faceMax, annualDays: s.annualDays, otRate: s.otRate, depts: (s.depts || []).join('\n'), lang: s.lang || 'bn', roomDepts: s.roomDepts || ['Housekeeping'], bioNudge: s.bioNudge !== false, graceMin: s.graceMin ?? 10, dupMin: s.dupMin ?? 15, requestDepts: s.requestDepts || ['Housekeeping'], mail: { on: false, checkin: true, checkout: true, absent: true, leave: true, task: true, iqama: true, absentAfter: 120, ...(s.mail || {}), cc: (s.mail?.cc || []).join('\n') } }), [msg, setMsg] = useState('');
+    const [f, setF] = useState<Row>({ lat: s.geo.lat ?? '', lng: s.geo.lng ?? '', radius: s.geo.radius ?? 200, code: s.geo.code ?? '', faceMax: s.faceMax, otRate: s.otRate, depts: (s.depts || []).join('\n'), lang: s.lang || 'bn', roomDepts: s.roomDepts || ['Housekeeping'], bioNudge: s.bioNudge !== false, graceMin: s.graceMin ?? 10, dupMin: s.dupMin ?? 15, requestDepts: s.requestDepts || ['Housekeeping'], mail: { on: false, checkin: true, checkout: true, absent: true, leave: true, task: true, iqama: true, absentAfter: 120, ...(s.mail || {}), cc: (s.mail?.cc || []).join('\n') } }), [msg, setMsg] = useState('');
     const [testTo, setTestTo] = useState(''), [testMsg, setTestMsg] = useState(''), [mails, setMails] = useState<Row[] | null>(null);
     const mailOut = () => ({ ...f.mail, cc: String(f.mail.cc || '').split(/[\s,;]+/).map((x: string) => x.trim()).filter(Boolean) });
     const setMail = (k: string, v: unknown) => setF({ ...f, mail: { ...f.mail, [k]: v } });
     const sendTest = async () => { setTestMsg('Sending…'); try { await c.api('POST', '/api/hr/mail-test', { site: c.siteId, to: testTo }); setTestMsg('✅ Sent — check the inbox (and spam).'); } catch (e: any) { setTestMsg('❌ ' + e.message); } };
     const loadMails = async () => { try { setMails((await c.api('GET', `/api/hr/mail-log?site=${c.siteId}`)).mails); } catch (e: any) { setTestMsg(e.message); } };
     const deptList = String(f.depts || '').split('\n').map((x: string) => x.trim()).filter(Boolean);
-    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, faceMax: f.faceMax, annualDays: f.annualDays, otRate: f.otRate, depts: deptList, lang: f.lang, roomDepts: f.roomDepts, bioNudge: f.bioNudge, graceMin: f.graceMin, dupMin: f.dupMin, requestDepts: f.requestDepts, mail: mailOut() })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
+    const save = async () => { try { c.setD({ ...c.D, ...(await c.api('PUT', '/api/hr/settings', { site: c.siteId, faceMax: f.faceMax, otRate: f.otRate, depts: deptList, lang: f.lang, roomDepts: f.roomDepts, bioNudge: f.bioNudge, graceMin: f.graceMin, dupMin: f.dupMin, requestDepts: f.requestDepts, mail: mailOut() })) }); setMsg('Saved.'); } catch (e: any) { setMsg(e.message); } };
     const missing = [...new Set(c.all.filter(x => x.active).map(deptOf).filter(d => d && !deptList.some(o => o.toLowerCase() === d.toLowerCase())))];
     return (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -687,9 +689,8 @@ function Settings(c: Ctx) {
                 <label className="grid gap-1 text-xs font-semibold">Punching machine: a repeat punch within this many minutes is not counted (double scans)<Input type="number" min={0} max={240} value={f.dupMin} onChange={e => setF({ ...f, dupMin: Number(e.target.value) })} /></label>
                 <p className="text-xs text-muted-foreground">IN or OUT is worked out from each person's working hours: a punch in the first half of their From – To is an IN, in the second half an OUT. After changing hours or this window, press “🧮 Work out in / out again” on the machine below.</p>
                 <label className="grid gap-1 text-xs font-semibold">Late after (minutes past the From time)<Input type="number" min={0} max={120} value={f.graceMin} onChange={e => setF({ ...f, graceMin: Number(e.target.value) })} /></label>
-                <div className="grid grid-cols-2 gap-2"><label className="grid gap-1 text-xs font-semibold">Annual leave days a year<Input type="number" value={f.annualDays} onChange={e => setF({ ...f, annualDays: Number(e.target.value) })} /></label>
-                    <label className="grid gap-1 text-xs font-semibold">Overtime pay rate (× hourly)<Input type="number" step={0.25} value={f.otRate} onChange={e => setF({ ...f, otRate: Number(e.target.value) })} /></label></div>
-                <p className="text-xs text-muted-foreground">Saudi Labour Law: at least 21 days' annual leave (30 after 5 years), overtime paid at the hourly wage plus 50% (×1.5), normally up to 8 hours a day / 48 a week.</p>
+                <div className="grid gap-2"><label className="grid gap-1 text-xs font-semibold">Overtime pay rate (× hourly)<Input type="number" step={0.25} value={f.otRate} onChange={e => setF({ ...f, otRate: Number(e.target.value) })} /></label></div>
+                <p className="text-xs text-muted-foreground">Saudi Labour Law: at least 21 days' annual leave (30 after 5 years; set in each person's profile), overtime paid at the hourly wage plus 50% (×1.5), normally up to 8 hours a day / 48 a week.</p>
                 <h2 className="mt-2 font-bold">🗣️ Staff page &amp; app</h2>
                 <label className="grid gap-1 text-xs font-semibold">Language of the check-in page / app (a person can choose their own)<select className={sel} value={f.lang} disabled={!c.p('settings')} onChange={e => setF({ ...f, lang: e.target.value })}>
                     <option value="bn">বাংলা Bengali (with English)</option><option value="en">English</option><option value="ur">اردو Urdu (with English)</option><option value="ar">العربية Arabic (with English)</option></select></label>

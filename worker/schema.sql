@@ -525,7 +525,7 @@ CREATE TABLE IF NOT EXISTS arrival_sheets (
 CREATE TABLE IF NOT EXISTS hr_staff (
     id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, name_local TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', emp_no TEXT NOT NULL DEFAULT '',
     role_id INTEGER, dept TEXT NOT NULL DEFAULT '', photo TEXT NOT NULL DEFAULT '', face TEXT, pin_hash TEXT, wage REAL NOT NULL DEFAULT 0, shift_id INTEGER,
-    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT, sub_dept TEXT, name_ar TEXT, week_hours TEXT
+    active INTEGER NOT NULL DEFAULT 1, deleted INTEGER NOT NULL DEFAULT 0, joined_on TEXT, nationality TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, device_pin TEXT, face_photos TEXT, email TEXT, iqama_no TEXT, iqama_expiry TEXT, iqama_photo TEXT, entry_date TEXT, exit_date TEXT, lang TEXT, bio_at TEXT, work_start TEXT, work_end TEXT, off_days TEXT, sub_dept TEXT, name_ar TEXT, week_hours TEXT, leave_days INTEGER
 );
 CREATE INDEX IF NOT EXISTS hr_staff_site ON hr_staff(site, pin_hash);
 CREATE TABLE IF NOT EXISTS hr_shifts (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, name TEXT NOT NULL, start TEXT NOT NULL, "end" TEXT NOT NULL, break_min INTEGER NOT NULL DEFAULT 0, grace_min INTEGER NOT NULL DEFAULT 10, days TEXT NOT NULL DEFAULT '[]', color TEXT NOT NULL DEFAULT '#2563eb');
@@ -635,6 +635,14 @@ CREATE TABLE IF NOT EXISTS vehicle_drivers (id INTEGER PRIMARY KEY AUTOINCREMENT
     active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, UNIQUE (site, name));
 CREATE TABLE IF NOT EXISTS vehicle_trips (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('arr', 'dep')), sh TEXT NOT NULL,
     day TEXT NOT NULL, driver_id INTEGER, vehicle TEXT NOT NULL DEFAULT '', terminal TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', ref INTEGER, note TEXT NOT NULL DEFAULT '',
-    info TEXT, updated_at TEXT NOT NULL, updated_by TEXT, deleted INTEGER NOT NULL DEFAULT 0, time TEXT NOT NULL DEFAULT '', UNIQUE (site, kind, sh));
+    info TEXT, updated_at TEXT NOT NULL, updated_by TEXT, deleted INTEGER NOT NULL DEFAULT 0, time TEXT NOT NULL DEFAULT '', payment TEXT NOT NULL DEFAULT '', UNIQUE (site, kind, sh));
 CREATE INDEX IF NOT EXISTS vehicle_trips_day ON vehicle_trips (site, day);
 CREATE INDEX IF NOT EXISTS vehicle_trips_driver ON vehicle_trips (driver_id, day);
+
+-- 2026-12-24: Groups & meals → Store requisition. The menu comes from the Menu planner (menu_days); the kitchen's recipes turn it into each meal's items.
+-- kitchen_recipes: one recipe book for both sites. items = JSON [{n: item, u: unit, q: quantity PER THAAL}]; est = 1: estimated for a thaal of 8 with
+-- about seven dishes, no desk has changed it yet. basis = the number of thaals the quantities are typed for. aka = other names of the dish on the menus, one per line.
+CREATE TABLE IF NOT EXISTS kitchen_recipes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, aka TEXT NOT NULL DEFAULT '', items TEXT NOT NULL DEFAULT '[]',
+    basis REAL NOT NULL DEFAULT 10, est INTEGER NOT NULL DEFAULT 0, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL, updated_by TEXT);
+-- what the desks change on a day's sheet: JSON {section: {count, menu, qty: {item: text}, extra: [{n, q}]}}
+CREATE TABLE IF NOT EXISTS store_requisitions (site TEXT NOT NULL, day TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}', updated_at TEXT NOT NULL, updated_by TEXT, PRIMARY KEY (site, day));

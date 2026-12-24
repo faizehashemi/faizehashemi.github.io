@@ -12,6 +12,7 @@ import { useRoza } from '../roza/useRoza';
 import { Week, norm, type Hij, type Lib, type Row, type Thals } from './days';
 import { Editor, Files, ImportDialog, type Import } from './dialogs';
 import { readWorkbook } from './files';
+import { bookOf, sectionsOf, sheetHtml, type DayData, type Recipe } from '../store-requisition/requisition';
 import { Past } from './Past';
 import { MEALS, addDays, dateOf, isEmpty, lines, pastDates, readMenus, seasonOfFile, spansOf, weekStart, type MenuDay, type ReadDay, type Season } from './planner';
 
@@ -44,6 +45,17 @@ export default function MenuPlannerPage() {
         const opts = { ...meals.MEAL_DEFAULTS, incChildren: siteId === 'medina', roza: rozaQ.data?.counts ?? {} }, seen = new Map<string, Thals | null>();
         return (day: string) => { if (!seen.has(day)) seen.set(day, meals.mealThalsFor(slips.data, day, opts)); return seen.get(day)!; };
     }, [meals, slips.data, rozaQ.data, siteId]);
+    /** the day's store requisition, straight to the printer: the menu of the day, the recipes and the thaals (or what a desk wrote on the sheet) */
+    async function printIngredients(day: string) {
+        const w = window.open('', '_blank'); if (!w) { toast.error('The browser blocked the print page. Allow pop-ups for the PMS.'); return; }   // opened in the click itself, else it is blocked
+        w.document.write('<title>Store requisition</title><p style="font-family:Arial">Preparing the ingredients.</p>');
+        try {
+            const [d, r] = await Promise.all([guard(cloud.request('GET', `/api/kitchen/requisition?site=${siteId}&day=${day}`)) as Promise<DayData>, qc.fetchQuery({ queryKey: ['kitchen-recipes'], staleTime: 60_000, queryFn: async () => ((await guard(cloud.request('GET', '/api/kitchen/recipes'))) as any).recipes as Recipe[] })]);
+            const secs = sectionsOf(d, bookOf(r), pms?.(day)), none = MEALS.filter(m => secs[m].menu && !secs[m].count);
+            if (none.length) throw new Error(`There is no thaal count for ${none.join(', ')} yet. Open Ingredients of this day and write it.`);
+            w.document.open(); w.document.write(sheetHtml({ day, year: H!.toHijri(dateOf(day)).year, secs })); w.document.close();
+        } catch (e: any) { w.close(); toast.error(e?.message || String(e)); }
+    }
     const lib = useMemo<Lib | null>(() => (H ? { H, miqaats, spans: spansOf(seasons.data ?? [], H), roza: new Set((rozaQ.data?.days ?? []).map(x => x.date)), pms } : null), [H, miqaats, seasons.data, rozaQ.data, pms]);
     const by = useMemo(() => new Map((q.data ?? []).map(r => [r.day, r])), [q.data]);
     const refresh = () => { void qc.invalidateQueries({ queryKey: ['menus'] }); window.dispatchEvent(new Event('pms:menu-saved')); };
@@ -120,7 +132,7 @@ export default function MenuPlannerPage() {
             {q.error && <p role="alert" className="font-semibold text-destructive">{(q.error as Error).message}</p>}
             {tab === 'past' ? <Past lib={lib} siteId={siteId} today={today} onEdit={canEdit ? setEdit : undefined} /> : <>
                 <Button variant="outline" className="justify-self-center" onClick={() => setBefore(n => n + 4)}><ChevronUp className="size-4" />Show 4 earlier weeks</Button>
-                {weeks.map(w => <Week key={w} id={`week-${w}`} week={w} name={weekName(w)} lib={lib} by={q.data ? by : null} today={today} siteId={siteId} fetchPast={fetchPast} onEdit={canEdit ? setEdit : undefined}
+                {weeks.map(w => <Week key={w} id={`week-${w}`} week={w} name={weekName(w)} lib={lib} by={q.data ? by : null} today={today} siteId={siteId} fetchPast={fetchPast} onEdit={canEdit ? setEdit : undefined} onPrint={cloud.canOpen('store-requisition') ? d => void printIngredients(d) : undefined}
                     tools={canEdit && addDays(w, 6) >= today && <><Button size="sm" variant="outline" disabled={!!busy} onClick={() => void fill(w, 'year')}><History className="size-4" />Fill empty days from past years</Button><Button size="sm" variant="outline" disabled={!!busy} onClick={() => void fill(w, 'week')}><Copy className="size-4" />From the week before</Button></>} />)}
                 <Button variant="outline" className="justify-self-center" onClick={() => setAfter(n => n + 4)}><ChevronDown className="size-4" />Show 4 later weeks</Button>
             </>}

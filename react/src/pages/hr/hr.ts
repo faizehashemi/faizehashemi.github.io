@@ -74,6 +74,8 @@ export const STATUS: Record<DayLine['status'], [string, string]> = {
     present: ['Present', 'bg-emerald-100 text-emerald-900'], working: ['At work', 'bg-emerald-100 text-emerald-900'], late: ['Late', 'bg-amber-100 text-amber-900'],
     absent: ['Absent', 'bg-red-100 text-red-900'], leave: ['On leave', 'bg-sky-100 text-sky-900'], off: ['Day off', 'bg-muted text-muted-foreground'], upcoming: ['Not yet', 'bg-muted text-muted-foreground'],
 };
+/** Annual leave days still left of the person's own yearly days (set in the profile); null while none are set */
+export const annualLeft = (leaves: Row[], s: Row | undefined, year: string): number | null => (s?.leave_days == null ? null : s.leave_days - annualTaken(leaves, s.id, year));
 /** Annual leave taken in a year (approved days), for the balance */
 export const annualTaken = (leaves: Row[], staffId: number, year: string) => leaves.filter(l => l.staff_id === staffId && l.type === 'annual' && l.status === 'approved' && l.from_day.startsWith(year)).reduce((n, l) => n + l.days, 0);
 export const FLAG: Record<string, string> = { 'shared-phone': '📱 same phone as someone else today', 'low-accuracy': '📍 weak location', manual: '✍️ entered by a manager',

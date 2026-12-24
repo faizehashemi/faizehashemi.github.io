@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, FileSpreadsheet, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { SkLines } from '@/components/Skeleton';
@@ -6,8 +7,12 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { useCore, useGuard } from '@/pms/PmsContext';
+import { RecipeDialog, type Draft as RecipeDraft } from '../store-requisition/Recipes';
+import { bookOf, type Recipe } from '../store-requisition/requisition';
+import { DishBox } from './DishBox';
+import { indexOf } from './dishes';
 import { COLS, DateCell, Meals, PastList, hijriOf, long, pastOf, usePast, weekday, type FetchPast, type Lib, type Row } from './days';
 import { menusPdf, menusXlsx, type Info } from './files';
 import { fmt, totalOf } from './nutrition';
@@ -23,6 +28,10 @@ const SeasonSelect = ({ value, onChange }: { value: string; onChange: (s: Season
 type Draft = MenuDay & { season: string };
 export function Editor({ day, lib, siteId, site, fetchPast, put, onClose, cardHref }: { day: string; lib: Lib; siteId: string; site: string; fetchPast: FetchPast; put: (m: Draft) => Promise<void>; onClose: () => void; cardHref: string }) {
     const [m, setM] = useState<Draft | null>(null), [first, setFirst] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [copy, setCopy] = useState('');
+    // the recipe book: the dishes suggested while typing, and which dishes are new
+    const { cloud } = useCore() as any, guard = useGuard(), qc = useQueryClient(), [recipe, setRecipe] = useState<RecipeDraft | null>(null);
+    const rq = useQuery({ queryKey: ['kitchen-recipes'], staleTime: 60_000, queryFn: async () => ((await guard(cloud.request('GET', '/api/kitchen/recipes'))) as any).recipes as Recipe[] });
+    const book = useMemo(() => (rq.data ? bookOf(rq.data) : null), [rq.data]), index = useMemo(() => (book ? indexOf(book) : []), [book]);
     const past = usePast([day], lib, fetchPast), L = mealLabels(lib.H.toHijri(dateOf(day)).month), old = pastOf(day, past.data ?? [], lib, siteId);
     useEffect(() => {
         void fetchPast([day]).then(r => { const x = r.find(q => q.site === siteId), v: Draft = { day, breakfast: x?.breakfast ?? '', lunch: x?.lunch ?? '', dinner: x?.dinner ?? '', tea: x?.tea ?? '', counts: x?.counts ?? {}, season: x?.season || '' }; setM(v); setFirst(v); }).catch(e => { say(e); onClose(); });
@@ -44,11 +53,11 @@ export function Editor({ day, lib, siteId, site, fetchPast, put, onClose, cardHr
     const openCard = () => { try { sessionStorage.setItem('pms_menu_card_day', day); } catch { /* the card opens on its own day */ } location.href = cardHref; };
     return (
         <Dialog open onOpenChange={o => { if (!o) close(); }}>
-            <DialogContent className="max-h-[94vh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-[min(1200px,96vw)]">
-                <DialogHeader><DialogTitle>{weekday(day)}, {long(day)}</DialogTitle><DialogDescription>{site}. One dish per line.</DialogDescription></DialogHeader>
+            <DialogContent className="max-h-[94vh] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-[min(1200px,96vw)]" onEscapeKeyDown={e => { if (document.querySelector('[data-dish-list]')) e.preventDefault(); }}>
+                <DialogHeader><DialogTitle>{weekday(day)}, {long(day)}</DialogTitle><DialogDescription>{site}. One dish per line. The dishes of the recipe book are suggested while you type.</DialogDescription></DialogHeader>
                 {!m ? <SkLines rows={8} /> : <div className="grid content-start gap-4 overflow-y-auto pr-1">
                     <DateCell day={day} lib={lib} />
-                    <div className="grid gap-3 md:grid-cols-3">{MEALS.map(k => <label key={k} className="grid content-start gap-1 text-sm font-semibold">{L[k]}<Textarea rows={9} maxLength={2000} className="min-h-44 font-normal" spellCheck={false} value={m[k]} onChange={e => setM({ ...m, [k]: e.target.value })} /><Kcal text={m[k]} /></label>)}</div>
+                    <div className="grid gap-3 md:grid-cols-3">{MEALS.map(k => <div key={k} className="grid min-w-0 content-start gap-1 text-sm"><span className="font-semibold">{L[k]}</span><DishBox label={L[k]} value={m[k]} onChange={v => setM(o => o && { ...o, [k]: v })} book={book} index={index} onRecipe={(name, ai) => setRecipe({ name, ai })} /><Kcal text={m[k]} /></div>)}</div>
                     <div className="flex flex-wrap items-end gap-3">
                         <label className="grid gap-1 text-sm font-semibold">Tea<Input className="w-52 font-normal" maxLength={100} value={m.tea} onChange={e => setM({ ...m, tea: e.target.value })} /></label>
                         <label className="grid gap-1 text-sm font-semibold">Menu for<SeasonSelect value={m.season} onChange={season => setM({ ...m, season })} /></label>
@@ -61,6 +70,8 @@ export function Editor({ day, lib, siteId, site, fetchPast, put, onClose, cardHr
                 <div className="flex flex-wrap justify-end gap-2 border-t pt-3"><Button variant="outline" onClick={close}>Cancel</Button>
                     {cardHref && <Button variant="outline" disabled={busy || !m || isEmpty(m)} onClick={() => void save(openCard)}>{dirty ? 'Save and open Menu Card' : 'Open Menu Card'}</Button>}
                     <Button disabled={busy || !dirty} onClick={() => void save()}>Save</Button></div>
+                {recipe && <RecipeDialog key={recipe.name} draft={recipe} book={book ?? bookOf([])} canEdit onClose={() => setRecipe(null)} onDeleted={() => {}}
+                    onSaved={r => qc.setQueryData<Recipe[]>(['kitchen-recipes'], l => [...(l ?? []).filter(x => x.id !== r.id), r].sort((a, b) => a.name.localeCompare(b.name)))} />}
             </DialogContent>
         </Dialog>);
 }
