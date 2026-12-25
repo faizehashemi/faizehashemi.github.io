@@ -19,10 +19,16 @@ describe('store requisition', () => {
     it.each([
         ['lunch', 'Chicken Patiyala, Roti\nDal Fry, Rice\nMoong Dahi Salad', 44, { RICE: 16, 'TOOR DAL': 5, 'MASOOR DAL': 2 }], ['lunch', 'Mix Veg, Roti\nDal Gosht\nVatana Rice\nGreen Salad', 51, { MUTTON: 16, RICE: 18, 'TOOR DAL': 5 }],
         ['lunch', 'Keema Bateta, Roti\nAkhkha Masoor\nButter Rice\nMacaroni Salad', 37, { KEEMA: 15, RICE: 13, 'AKHKHA MASOOR': 5 }], ['lunch', 'Khichdo, Naan\nSooji Halwa', 43, { MUTTON: 20, 'GEHU (WHEAT)': 8.5, 'RAVA / SUJI': 2.5 }],
-        ['dinner', 'Chicken Halwan, Naan\nMutton Biryani\nClear Soup', 53, { MUTTON: 25, RICE: 19, MAIDA: 20 }], ['dinner', 'Al Baik\nTuwer Pulau\nPalidu', 58, { MUTTON: 12, RICE: 14, 'TOOR DAL': 3 }], ['dinner', 'Sev Pyaz Tarkari\nKhichdi, Khurdi', 55, { RICE: 13, 'MASOOR DAL': 2 }],
+        ['dinner', 'Chicken Halwan, Naan\nMutton Biryani\nClear Soup', 53, { MUTTON: 25, RICE: 19, MAIDA: 20 }], ['dinner', 'Al Baik\nTuwer Pulau\nPalidu', 58, { MUTTON: 12, RICE: 14, 'TOOR DAL': 3 }], ['dinner', 'Sev Pyaz Tarkari\nKhichdi, Khurdi', 55, { RICE: 13, 'MASOOR DAL': 1.4 }],
     ] as const)('agrees with the kitchen for %s: %s', (sec, menu, n, want) => {
         const l = linesOf(sec, dishesOf(bookOf([]), menu), n), kg = (row: string) => { const t = l.find(x => x.row === row)?.auto ?? ''; return parseFloat(t) / (/ g$/.test(t) ? 1000 : 1); };
         for (const [row, w] of Object.entries(want)) { expect(kg(row) / w, `${row} ${kg(row)} for ${w}`).toBeGreaterThan(0.75); expect(kg(row) / w, `${row} ${kg(row)} for ${w}`).toBeLessThan(1.25); }
+    });
+    it('gives the sheet of 25 December 2026 as the store department corrected it', () => {
+        const of = (sec: 'lunch' | 'dinner', menu: string, n: number) => Object.fromEntries(linesOf(sec, dishesOf(bookOf([]), menu), n).map(l => [l.row, l.auto]));
+        expect(of('lunch', 'Aaloo Gosht, Roti\nButter Rice', 58)).toMatchObject({ MUTTON: '31 kg', POTATO: '10.5 kg' });
+        expect(of('dinner', 'American Chop suey\nChicken Methi Malae , Roti\nKhichdi , Bhajiya Kadi', 73)).toMatchObject({ CHICKEN: '34 kg', 'BORN LESS CHICKEN': '24 kg', 'MASOOR DAL': '1.8 kg', DAHI: '21 kg', 'BEANS (PHANSI)': '5.5 kg', 'GAJAR (CARROT)': '8.9 kg', 'KASURI METHI': '900 g', 'COOKING CREAM': '5 ltr', NOODLES: '15 kg' });
+        expect(q('Chicken Methi Maleedo', 'Cooking cream')).toBeUndefined(); expect(q('Kheema Methi', 'Mutton kheema')).toBe(0.42);
     });
     it('finds dishes by their many spellings and does not mix them up', () => {
         expect(est('Mix Veg').course).toBe('t'); expect(est('Mix Veg Pulav').course).toBe('r'); expect(est('Chicken Halwan').course).toBe('k'); expect(est('Doodi no Halwo').course).toBe('m'); expect(est('Chocolate Ice Cream').items[0].n).toBe('Ice cream');

@@ -14,7 +14,7 @@ import { useSlips } from '@/hooks/useSlips';
 import { usePrefs } from '@/hooks/usePrefs';
 import { useCore, useDb, useLoadCore, useNav, useSite } from '@/pms/PmsContext';
 import { RoomChanges } from './RoomChanges';
-import { assignedCount, computeWindow, countsOf, fmtDT, groupName, guests, leaderName, legOf, luggageAt, luggageIndex, num, parseDT, partSum, partsOf, paxOrder, plusOneDay, printTableHtml, roomsFromSlip, splitExcl, toCSV, ymd, type Row } from './checkins';
+import { assignedCount, computeWindow, countsOf, fmtDT, fromMadina, groupName, guests, leaderName, legOf, luggageAt, luggageIndex, madinaStay, num, parseDT, partSum, partsOf, paxOrder, plusOneDay, printTableHtml, roomsFromSlip, splitExcl, toCSV, tripsToMakkah, ymd, type CityTrip, type Row } from './checkins';
 
 // Check-ins & Check-outs (Front desk): filter by one day or a date/time range; the results are read-only and come from the shared PMS data. Each table has a
 // totals row, optional columns (Settings → Check-ins page), CSV, Print table, Print slips and GL copy; Check-ins also carry the Check in flag (a signal for the
@@ -123,6 +123,23 @@ export default function CheckinsPage() {
         });
         return () => { off = true; };
     }, [outCol, libs, inDays]);   // eslint-disable-line react-hooks/exhaustive-deps
+    // Makkah check-ins: how each group comes from Madina — its trip on Madina's Transport day (that day or the day before), read again with every slips refresh
+    const [mdTrips, setMdTrips] = useState<CityTrip[] | 'failed' | null>(null);
+    useEffect(() => {
+        if (siteId !== 'makkah' || !libs || !inDays) return;
+        let off = false;
+        void Promise.all(inDays.split(',').map(d => libs.transport.loadDay('medina', d).then((x: any) => x.rows || []))).then(
+            lists => { if (!off) setMdTrips(tripsToMakkah(lists, libs.transport.resolve, ums.baseSh)); },
+            () => { if (!off) setMdTrips(p => (Array.isArray(p) ? p : 'failed')); });   // keep what was loaded when a refresh fails
+        return () => { off = true; };
+    }, [siteId, libs, inDays, slips.dataUpdatedAt]);   // eslint-disable-line react-hooks/exhaustive-deps
+    const madinaCell = (r: Row) => {
+        if (!libs || !mdTrips) return null;
+        const how = fromMadina(r, Array.isArray(mdTrips) ? mdTrips : [], madinaStay(r, other, ums.baseSh), ums.baseSh, libs.mode.tripMode);
+        if (how.length) return how.map((h, i) => <span key={i} className="block"><b>{h.mode}</b><span className="block text-xs text-muted-foreground">{h.detail}</span></span>);
+        if (leg(r).from !== 'medina') return '-';
+        return <span className="text-muted-foreground">{mdTrips === 'failed' ? 'transport list not loaded' : 'mode not known'}</span>;
+    };
     const arrTripOf = (r: Row) => { const k = ums.baseSh(r.sh_no), d = String(r.checkin_date || ''); return arrTrips.get(`${d}|${k}`) || arrTrips.get(`${dayBefore(d)}|${k}`); };
     const arriveOf = (r: Row): { mode: string; detail: string } => {
         if (!libs) return { mode: '', detail: '' };
@@ -209,14 +226,15 @@ export default function CheckinsPage() {
         const rows = rowsOf(kind), hidden = hiddenCols(kind);
         const cols = colsFor(siteId).filter(c => !hidden.includes(c.id));
         const showOther = !hidden.includes('other'), showSlip = !hidden.includes('slip') && may.slip;
-        const lastOut = outCol;   // Madina: on Check-ins the check-out with its transport; on Check-outs (the date is the row's own) the transport only
+        const fromMd = siteId === 'makkah' && kind === 'in';   // Makkah check-ins: how the group comes from Madina
+        const lastOut = outCol || fromMd;   // Madina: on Check-ins the check-out with its transport; on Check-outs (the date is the row's own) the transport only
         // Madina check-ins: the Check-out & transport column sits right after Group (before Group Leader); with Group hidden, where it would be
         const outAt = !lastOut ? -1 : (() => { const g = cols.findIndex(c => c.id === 'group'); if (g >= 0) return g + 1; const l = cols.findIndex(c => c.id === 'leader'); return l >= 0 ? l : 0; })();
-        const outCell = (r: Row, co: Date | null) => (() => { const t = tripOf(r), lm = leaveOf(r); return <TableCell className="whitespace-nowrap">{kind === 'in' && fmtDT(co)}<span className={cn(kind === 'in' ? 'block text-xs' : 'text-sm')}>{lm.mode ? <b>{lm.mode}</b> : <span className="text-muted-foreground">mode not known</span>}{t ? <span className="text-muted-foreground"> · {(!/ZIYARAT/i.test(String(t.route || '')) && String(r.to_place || '').trim()) ? String(r.to_place).trim().toUpperCase() : String(t.route || '').split('-').slice(1).join('-')}{t.at ? ` ${String(t.at).slice(11, 16)}` : ''}{t.bus != null && t.bus !== '' ? ` · ${libs?.transport.vehicleNo(t.bus, t.vehicle, t.vehicle_label)}` : ''}</span> : lm.src && <span className="text-muted-foreground"> · {lm.src === 'ums' ? 'UMS' : 'slip'}</span>}</span></TableCell>; })();
+        const outCell = (r: Row, co: Date | null) => fromMd ? <TableCell className="whitespace-nowrap">{madinaCell(r)}</TableCell> : (() => { const t = tripOf(r), lm = leaveOf(r); return <TableCell className="whitespace-nowrap">{kind === 'in' && fmtDT(co)}<span className={cn(kind === 'in' ? 'block text-xs' : 'text-sm')}>{lm.mode ? <b>{lm.mode}</b> : <span className="text-muted-foreground">mode not known</span>}{t ? <span className="text-muted-foreground"> · {(!/ZIYARAT/i.test(String(t.route || '')) && String(r.to_place || '').trim()) ? String(r.to_place).trim().toUpperCase() : String(t.route || '').split('-').slice(1).join('-')}{t.at ? ` ${String(t.at).slice(11, 16)}` : ''}{t.bus != null && t.bus !== '' ? ` · ${libs?.transport.vehicleNo(t.bus, t.vehicle, t.vehicle_label)}` : ''}</span> : lm.src && <span className="text-muted-foreground"> · {lm.src === 'ums' ? 'UMS' : 'slip'}</span>}</span></TableCell>; })();
         const withOut = (cells: React.ReactNode[], out: React.ReactNode) => (outAt < 0 ? cells : [...cells.slice(0, outAt), out, ...cells.slice(outAt)]);
         const n = 1 + (showFl ? 1 : 0) + cols.length + (showOther ? 1 : 0) + (showSlip ? 1 : 0) + (kind === 'in' ? 1 : 0) + (lastOut ? 1 : 0);
         const head = (
-            <TableRow><TableHead>{kind === 'in' ? 'Check-in' : 'Check-out'}</TableHead>{showFl && <TableHead>Flight</TableHead>}{withOut(cols.map(c => <TableHead key={c.id} className={cn(c.right && 'text-right')}>{c.label}</TableHead>), <TableHead key="out" className="whitespace-nowrap">{kind === 'in' ? <>Check-out &amp; transport</> : 'Transport'}</TableHead>)}{showOther && <TableHead className="whitespace-nowrap">{kind === 'in' ? 'Check-out' : 'Check-in'}</TableHead>}{showSlip && <TableHead>Slip</TableHead>}{kind === 'in' && showStatus && <TableHead>Status</TableHead>}</TableRow>
+            <TableRow><TableHead>{kind === 'in' ? 'Check-in' : 'Check-out'}</TableHead>{showFl && <TableHead>Flight</TableHead>}{withOut(cols.map(c => <TableHead key={c.id} className={cn(c.right && 'text-right')}>{c.label}</TableHead>), <TableHead key="out" className="whitespace-nowrap">{fromMd ? 'Transport from Madina' : kind === 'in' ? <>Check-out &amp; transport</> : 'Transport'}</TableHead>)}{showOther && <TableHead className="whitespace-nowrap">{kind === 'in' ? 'Check-out' : 'Check-in'}</TableHead>}{showSlip && <TableHead>Slip</TableHead>}{kind === 'in' && showStatus && <TableHead>Status</TableHead>}</TableRow>
         );
         const tot = (list: Row[], label: string, cls: string) => {
             const k = countsOf(list), v: Record<string, number> = { as: k.as, t: k.t, g: k.g, l: k.l, c: k.c, i: k.i };

@@ -112,6 +112,9 @@ kbd{ font:10px/1 ui-monospace,Consolas,monospace; color:var(--muted); border:1px
 .srch{ border:1px solid var(--edge); background:#fff; border-radius:4px; width:34px; height:34px; display:inline-grid; place-items:center; font-size:14px }
 .srch.ai{ background:linear-gradient(135deg, #fff6dc, #fff); border-color:var(--gold) }
 .srch:hover{ background:#fbf1d8 }
+.reqacc{ border:1px solid var(--gold); background:#fff; color:#7a5b13; border-radius:4px; height:34px; padding:0 12px; font-size:12.5px; font-weight:650; white-space:nowrap }
+.reqacc:hover{ background:#fbf1d8 }
+.reqn{ display:inline-block; min-width:18px; margin-left:6px; padding:0 5px; border-radius:3px; background:#a12a2a; color:#fff; font-size:11.5px; line-height:18px; text-align:center }
 
 /* left sidebar */
 .side{ display:none }
@@ -153,6 +156,8 @@ a.sd-solo:hover{ background:#fbf1d8 } a.sd-solo[aria-current="page"]{ background
 .qs-empty{ padding:14px; color:var(--muted) }
 .qs-hint{ padding:6px 12px; font-size:11px; color:var(--muted); border-top:1px solid var(--edge) }
 
+@media (max-width:1460px){ .bar{ gap:10px } .cat{ padding:8px 7px } .tools{ gap:6px } .reqacc, .desk{ padding-left:9px; padding-right:9px } .brand{ letter-spacing:.1em } }
+.brand, .tools{ flex:none } .cats{ flex-wrap:wrap; min-width:0 }   /* a narrow laptop: the menu takes a second line, nothing runs off the screen */
 @media (max-width:1180px){ .sync #syncText{ display:none } .cat{ padding:8px 9px } }
 @media (max-width:900px){
   .bar{ gap:8px; padding:6px 10px; min-height:52px }
@@ -166,6 +171,7 @@ a.sd-solo:hover{ background:#fbf1d8 } a.sd-solo[aria-current="page"]{ background
   :host([data-layout="side"]) .side{ display:none }
   .quick{ padding:6px 10px }
   .tools{ gap:6px }
+  .reqacc{ padding:0 8px; font-size:12px }
   .sync #syncText{ display:none }
 }
 @media (max-width:420px){ .bar .brand .b1{ display:none } }

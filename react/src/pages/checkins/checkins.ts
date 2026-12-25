@@ -183,6 +183,51 @@ export function luggageAt(idx: Map<string, Slip[]>, sh: unknown) {
     return first ? String(first.building).trim() : '';
 }
 
+/* ===== Makkah check-ins: how a group comes from Madina ===== */
+// UMS knows only the flight into the country and the one out of it, never the leg between the cities. Madina's desk has it: the group's trip to Makkah on
+// Madina's Transport day, else "By car / By bus / By train" as the To of its Madina slip.
+export type CityTrip = { sh: string; day: string; at?: string; bus?: unknown; vehicle?: string; vehicle_label?: string };
+/** The trips to Makkah of Madina's Transport days, each with the vehicle it really rides in (grouped trips take their main trip's) */
+export function tripsToMakkah(days: any[][], resolve: (rows: any[]) => Map<string, any>, baseSh: (s: unknown) => string): CityTrip[] {
+    return days.flatMap(list => {
+        const info = resolve(list);
+        return list.flatMap(t => {
+            const i = info.get(t.key) || {}, sh = baseSh(t.ref);
+            if (!sh || !/-\s*MAKKAH\s*$/i.test(String(i.route || t.route || ''))) return [];   // not a Ziyarat outing or an airport trip
+            return [{ sh, day: t.day, at: t.at, bus: i.bus ?? t.bus, vehicle: i.vehicle || t.vehicle, vehicle_label: i.vlabel || t.vehicle_label }];
+        });
+    });
+}
+const dayPlus = (d: string, n: number) => { const x = new Date(`${d}T12:00`); x.setDate(x.getDate() + n); return ymd(x); };
+/** The Madina stay a Makkah check-in comes from: the same SH, leaving Madina that day or the day before (the latest one) */
+export function madinaStay(r: Row, other: Slip[], baseSh: (s: unknown) => string): Slip | undefined {
+    const k = baseSh(r.sh_no), d = String(r.checkin_date || '');
+    if (!k || !d) return undefined;
+    const y = dayPlus(d, -1);
+    return other.filter(o => !o.deleted && baseSh(o.sh_no) === k && (o.checkout_date === d || o.checkout_date === y))
+        .sort((a, b) => `${b.checkout_date}${b.checkout_time}`.localeCompare(`${a.checkout_date}${a.checkout_time}`))[0];
+}
+/** Every vehicle of the group on the day it leaves Madina (a group can split over a bus and a car), else the mode on its slips; [] = not known */
+export function fromMadina(r: Row, trips: CityTrip[], stay: Slip | undefined, baseSh: (s: unknown) => string, tripMode: (t: any) => string): { mode: string; detail: string }[] {
+    const k = baseSh(r.sh_no), d = String(r.checkin_date || '');
+    if (!k || !d) return [];
+    for (const day of [...new Set([String(stay?.checkout_date || d), d, dayPlus(d, -1)])]) {
+        const mine = trips.filter(t => t.sh === k && t.day === day);
+        if (!mine.length) continue;
+        const out = mine.map(t => {
+            const when = [day === d ? '' : new Date(`${day}T12:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }), String(t.at || '').slice(11, 16)].filter(Boolean).join(' ');
+            const word = t.vehicle === 'car' ? 'Car' : t.vehicle === 'other' ? (t.vehicle_label || 'Vehicle') : 'Bus';
+            return { mode: tripMode(t), detail: [`from Madina${when ? ` ${when}` : ''}`, t.bus != null && t.bus !== '' ? `${word} ${t.bus}` : ''].filter(Boolean).join(', ') };
+        });
+        return out.filter((x, i) => out.findIndex(y => y.mode === x.mode && y.detail === x.detail) === i);
+    }
+    for (const p of stay ? [stay.to_place, r.from_place] : []) {   // no Madina stay before it: "By car" on the slip is the way from the airport
+        const m = /^by (car|bus|train)$/i.exec(String(p ?? '').trim());
+        if (m) return [{ mode: `By ${m[1].toLowerCase()}`, detail: 'from the slip' }];
+    }
+    return [];
+}
+
 /* ===== CSV ===== */
 export const COL_IDS = ['time', 'fl', 'sh', 'lug', 'group', 'leader', 'building', 'rooms', 'as', 't', 'g', 'l', 'c', 'i', 'other'] as const;
 export function toCSV(kind: 'in' | 'out', parts: [string | null, Row[]][], opts: { flights: boolean; hidden: string[]; flightText: (r: Row) => string; luggage: (r: Row) => string; pax?: string[] }) {

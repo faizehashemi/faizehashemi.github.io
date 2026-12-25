@@ -24,6 +24,7 @@ export type NavDeps = {
     prefs: { getPrefs: () => any; shortcutFor: (id: string) => string; modLabel: () => string; matchesShortcut: (e: KeyboardEvent) => string | null };
     canOpen: (viewId: string, desk: Desk) => boolean;
     openAssistant: () => Promise<unknown>;
+    requestAccess: () => void; accessWaiting: number;   // Request access window; for admins: how many requests wait
 };
 
 const isEditable = (el: Element | null) => !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || (el as HTMLElement).isContentEditable);
@@ -145,6 +146,7 @@ function Bar({ deps, siteId, viewId, desk, prefs, wide, host, onSiteChange, onLo
     }, [search, q, desk]);   // eslint-disable-line react-hooks/exhaustive-deps
     const go = (id: string) => { location.hash = to(id); setSearch(false); };
 
+    const waiting = deps.accessWaiting > 0 && <b className="reqn" title="Requests waiting">{deps.accessWaiting}</b>;
     const deskMenu = (
         <div className="menu right" role="menu">
             <div className="mi static"><span className="mi-l">{desk.name}</span><span className="mi-h">{SITES[desk.site]?.label} · {role}</span></div>
@@ -186,6 +188,7 @@ function Bar({ deps, siteId, viewId, desk, prefs, wide, host, onSiteChange, onLo
             <div className="tools">
                 <button type="button" className="srch ai" title="Ask the PMS — read-only AI assistant" aria-label="Ask the PMS (AI assistant)" onClick={() => { closeAll(); deps.openAssistant().catch(() => { }); }}>✨</button>
                 <button type="button" className="srch" title="Find a page (Ctrl+K)" aria-label="Find a page" onClick={openSearch}>🔍</button>
+                <button type="button" className="reqacc" title="Your pages, and asking an admin for more" onClick={() => { closeAll(); deps.requestAccess(); }}>Request access{waiting}</button>
                 <div className={`dd desk-dd${dd === 'desk' ? ' open' : ''}`}>
                     <button type="button" className="desk" id="deskBtn" aria-haspopup="true" aria-expanded={dd === 'desk'} onClick={toggle('desk')}><span id="deskName">{desk.name} · {SITES[siteId]?.label || ''}</span>{caret}</button>
                     {deskMenu}
@@ -213,6 +216,7 @@ function Bar({ deps, siteId, viewId, desk, prefs, wide, host, onSiteChange, onLo
                 <div className="dr-desk" id="drDesk">{desk.name}<small>{SITES[desk.site]?.label} · {role}</small></div>
                 <div className={`dr-sync${badge.warn ? ' warn' : ''}`} id="drSync">{badge.text}</div>
                 {canOpen('settings', desk) && <><a className="dr-link" href={to('settings')} onClick={closeAll}>Settings</a><a className="dr-link" href={to('settings', 'password')} onClick={closeAll}>Change password</a></>}
+                <button type="button" className="dr-link dr-req" onClick={() => { closeAll(); deps.requestAccess(); }}>Request access{waiting}</button>
                 {isAdmin && <div className="dr-admin">{Object.values(SITES).map(s => <button key={s.id} type="button" className="dr-link" aria-pressed={s.id === siteId} onClick={() => pickSite(s.id)}>View {s.label} (admin)</button>)}</div>}
                 <button type="button" className="dr-logout" onClick={logout}>Log out</button>
             </div>
@@ -233,6 +237,7 @@ function Bar({ deps, siteId, viewId, desk, prefs, wide, host, onSiteChange, onLo
                 <div className="sd-desk" id="sdDesk">{desk.name} · {SITES[siteId]?.label || ''}<small>{role}</small></div>
                 <div className={`sd-sync${badge.warn ? ' warn' : ''}`} id="sdSync">{badge.text}</div>
                 <div className="sd-links">
+                    <button type="button" onClick={() => deps.requestAccess()}>Request access{waiting}</button>
                     {canOpen('settings', desk) && <a href={to('settings')} aria-current={cur('settings')}>Settings</a>}
                     {canOpen('setup', desk) && <a href={to('setup')} aria-current={cur('setup')}>Setup</a>}
                     {isAdmin && <span>{Object.values(SITES).map(s => <button key={s.id} type="button" aria-pressed={s.id === siteId} onClick={() => pickSite(s.id)}>{s.label}</button>)}</span>}

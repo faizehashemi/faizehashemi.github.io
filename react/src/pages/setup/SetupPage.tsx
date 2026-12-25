@@ -15,6 +15,7 @@ import { useConfirm } from '@/components/ConfirmDialog';
 import { usePrompt } from '@/components/PromptDialog';
 import { useCore, useGuard, useLoadApp, useLoadCore } from '@/pms/PmsContext';
 import { REPORTS } from '@/pages/reports/reports';
+import { AccessRequests } from './AccessRequests';
 
 // Setup: this desk's login and sync; (admin) the rules every desk shares — travel times, KG events, Fakkul Ehraam windows, delayed-departure hold, SH prefixes,
 // GL copy colours — then the one-time upload of this browser's old data, and (admin) desk logins, page access and the audit log.
@@ -45,7 +46,7 @@ export default function SetupPage() {
     const [dbm, setDbm] = useState<any>(null);
     const [set, setSet] = useState<Row | null>(null);
     const [, tick] = useState(0);
-    const [tab, setTab] = useState('desk');
+    const [tab, setTab] = useState(canSettings && /section=access/.test(location.hash) ? 'desks' : 'desk');
     const label = (s: string) => cfg?.SITES[s]?.label || s;
 
     useEffect(() => {
@@ -303,6 +304,7 @@ function Desks({ cfg, me, label, confirm, prompt }: { cfg: { SITES: Row; VIEWS: 
                 <select className={sel} value={nd.role} onChange={e => setNd(x => ({ ...x, role: e.target.value }))}><option value="desk">desk — edits its own site</option><option value="viewer">viewer — read only</option>{owner && <option value="siteadmin">site admin — manages its own site's logins</option>}{owner && <option value="admin">admin — every site, every setting</option>}</select>
                 <Input className="w-56" placeholder="Password (8+ characters)" minLength={8} required autoComplete="off" value={nd.pass} onChange={e => setNd(x => ({ ...x, pass: e.target.value }))} /><Button type="submit">Add</Button></form>
             <Msg>{msg}</Msg></Shell>
+        <AccessRequests VIEWS={cfg.VIEWS as any} label={label} prompt={prompt} onApproved={() => { void loadDesks(); if (owner) void loadAudit(); }} />
         <Access desks={desks} cfg={cfg} label={label} confirm={confirm} onSaved={(d: Row[]) => { setDesks(d); void loadAudit(); }} />
         {owner && <Shell title="Recent changes" sub={null}><Table><TableHeader><TableRow><TableHead>When</TableHead><TableHead>Desk</TableHead><TableHead>Action</TableHead><TableHead>Slip</TableHead><TableHead>Detail</TableHead></TableRow></TableHeader>
             <TableBody>{audit.length ? audit.map((a, i) => <TableRow key={i}><TableCell>{when(a.at)}</TableCell><TableCell>{a.desk || '—'}</TableCell><TableCell>{a.action}</TableCell><TableCell>{a.slip_id ?? ''}</TableCell><TableCell className="text-xs">{a.detail || ''}</TableCell></TableRow>) : <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nothing yet.</TableCell></TableRow>}</TableBody></Table></Shell>}

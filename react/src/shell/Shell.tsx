@@ -41,6 +41,7 @@ const pageOf = (id: string) => { if (!lazyPages.has(id)) lazyPages.set(id, lazy(
 const legacyAsked = () => {
     try { return new URLSearchParams(location.search).get('legacy') === '1' || new URLSearchParams(location.hash.split('?')[1] || '').get('legacy') === '1'; } catch { return false; }
 };
+const RequestAccess = lazy(() => import('./RequestAccess'));
 const outlet = () => document.getElementById('view');
 
 /** Start the shell; returns the API services.js uses (see pms/app/services.js). */
@@ -102,10 +103,23 @@ function ShellRoot({ deps }: { deps: ShellDeps }) {
     useSyncExternalStore(deskTick.subscribe, deskTick.get);
     const cloud = deps.core.cloud as any;
     const desk = r ? (cloud.currentDesk() as Desk | null) : null;
+    const [asking, setAsking] = useState(false), [waiting, setWaiting] = useState(0);
+    // admins see at the button how many access requests wait: now, every 5 minutes, and after a decision on Setup
+    const manager = desk?.role === 'admin' || desk?.role === 'siteadmin';
+    useEffect(() => {
+        setWaiting(0); setAsking(false);
+        if (!desk || !manager) return;
+        let alive = true;
+        const count = () => { if (document.visibilityState === 'visible') cloud.request('GET', '/api/access-requests').then((x: any) => { if (alive) setWaiting(x.requests.filter((q: any) => q.status === 'open').length); }, () => { /* offline: next round */ }); };
+        count(); const t = window.setInterval(count, 300_000);
+        window.addEventListener('pms:access-requests', count);
+        return () => { alive = false; window.clearInterval(t); window.removeEventListener('pms:access-requests', count); };
+    }, [desk?.id, manager]);   // eslint-disable-line react-hooks/exhaustive-deps
     const navDeps = useMemo(() => ({
+        requestAccess: () => setAsking(true), accessWaiting: waiting,
         SITES: deps.config.SITES, VIEWS: deps.config.VIEWS, menuFor: deps.menu.menuFor, NOT_IN_SEARCH: deps.menu.NOT_IN_SEARCH,
         prefs: deps.core.prefs as any, canOpen: cloud.canOpen, openAssistant: deps.openAssistant,
-    }), [deps]);   // eslint-disable-line react-hooks/exhaustive-deps
+    }), [deps, waiting]);   // eslint-disable-line react-hooks/exhaustive-deps
     const siteChange = (s: string) => { const { viewId, params } = parseHash(location.hash); location.hash = href(s, viewId || 'home', params); };
     return (
         <TooltipProvider>
@@ -113,7 +127,7 @@ function ShellRoot({ deps }: { deps: ShellDeps }) {
             <div id="view" data-shell="" data-view={r?.view.id}>
                 {r && <PageFrame key={`${r.key}#${r.nonce}`} r={r} deps={deps} />}
             </div>
-            <div className="pms-react"><Toaster />{desk && r?.siteId && <LiveFeed key={`${desk.id}|${r.siteId}`} cloud={cloud} siteId={r.siteId} deskId={desk.id} quiet={isQuietView(r.view.id)} />}
+            <div className="pms-react"><Toaster />{asking && desk && r && <Suspense fallback={null}><RequestAccess cloud={cloud} config={deps.config as any} desk={desk as any} siteId={r.siteId} onClose={() => setAsking(false)} /></Suspense>}{desk && r?.siteId && <LiveFeed key={`${desk.id}|${r.siteId}`} cloud={cloud} siteId={r.siteId} deskId={desk.id} quiet={isQuietView(r.view.id)} />}
                 {desk && r?.siteId === 'makkah' && !isQuietView(r.view.id) && cloud.canWrite('makkah') && cloud.canOpen('menu-card', desk) && <MenuReminder key={desk.id} cloud={cloud} siteId="makkah" />}</div>
         </TooltipProvider>
     );
