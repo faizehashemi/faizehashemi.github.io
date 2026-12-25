@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardsSheet, roomLines } from './sheet';
+import { givenTo } from './cards';
 
 const rooms = (n: number) => Array.from({ length: n }, (_, i) => [String(100 + i), 4] as [string, number]);
 
@@ -23,5 +24,8 @@ describe('key card sheet', () => {
         expect(html).toContain('L<br>0555');
         expect(html).toContain('YUSUF BHAI - 0555502531');
         expect(cardsSheet({ day: 'd', layout: 'portrait', site: 's', cards: [{ ...c, transporter: '' }] })).not.toContain('<tr class="tp">');
+    });
+    it('a written number of cards counts before the beds, also 0', () => {
+        expect(givenTo([['101', 5], ['102', 4], ['103', 2]], r => ({ 101: 3, 103: 0 } as Record<string, number>)[r])).toEqual([['101', 3], ['102', 4], ['103', 0]]);
     });
 });

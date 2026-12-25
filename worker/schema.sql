@@ -493,6 +493,7 @@ CREATE TABLE IF NOT EXISTS key_cards (
     day         TEXT NOT NULL,              -- the departure day (YYYY-MM-DD)
     site        TEXT NOT NULL,
     returned    INTEGER NOT NULL DEFAULT 0,
+    given       INTEGER,                    -- cards really given, when a desk wrote another number than the beds; NULL = one card per bed
     updated_at  TEXT NOT NULL,
     updated_by  INTEGER,
     PRIMARY KEY (slip_id, room_no, day)

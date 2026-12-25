@@ -13,10 +13,12 @@ import { useSlips } from '@/hooks/useSlips';
 import { useCore, useGuard, useSite } from '@/pms/PmsContext';
 import './key-cards.css';
 import { cardsSheet, LAYOUTS } from './sheet';
+import { givenTo } from './cards';
 
 // Room Key Cards (Rooms): the key cards given to the rooms of every group leaving on a day (one card per assigned bed) and how many came back.
 // Groups and rooms come from the slips (core/stay.js departuresOf — a delayed group leaves room by room, so only the rooms leaving that day
-// show); only the returned count is saved (GET / PUT /api/key-cards), per slip, room and day, shared by every desk of the site.
+// show); the returned count is saved (GET / PUT /api/key-cards), per slip, room and day, shared by every desk of the site. In Madina a desk can also
+// write how many cards a room was really given (children often get none); empty = one card per bed.
 // Taps are saved after half a second, together.
 // Makkah keeps the first layout (the desks' sheet: rooms eight to a line, cards given under each room, − / + for the cards back); Madina has a tick box per room.
 
@@ -28,7 +30,8 @@ const MAX = 99;
 const key = (slipId: number | string, room: string) => `${slipId}|${room}`;
 
 type Slip = Record<string, any>;
-type Group = { slip: Slip; at: number; part: boolean; rooms: [string, number][]; pax: number };
+type Group = { slip: Slip; at: number; part: boolean; rooms: [string, number][]; beds: Map<string, number>; pax: number };
+type Pending = { slip_id: number; room_no: string; returned?: number; given?: number | null };
 
 export default function KeyCardsPage() {
     const { cloud, stay, transport, ums } = useCore();
@@ -45,13 +48,14 @@ export default function KeyCardsPage() {
     const [layout, setLayout] = useState(() => { try { const v = localStorage.getItem('pms_kc_paper'); return LAYOUTS.some(l => l.id === v) ? v! : 'portrait'; } catch { return 'portrait'; } });
     const pickLayout = (v: string) => { setLayout(v); try { localStorage.setItem('pms_kc_paper', v); } catch { /* not saved */ } };
     const [ret, setRet] = useState<Map<string, number>>(new Map());
+    const [given, setGiven] = useState<Map<string, number>>(new Map());   // only the rooms where a desk wrote a number
     const [msg, setMsg] = useState<{ text: string; bad?: boolean }>({ text: '' });
-    const pending = useRef(new Map<string, { slip_id: number; room_no: string; returned: number }>());
+    const pending = useRef(new Map<string, Pending>());
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const retRef = useRef(ret); retRef.current = ret;
     const say = (text: string, bad = false) => { setMsg({ text, bad }); if (text && !bad) setTimeout(() => setMsg(m => m.text === text ? { text: '' } : m), 2500); };
 
-    const groups = useMemo<Group[]>(() => {
+    const planned = useMemo<Group[]>(() => {
         const out: Group[] = [];
         for (const s of slips.data ?? []) {
             for (const d of stay.departuresOf(s)) {
@@ -63,11 +67,12 @@ export default function KeyCardsPage() {
                 const total = Number(s.total) || 0;
                 const beds = rooms.reduce((n, [, b]) => n + b, 0);
                 const leaving = stay.isDelayed(s) ? Math.max(0, stay.paxAt(s, d.at - 1).total - stay.paxAt(s, d.at).total) : total;
-                out.push({ slip: s, at: d.at, part: stay.isDelayed(s) && !d.last, rooms, pax: leaving || beds });   // a slip without pax counts: the beds leaving
+                out.push({ slip: s, at: d.at, part: stay.isDelayed(s) && !d.last, rooms, beds: new Map(rooms), pax: leaving || beds });   // a slip without pax counts: the beds leaving
             }
         }
         return out.sort((a, b) => a.at - b.at || natural(a.slip.tour_name || '', b.slip.tour_name || '') || natural(a.slip.sh_no, b.slip.sh_no));
     }, [slips.data, day, stay]);
+    const groups = useMemo<Group[]>(() => (classic ? planned : planned.map(g => ({ ...g, rooms: givenTo(g.rooms, r => given.get(key(g.slip.id, r))) }))), [planned, given, classic]);
 
     // the vehicle each group leaves in that day, from the Transport day list (by SH): "Bus 3 · MAKKAH", "Car 1 · JEDDAH AIRPORT" — several if it has more trips
     // Madina: a group that rides on another group's bus (Transport day "with") has no route of its own and takes the bus's (often MADINA-MAKKAH) even when
@@ -114,10 +119,10 @@ export default function KeyCardsPage() {
     const loadCards = useCallback(async () => {
         try {
             const r: any = await guard(cloud.request('GET', `/api/key-cards?site=${siteId}&day=${day}`));
-            const next = new Map<string, number>();
-            for (const x of r.rows) next.set(key(x.slip_id, x.room_no), x.returned);
-            for (const [k, p] of pending.current) next.set(k, p.returned);
-            setRet(next);
+            const next = new Map<string, number>(), own = new Map<string, number>();
+            for (const x of r.rows) { next.set(key(x.slip_id, x.room_no), x.returned); if (x.given != null) own.set(key(x.slip_id, x.room_no), x.given); }
+            for (const [k, p] of pending.current) { if (p.returned !== undefined) next.set(k, p.returned); if (p.given === null) own.delete(k); else if (p.given !== undefined) own.set(k, p.given); }
+            setRet(next); setGiven(own);
         } catch (e) { say(e instanceof cloud.UserError ? e.message : 'Could not load the cards.', true); }
     }, [day, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => { void loadCards(); const t = setInterval(() => { if (document.visibilityState === 'visible' && !pending.current.size) void loadCards(); }, 30_000); return () => clearInterval(t); }, [loadCards]);
@@ -130,7 +135,7 @@ export default function KeyCardsPage() {
             const chunk = items.slice(i, i + 40);
             try {
                 await guard(cloud.request('PUT', '/api/key-cards', { site: siteId, day, items: chunk }));
-                for (const it of chunk) { const k = key(it.slip_id, it.room_no); if (pending.current.get(k)?.returned === it.returned) pending.current.delete(k); }
+                for (const it of chunk) { const k = key(it.slip_id, it.room_no); if (pending.current.get(k) === it) pending.current.delete(k); }
             } catch (e) { say(e instanceof cloud.UserError ? e.message : 'Could not save the cards — check the connection.', true); return; }
         }
     }, [day, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -143,9 +148,21 @@ export default function KeyCardsPage() {
     const setReturned = (slipId: number, room: string, value: number) => {
         const n = Math.max(0, Math.min(MAX, Math.round(Number(value) || 0)));
         setRet(m => new Map(m).set(key(slipId, room), n));
-        pending.current.set(key(slipId, room), { slip_id: Number(slipId), room_no: room, returned: n });
+        queue(slipId, room, { returned: n });
+    };
+    const queue = (slipId: number, room: string, change: Partial<Pending>) => {
+        const k = key(slipId, room);
+        pending.current.set(k, { ...pending.current.get(k), slip_id: Number(slipId), room_no: room, ...change });
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(() => void flush(), 500);
+    };
+    // the cards really given to a room; empty, or the number of beds, goes back to one card per bed. A room whose cards were all back stays all back.
+    const giveCards = (g: Group, room: string, was: number, typed: string) => {
+        const beds = g.beds.get(room) || 0, n = typed.trim() === '' ? beds : Math.max(0, Math.min(MAX, Math.round(Number(typed) || 0)));
+        if (n === was) return;
+        setGiven(m => { const x = new Map(m); if (n === beds) x.delete(key(g.slip.id, room)); else x.set(key(g.slip.id, room), n); return x; });
+        queue(g.slip.id, room, { given: n === beds ? null : n });
+        if (back(g, room) >= was && was > 0) setReturned(g.slip.id, room, n);
     };
 
     const buildings = useMemo(() => [...new Set(groups.map(g => g.slip.building || '').filter(Boolean))].sort(natural), [groups]);
@@ -200,15 +217,18 @@ export default function KeyCardsPage() {
                 ) : <div className="grid gap-1 px-3 pb-2">
                     {g.rooms.map(([room, iss]) => {
                         const n = back(g, room);
-                        const cls = n === 0 ? '' : n > iss ? 'bg-bad-soft' : n === iss ? 'bg-ok-soft' : 'bg-warn-soft';
+                        const cls = n === 0 ? '' : n > iss ? 'bg-bad-soft' : n === iss ? 'bg-ok-soft' : 'bg-warn-soft', beds = g.beds.get(room) || 0;
                         return (
-                            <label key={room} className={cn('flex cursor-pointer items-center gap-2.5 rounded-md border px-2 py-1.5', cls, !writable && 'cursor-default')}>
+                            <div key={room} className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border px-2 py-1.5', cls)}>
+                                <label className={cn('flex cursor-pointer items-center gap-2.5', (!writable || !iss) && 'cursor-default')}>
                                 {/* ticked = this room's cards are all back; a part count saved earlier stays visible as "n back" until the box is pressed */}
-                                <Checkbox className="size-6" disabled={!writable} aria-label={`Cards of room ${room} back`} checked={n >= iss ? true : n > 0 ? 'indeterminate' : false} onCheckedChange={() => setReturned(s.id, room, n >= iss ? 0 : iss)} />
-                                <span className="w-16 font-bold">{room}</span>
-                                <span className="text-sm text-muted-foreground">{iss} card{iss === 1 ? '' : 's'}</span>
+                                <Checkbox className="size-6" disabled={!writable || (!iss && !n)} aria-label={`Cards of room ${room} back`} checked={iss > 0 && n >= iss ? true : n > 0 ? 'indeterminate' : false} onCheckedChange={() => setReturned(s.id, room, n >= iss ? 0 : iss)} />
+                                <span className="w-14 font-bold">{room}</span></label>
+                                <Input type="number" inputMode="numeric" min={0} max={MAX} disabled={!writable} aria-label={`Cards given to room ${room}`} className={cn('h-9 w-16 bg-white text-center text-base font-bold', iss !== beds && 'border-primary')} key={`${iss}-${beds}`} defaultValue={iss}
+                                    onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={e => { const v = e.target.value; e.target.value = String(v.trim() === '' ? beds : Math.max(0, Math.min(MAX, Math.round(Number(v) || 0)))); giveCards(g, room, iss, v); }} />
+                                <span className="text-sm text-muted-foreground">card{iss === 1 ? '' : 's'} given{iss !== beds && `, ${beds} bed${beds === 1 ? '' : 's'}`}</span>
                                 {n > 0 && n !== iss && <span className="ml-auto text-xs font-semibold">{n} back</span>}
-                            </label>
+                            </div>
                         );
                     })}
                 </div>}
@@ -231,7 +251,7 @@ export default function KeyCardsPage() {
             <header className="grid gap-3 print:hidden">
                 <div>
                     <h1 className="text-2xl font-bold text-primary">Room Key Cards</h1>
-                    <p className="text-sm text-muted-foreground">Cards given to the rooms of every group leaving that day (one card per assigned bed). Record how many came back.</p>
+                    <p className="text-sm text-muted-foreground">Cards given to the rooms of every group leaving that day (one card per assigned bed). {classic ? '' : 'If a room got fewer or more cards, write the number given. '}Record how many came back.</p>
                 </div>
                 <div className="flex flex-wrap items-end gap-3">
                     <div className="grid gap-1"><Label htmlFor="kcDay">Departure day</Label><Input id="kcDay" type="date" value={day} onChange={e => { void flush(); setDay(e.target.value || ymd(new Date())); setBld('all'); }} /></div>
