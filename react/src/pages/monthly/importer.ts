@@ -28,6 +28,7 @@ export function siteOf(text: string): string | null {
 /** which form a sheet is, from its name and title (Madino before Arkaan, Thaal before Menu: their titles share words) */
 const FORM_RX: [FormId, RegExp][] = [
     ['istiqbaal', /istiqb|استقبال/],
+    ['wada', /\bwadaa?\b|وداع/],
     ['madino', /madino|مدينو/],
     ['namaz', /namaz|tawall?i|تولي|الصلوه/],
     ['arkaan', /arkaan|arkan|اركان|fakk?ul|فك الاحرام|balagh|بلاغ|ziyarat|زياره/],
@@ -50,7 +51,7 @@ export function formOf(text: string): FormId | null {
 export function formOfHeader(head: string[], body: string[][]): FormId | null {
     const h = norm(head.join(' | '));
     if (/\bnamaz\b/.test(h) && /name/.test(h)) return 'namaz';
-    if (/group count/.test(h)) return /istiqb/.test(h) ? 'istiqbaal' : /madino|madinu/.test(h) ? 'madino' : 'arkaan';
+    if (/group count/.test(h)) return /istiqb/.test(h) ? 'istiqbaal' : /\bwadaa?\b/.test(h) ? 'wada' : /madino|madinu/.test(h) ? 'madino' : 'arkaan';
     if (/majlis/.test(h) && /darees/.test(h)) return 'majlis';
     if (/miqaat/.test(h)) return 'miqaat';
     if (/agenda/.test(h)) return 'elaqaat';

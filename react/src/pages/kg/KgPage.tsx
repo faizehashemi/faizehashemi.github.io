@@ -23,7 +23,7 @@ import { LOCATIONS, LS_FE1_BOOKMARK, LS_LOG, LS_PEOPLE, blank, buildMessage, com
 // POST /api/kg/log, DELETE /api/kg/log/:id), so every desk of the site sees the same list and history. Ticks, bus numbers, the order and the message stay on this
 // screen until saved. Order: random by default (shuffled once per visit); A–Z, last activity, most / least active, or fewest FE1 / FE2 / Atraaf first.
 // The duties differ per site (kg.ts dutiesFor): Makkah FE1, FE2, Atraaf; Madina Istiqbaal, Balagh, Ziyarat, Wada, Wada Masjidul Shajara, which fill the reports
-// Arkaan (Balagh), Arkaan Madino (Ziyarat), and Istiqbaal and Wada.
+// Arkaan (Balagh), Arkaan Madino (Ziyarat), Arkaan Istiqbaal and Arkaan Wada.
 // Atraaf: each new tick gets the next bus number (highest given so far + 1), editable per row; the message shows it.
 
 
@@ -214,7 +214,8 @@ export default function KgPage() {
                     {siteId === 'makkah' && <Button className="self-end" variant="outline" asChild title="The monthly Fakkul Ehraam khidmat report (Reports → Arkaan), filled from this log"><a href={nav.href('mr-arkaan')}>🕋 Fakkul Ehraam report</a></Button>}
                     {siteId === 'medina' && <><Button className="self-end" variant="outline" asChild title="The monthly report Arkaan: Balagh, filled from this log"><a href={nav.href('mr-arkaan')}>Arkaan report</a></Button>
                         <Button className="self-end" variant="outline" asChild title="The monthly report Arkaan Madino: Ziyarat, filled from this log"><a href={nav.href('mr-madino')}>Arkaan Madino report</a></Button>
-                        <Button className="self-end" variant="outline" asChild title="The monthly report Istiqbaal and Wada (Ehraam Masjidul Shajara), filled from this log"><a href={nav.href('mr-istiqbaal')}>Istiqbaal and Wada report</a></Button></>}
+                        <Button className="self-end" variant="outline" asChild title="The monthly report Arkaan Istiqbaal, filled from this log"><a href={nav.href('mr-istiqbaal')}>Arkaan Istiqbaal report</a></Button>
+                        <Button className="self-end" variant="outline" asChild title="The monthly report Arkaan Wada (Ehraam Masjidul Shajara), filled from this log"><a href={nav.href('mr-wada')}>Arkaan Wada report</a></Button></>}
                     {siteId === 'makkah' && <Button className="self-end" variant="outline" title="Atraaf, Wada Sabaq, Raate Haram and Kaale Fajare Haram lists for this date — PDF, Word, Excel or a picture" onClick={() => setSummaryOpen(true)}>Export summary</Button>}
                 </div>
             </header>

@@ -17,6 +17,7 @@ export const PAGES: Record<string, () => Promise<PageModule>> = {
     'mr-arkaan': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-arkaan'] })),
     'mr-madino': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-madino'] })),
     'mr-istiqbaal': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-istiqbaal'] })),
+    'mr-wada': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-wada'] })),
     'mr-thaal': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-thaal'] })),
     'mr-menu': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-menu'] })),
     'mr-majlis': () => import('@/pages/monthly/MonthlyPages').then(m => ({ default: m.PAGES['mr-majlis'] })),

@@ -26,15 +26,19 @@ const fromHere = (leg, site) => (CITY[site] || []).includes(String(leg?.port || 
 export const tripMode = (t) => !t ? '' : t.vehicle === 'car' ? 'By car' : t.vehicle === 'other' && t.vehicle_label ? `By ${String(t.vehicle_label).toLowerCase()}` : 'By bus';
 
 /** How the group leaves this stay: { mode, src: 'transport' | 'slip' | 'ums' | '' } — `trip` = its Transport day trip, if any */
+/** The slip's To is the other city (Madina → Makkah): the group goes on by road or train, and UMS's flight is its later one out of the country */
+export const toOtherCity = (rec) => { const to = String(rec.to_place || '').trim().toUpperCase(); return Object.entries(CITY).some(([s, names]) => s !== rec.site && names.includes(to)); };
 export function leaveMode(rec, trip) {
     const site = rec.site;
     if (trip) return { mode: tripMode(trip), src: 'transport' };
     const p = placeMode(rec.to_place, site);
     if (p) return { mode: p, src: 'slip' };
     const d = rec.ums?.departure;
-    if (d && fromHere(d, site)) { const m = legMode(d); if (m) return { mode: m, src: 'ums' }; }
+    if (d && fromHere(d, site) && !toOtherCity(rec)) { const m = legMode(d); if (m) return { mode: m, src: 'ums' }; }
     return { mode: '', src: '' };
 }
+/** The same for the printed slip: the mode, 'Mode not known' for a group going on to the other city, else a dash */
+export const leaveText = (rec) => rec._leave || leaveMode(rec).mode || (toOtherCity(rec) ? 'Mode not known' : '-');
 /** How the group came to this stay */
 export function arriveMode(rec) {
     const site = rec.site;

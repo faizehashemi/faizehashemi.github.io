@@ -8,7 +8,7 @@ const MAKKAH_DUTIES: Duty[] = [
     { key: 'FE2', short: 'FE2', name: 'Fakkul Ehraam 2', color: '#23a56b', cls: 'bg-[#e0f4ea] text-[#17784c]' },
     { key: 'Atraaf', short: 'AT', name: 'Atraaf', color: '#e3a92b', cls: 'bg-[#fbf0d6] text-[#8a6410]' },
 ];
-// Madina: the duties fill the monthly reports Arkaan, Arkaan Madino, and Istiqbaal and Wada (pages/monthly/monthly.ts KG_FORM_DUTIES). The server keeps the same list (worker.js KG_TYPES)
+// Madina: the duties fill the monthly reports Arkaan, Arkaan Madino, Istiqbaal and Wada (pages/monthly/monthly.ts KG_FORM_DUTIES). The server keeps the same list (worker.js KG_TYPES)
 const MEDINA_DUTIES: Duty[] = [
     { key: 'Istiqbaal', short: 'Istiqbaal', name: 'Istiqbaal', color: '#2e7dd1', cls: 'bg-[#e3effb] text-[#1a5da8]' },
     { key: 'Balagh', short: 'Balagh', name: 'Balagh', color: '#23a56b', cls: 'bg-[#e0f4ea] text-[#17784c]' },

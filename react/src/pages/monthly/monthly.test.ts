@@ -44,7 +44,7 @@ describe('monthly report forms', () => {
         const M = KG_FORM_DUTIES.medina;
         expect(kgAuto(log, iso, 30, M.arkaan)).toEqual({ 1: [{ name: 'B' }] });
         expect(kgAuto(log, iso, 30, M.madino)).toEqual({ 1: [{ name: 'B' }, { name: 'C' }] });
-        expect(kgAuto(log, iso, 30, M.istiqbaal)).toEqual({ 1: [{ name: 'A' }, { name: 'C' }, { name: 'D' }] });
+        expect(kgAuto(log, iso, 30, M.istiqbaal)).toEqual({ 1: [{ name: 'A' }] }); expect(kgAuto(log, iso, 30, M.wada)).toEqual({ 1: [{ name: 'C' }, { name: 'D' }] });
         expect(Object.values(M).flat().sort()).toEqual(dutiesFor('medina').map(d => d.key).sort());   // every duty goes to exactly one form
     });
     it('counts the Fakkul Ehraam guests of a day like the Home cards', () => {

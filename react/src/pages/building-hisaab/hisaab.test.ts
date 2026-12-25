@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arriveMode, leaveMode, legMode } from '@core/travel-mode.js';
+import { arriveMode, leaveMode, leaveText, legMode } from '@core/travel-mode.js';
 import { computeHisaab, daysOf, hisaabHtml } from './hisaab';
 
 const T = (d: string, hm = '12:00') => Date.parse(`${d}T${hm}`);
@@ -57,5 +57,10 @@ describe('mode of transport (Madina)', () => {
         expect(leaveMode({ ...base, ums: { departure: { flight: 'EGYPTAIR -MS-662', port: 'JEDDAH' } } }).mode).toBe('');   // its flight is from Jeddah
         expect(arriveMode({ ...base, ums: { arrival: { flight: 'AIR ARABIA -G9177', port: 'MADINA' } } }).mode).toBe('By flight');
         expect(legMode({ flight: 'BUS-BUS' })).toBe('By bus');
+    });
+    it('a group going on to Makkah does not leave by its later flight out of Madina', () => {
+        const r = { ...base, to_place: 'Makkah', ums: { departure: { flight: 'FLYDUBAI -FZ 0828', port: 'MADINA', date: '2026-12-31' } } };
+        expect(leaveMode(r)).toEqual({ mode: '', src: '' }); expect(leaveText(r)).toBe('Mode not known'); expect(leaveMode(r, { vehicle: 'bus' }).mode).toBe('By bus'); expect(leaveText({ ...r, _leave: 'By car' })).toBe('By car');
+        expect(leaveText({ ...r, to_place: 'Madina Airport' })).toBe('By flight'); expect(leaveText({ ...r, to_place: '' })).toBe('By flight'); expect(leaveText(base)).toBe('-');
     });
 });

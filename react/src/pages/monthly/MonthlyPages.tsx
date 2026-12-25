@@ -507,7 +507,7 @@ function ImportExcel({ siteId, info, onDone }: { siteId: string; info: MonthInfo
             <DialogContent className="max-h-[92vh] max-w-[calc(100%-1rem)] overflow-auto sm:max-w-4xl" style={{ fontFamily: FONT }}>
                 <DialogHeader>
                     <DialogTitle>Import “{plan?.file}”</DialogTitle>
-                    <DialogDescription>Each sheet (in a PDF: each printed sheet, over however many pages) is matched to a site and a form; Gregorian dates in it become Misri dates. What the file has is put over what is saved: cells it fills are replaced, Arkaan / Madino / Istiqbaal days it has are replaced, and the lists (Elaqaat, Non-regular, Challenges) are replaced when the sheet has rows. Change any match below.</DialogDescription>
+                    <DialogDescription>Each sheet (in a PDF: each printed sheet, over however many pages) is matched to a site and a form; Gregorian dates in it become Misri dates. What the file has is put over what is saved: cells it fills are replaced, Arkaan / Madino / Istiqbaal / Wada days it has are replaced, and the lists (Elaqaat, Non-regular, Challenges) are replaced when the sheet has rows. Change any match below.</DialogDescription>
                 </DialogHeader>
                 {plan && H && <div className="grid gap-3">
                     <label className="flex flex-wrap items-center gap-2 text-sm">Into the month
@@ -607,7 +607,7 @@ function SummaryPage() {
                             <td className="px-3 py-1.5 text-right font-bold tabular-nums">{v.reduce<number>((s, x) => s + (x || 0), 0).toLocaleString('en-US')}</td>
                         </tr>; }))}</tbody>
                     </table>
-                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">Makkah Arkaan is Fakkul Ehraam khidmat; Madina Arkaan is Balagh, Arkaan Madino is Ziyarat, and Istiqbaal and Wada have their own form, all from the KG page. Thaal counts of the other site come from the last time its Thaal count page was opened.</p>
+                    <p className="border-t px-3 py-2 text-xs text-muted-foreground">Makkah Arkaan is Fakkul Ehraam khidmat; Madina Arkaan is Balagh, Arkaan Madino is Ziyarat, Arkaan Istiqbaal and Arkaan Wada have a form each, all from the KG page. Thaal counts of the other site come from the last time its Thaal count page was opened.</p>
                 </div>)}
         </div>
     );
@@ -616,5 +616,5 @@ function SummaryPage() {
 const page = (view: string) => function MonthlyFormPage() { return <FormPage view={view} />; };
 export const PAGES: Record<string, React.ComponentType> = {
     'mr-summary': SummaryPage,
-    ...Object.fromEntries(['mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-istiqbaal', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges'].map(v => [v, page(v)])),
+    ...Object.fromEntries(['mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-istiqbaal', 'mr-wada', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges'].map(v => [v, page(v)])),
 };

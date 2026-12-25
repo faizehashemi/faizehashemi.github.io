@@ -29,7 +29,7 @@ export const DEFAULT_SITE = 'makkah';
 // The menu bar, router and page frame as React (react/src/shell) instead of core/nav.js + legacy-shell.js. On for everybody since 2026-11-02 (approved after staging);
 // one browser: localStorage pms_react_shell = 1 (on) / 0 (off); one visit: ?shell=react / ?shell=legacy in the address (see main.js).
 export const REACT_SHELL = true;
-export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','menu-planner','grouping','kg','mawaid','timeline','grid','checkins','transport','vehicles','store-requisition','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
+export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-wada','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','menu-planner','grouping','kg','mawaid','timeline','grid','checkins','transport','vehicles','store-requisition','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
 
 // Every page. `key` is its default Alt+<key> shortcut (each browser can change them in Settings);
 // `hint` shows in the menus.
@@ -69,7 +69,8 @@ export const VIEWS = [
     { id: 'mr-namaz', label: 'Namaz (Tawalli)', title: 'Namaz', hint: 'تولي الصلوة في الحرم — who led each namaz, day by day' },
     { id: 'mr-arkaan', label: 'Arkaan', title: 'Arkaan', hint: 'Makkah: Fakkul Ehraam khidmat (from KG) · Madina: Balagh (from KG)' },
     { id: 'mr-madino', label: 'Arkaan — Madino', title: 'Arkaan Madino', hint: 'مدينو: Ziyarat (from KG), names and group counts', sites: ['medina'] },
-    { id: 'mr-istiqbaal', label: 'Istiqbaal and Wada', title: 'Istiqbaal and Wada', hint: 'Istiqbaal and Wada (Ehraam Masjidul Shajara), from KG: names and group counts', sites: ['medina'] },
+    { id: 'mr-istiqbaal', label: 'Arkaan — Istiqbaal', title: 'Arkaan Istiqbaal', hint: 'استقبال: Istiqbaal (from KG), names and group counts', sites: ['medina'] },
+    { id: 'mr-wada', label: 'Arkaan — Wada', title: 'Arkaan Wada', hint: 'وداع: Wada and Wada Masjidul Shajara (from KG), names and group counts', sites: ['medina'] },
     { id: 'mr-thaal', label: 'Thaal count', title: 'Thaal Count', hint: 'Breakfast, lunch and dinner thaals per day — from Mawaid, editable' },
     { id: 'mr-menu', label: 'Daily menu', title: 'Daily Menu', hint: 'Breakfast, lunch and dinner menu per day — from the Menu Card, editable' },
     { id: 'mr-majlis', label: 'Majlis / Darees / Shitabi', title: 'Majlis Darees', hint: 'Majlis, darees and shitabi counts per day' },
@@ -107,7 +108,7 @@ export const NAV = [
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },
     { id: 'accounts', label: 'Accounts',     views: ['pending-checkouts', 'building-hisaab', 'passport'] },
     { id: 'hr',      label: 'HRM',           views: ['hr'] },
-    { id: 'reports', label: 'Reports',       views: ['reports', 'mr-summary', 'mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-istiqbaal', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges', 'mr-taabbudaat'] },
+    { id: 'reports', label: 'Reports',       views: ['reports', 'mr-summary', 'mr-namaz', 'mr-arkaan', 'mr-madino', 'mr-istiqbaal', 'mr-wada', 'mr-thaal', 'mr-menu', 'mr-majlis', 'mr-miqaat', 'mr-elaqaat', 'mr-nonregular', 'mr-challenges', 'mr-taabbudaat'] },
     { id: 'data',   label: 'Data',           views: ['slip-search', 'ums', 'admin', 'setup', 'performance', 'backups', 'changelog'] },
 ];
 
