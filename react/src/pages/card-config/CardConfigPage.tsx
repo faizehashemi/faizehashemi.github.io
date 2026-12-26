@@ -1,31 +1,18 @@
-import { useState } from 'react';
-import { Download, ExternalLink, KeyRound, Cpu } from 'lucide-react';
+import { Download, ExternalLink, KeyRound, Cpu, Network } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { useSite } from '@/pms/PmsContext';
-import { BRIDGE_FILENAME, BRIDGE_PY } from './bridge-src';
 
-// Room Card Configuration (Rooms): issue the hotel's own door cards from PMS, on the existing locks, without the vendor's card-purchase lock-in.
-// A browser cannot reach a USB card reader on its own, so a tiny "bridge" program runs once on the desk PC next to the reader; this page keeps that
-// download handy and explains the steps. The card writing itself is being finished (see the status below); for now the bridge can read a card and
-// clone a working one onto a blank, which is enough to prove a blank opens the room.
+// Room Card Configuration (Rooms): issue the hotel's own door cards from PMS on the EXISTING locks, without the vendor card-purchase lock-in.
+// Approach (chosen 2026-12-26): drive the HLS lock software over its built-in FIAS interface — PMS tells HLS to encode a card and HLS does it on its
+// own reader, so no card key or byte layout is needed. A browser can't open a raw TCP socket, so a tiny connector (single .exe) sits between PMS and
+// the HLS FIAS gateway. This page keeps that connector download handy and explains how to switch it on.
 
-const BRIDGE_URL = 'http://127.0.0.1:8777/';
+const CONNECTOR = '/tools/PMS-Card-Connector.exe';
+const CONNECTOR_URL = 'http://127.0.0.1:8781/';
 
 export default function CardConfigPage() {
     const { site } = useSite();
-    const [done, setDone] = useState(false);
-
-    const downloadBridge = () => {
-        const blob = new Blob([BRIDGE_PY], { type: 'text/x-python' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = BRIDGE_FILENAME;
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-        setDone(true);
-    };
-
     return (
         <div className="mx-auto grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-4 px-3 pb-10 pt-4 sm:px-4">
             <header>
@@ -33,44 +20,45 @@ export default function CardConfigPage() {
                 <p className="text-muted-foreground">{site.label}. Issue the hotel's own door cards on the existing locks — our cards, our branding, no vendor card-purchase lock-in.</p>
             </header>
 
+            <Card><CardContent className="grid gap-2">
+                <h2 className="flex items-center gap-2 text-lg font-bold"><Network className="size-5" /> How it works</h2>
+                <p>PMS does not re-invent the encoder. It drives the existing <b>HLS</b> lock software over its built-in <b>FIAS</b> interface: PMS says “encode a card for room 516 until this date”, and HLS writes the card on its own reader. Nothing about the card’s secret key or layout is needed, and your own blank cards with your branding still work.</p>
+                <p className="text-sm text-muted-foreground">A web page cannot open a direct network link to HLS, so one small <b>connector</b> runs on a PC on the hotel network and passes messages between PMS and HLS. The desk only ever uses PMS.</p>
+            </CardContent></Card>
+
             <Card><CardContent className="grid gap-3">
-                <h2 className="flex items-center gap-2 text-lg font-bold"><Download className="size-5" /> The desk bridge</h2>
-                <p>A card is written by a reader plugged into the desk PC, and a web page cannot reach a USB reader on its own. So one small helper — the <b>bridge</b> — runs on the desk PC next to the reader. PMS talks to it; the desk only ever uses PMS.</p>
+                <h2 className="flex items-center gap-2 text-lg font-bold"><Download className="size-5" /> The connector</h2>
+                <p>One file, nothing to install. Run it on a Windows 10/11 PC on the hotel network (it can be the HLS PC or any other).</p>
                 <div className="flex flex-wrap items-center gap-2">
-                    <Button onClick={downloadBridge}><Download className="size-4" /> Download the bridge ({BRIDGE_FILENAME})</Button>
-                    <Button variant="outline" asChild><a href={BRIDGE_URL} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open the bridge</a></Button>
+                    <Button asChild><a href={CONNECTOR} download><Download className="size-4" /> Download the connector (.exe)</a></Button>
+                    <Button variant="outline" asChild><a href={CONNECTOR_URL} target="_blank" rel="noreferrer"><ExternalLink className="size-4" /> Open the connector</a></Button>
                 </div>
-                {done && <p className="text-sm text-muted-foreground">Saved. Put it on the desk PC and follow the steps below.</p>}
+                <p className="text-sm text-muted-foreground">Windows may show a “Windows protected your PC” warning for an unsigned file — click <b>More info → Run anyway</b>. Leave the window open while the desk issues cards.</p>
             </CardContent></Card>
 
             <Card><CardContent className="grid gap-2">
-                <h2 className="text-lg font-bold">Set it up on the desk PC (once)</h2>
+                <h2 className="text-lg font-bold">Switch it on</h2>
                 <ol className="ml-5 list-decimal space-y-1">
-                    <li>Install <b>Python 3</b> from python.org (tick “Add Python to PATH”).</li>
-                    <li>Open Command Prompt and run: <code className="rounded bg-muted px-1.5 py-0.5">pip install pyscard</code></li>
-                    <li>Put <code className="rounded bg-muted px-1.5 py-0.5">{BRIDGE_FILENAME}</code> on the desk PC and double-click it (or run <code className="rounded bg-muted px-1.5 py-0.5">python {BRIDGE_FILENAME}</code>). Leave the window open.</li>
-                    <li>Plug the card reader into that PC. Then use <b>Open the bridge</b> above, or come back to issue cards here.</li>
-                </ol>
-            </CardContent></Card>
-
-            <Card><CardContent className="grid gap-2">
-                <h2 className="flex items-center gap-2 text-lg font-bold"><KeyRound className="size-5" /> Prove a blank opens a room</h2>
-                <p>Until the “issue new card” step is finished, you can already test the whole chain by cloning an existing card:</p>
-                <ol className="ml-5 list-decimal space-y-1">
-                    <li>Issue a normal guest card for a room (e.g. 516) in the lock software as usual.</li>
-                    <li>In the bridge, <b>Read card</b> with that card on the reader.</li>
-                    <li>Put a blank card and <b>Clone to blank</b>.</li>
-                    <li>Try the blank on that door. If it opens, the reader, bridge and card writing all work.</li>
+                    <li>On the HLS PC, turn on the <b>FIAS gateway</b> (“FIAS for STK”) and note its <b>IP address, port and password</b>.</li>
+                    <li>Run the connector (above) and open it — <code className="rounded bg-muted px-1.5 py-0.5">{CONNECTOR_URL}</code>.</li>
+                    <li>Enter the gateway’s IP, port and password, then <b>Connect</b>. The live log should show the link come up.</li>
+                    <li>Issue a test card for a room (e.g. 516) and try it on the door.</li>
                 </ol>
             </CardContent></Card>
 
             <Card><CardContent className="grid gap-2">
                 <h2 className="flex items-center gap-2 text-lg font-bold"><Cpu className="size-5" /> Status</h2>
                 <ul className="ml-5 list-disc space-y-1 text-sm">
-                    <li><span className="font-semibold text-foreground">Confirmed:</span> the cards are Mifare Classic 1K; the lock data sits in sector 1; rooms are addressed building.floor.room.</li>
-                    <li><span className="font-semibold text-foreground">Being finished:</span> issuing a brand-new card for any room and checkout straight from a slip — this needs the sector-1 key and byte layout, which we read from a working card (above) or lift from the installed program.</li>
-                    <li>Issuing from PMS will appear here once that is ready; this page and the bridge do not change the current locks or cards.</li>
+                    <li><span className="font-semibold text-foreground">Chosen approach:</span> drive HLS over FIAS — no card key or layout to reverse-engineer.</li>
+                    <li><span className="font-semibold text-foreground">Confirmed:</span> HLS has the FIAS interface built in (it was never connected); building MOHAMMADI, rooms addressed building.floor.room.</li>
+                    <li><span className="font-semibold text-foreground">Last step:</span> with the gateway switched on, the exact “encode card” message is tuned against it live (the connector shows every line), then “Issue card” appears on the slip here.</li>
+                    <li>This page and the connector do not change the current locks or cards.</li>
                 </ul>
+            </CardContent></Card>
+
+            <Card><CardContent className="grid gap-2">
+                <h2 className="flex items-center gap-2 text-lg font-bold"><KeyRound className="size-5" /> What I need to finish it</h2>
+                <p className="text-sm">Turn on the FIAS gateway on the HLS PC and send me its <b>IP address, port and password</b>. Then the connector’s message to HLS is calibrated, and issuing cards straight from a slip is wired into this page.</p>
             </CardContent></Card>
         </div>
     );
