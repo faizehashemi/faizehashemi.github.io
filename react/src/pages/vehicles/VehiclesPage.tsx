@@ -8,12 +8,13 @@ import { Input } from '@/components/ui/input';
 import { useSlips } from '@/hooks/useSlips';
 import { cn } from '@/lib/utils';
 import { useCore, useGuard, useLoadCore, useParams, useSite } from '@/pms/PmsContext';
+import { ImportExcel } from './ImportExcel';
 import { MessageFormat } from './MessageFormat';
 import { PAYMENTS, VEHICLES, choiceOf, dmy, hotelsFor, infoOf, isDeleted, messagesOf, phoneOf, reportOf, summaryOf, tripsOf, waLink, type Driver, type Formats, type Kind, type Saved, type Trip } from './vehicles';
 
 // Transport → Vehicles: who collects each group at the airport, and who takes each group to it. Every group of the day comes from this site's slips;
 // the desks choose the driver, vehicle, terminal and time, copy or send the messages shown in the row, and delete the trip when the guests use their
-// own transport. Report: each driver's trips for the month's hisaab, with voucher or cash. Message format: the site's own wording of the messages.
+// own transport. Import Excel: groups of a UMS list that land at Jeddah and go straight to Madina, kept on this page only (no check-in). Report: each driver's trips for the month's hisaab, with voucher or cash. Message format: the site's own wording of the messages.
 // #/<site>/vehicles?day=YYYY-MM-DD&tab=arr|dep|report|drivers|format
 
 type Data = { trips: Saved[]; drivers: Driver[]; formats?: Formats; can_edit: boolean };
@@ -64,6 +65,7 @@ export default function VehiclesPage() {
                     <Button variant="outline" size="icon" aria-label="The day before" onClick={() => setDay(shift(day, -1))}><ChevronLeft className="size-4" /></Button>
                     <Input type="date" className="w-40" value={day} onChange={e => e.target.value && setDay(e.target.value)} aria-label="Day" />
                     <Button variant="outline" size="icon" aria-label="The day after" onClick={() => setDay(shift(day, 1))}><ChevronRight className="size-4" /></Button>
+                    {canEdit && siteId === 'medina' && slips.data && <ImportExcel siteId={siteId} slips={slips.data} onDone={d => { setTab('arr'); if (d) setDay(d); }} />}
                     {day !== today && <Button variant="ghost" onClick={() => setDay(today)}>Today</Button>}
                 </div>}
             </header>
@@ -101,6 +103,7 @@ function TripRow({ t, drivers, driver, hotels, formats, canEdit, save }: { t: Tr
             <p>{t.flight || 'No flight'}{t.port ? ` @ ${t.port}` : ''}{!arr && t.flightTime ? `, flight at ${t.flightTime}` : ''}</p>
             <p className="text-muted-foreground">{t.dest}</p>
             <p><b className="tabular-nums">{t.pax} pax</b>{t.slip ? <span className="text-muted-foreground">: gents {t.gents}, ladies {t.ladies}, children {t.children}, infants {t.infants}</span> : <span className="text-muted-foreground"> (from the old sheet)</span>}</p>
+            {t.saved?.info?.xl && t.slip && !t.slip.id && <p className="text-muted-foreground">Imported from Excel, not in check-ins</p>}
         </div>);
     if (gone) return (
         <div className="grid items-center gap-3 border border-dashed bg-muted/40 p-3 opacity-80 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -125,7 +128,7 @@ function TripRow({ t, drivers, driver, hotels, formats, canEdit, save }: { t: Tr
                         onBlur={e => { const v = e.target.value; if (v !== t.time) void set({ time: v === t.baseTime ? '' : v }); }} /></label>
                     <label className="grid gap-0.5 text-xs font-semibold">Terminal<Input className="h-9" disabled={!canEdit || busy} defaultValue={c.terminal} key={c.terminal} onBlur={e => { if (e.target.value.trim() !== c.terminal) void set({ terminal: e.target.value.trim() }); }} /></label>
                     <label className="grid gap-0.5 text-xs font-semibold">Note<Input className="h-9" disabled={!canEdit || busy} defaultValue={c.note} key={c.note} maxLength={500} onBlur={e => { if (e.target.value.trim() !== c.note) void set({ note: e.target.value.trim() }); }} /></label>
-                    {c.time && <p className="text-xs text-muted-foreground sm:col-span-3">Time changed from {t.baseTime || 'none'} on the slip.</p>}
+                    {c.time && <p className="text-xs text-muted-foreground sm:col-span-3">Time changed from {t.baseTime || 'none'} {t.slip?.id ? 'on the slip' : 'in the file'}.</p>}
                     {canEdit && <Button variant="outline" className="sm:col-span-3" disabled={busy} onClick={() => void set({ deleted: true })}><Trash2 className="size-4" />Delete: guests use their own transport</Button>}
                 </div>
             </div>

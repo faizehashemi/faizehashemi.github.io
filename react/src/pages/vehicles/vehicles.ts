@@ -13,7 +13,9 @@ export const vehicleFor = (pax: number) => (pax >= 10 ? 'BUS' : pax >= 7 ? 'HIAC
 export const PAYMENTS = ['Voucher', 'Cash'] as const;
 
 export type Driver = { id: number; name: string; phone: string; active: number };
-export type Info = { name: string; contact: string; when: string; flight: string; pax: number; dest: string; vehicle?: string; driver?: string; driver_no?: string; terminal?: string; pickup?: string };
+export type Info = { name: string; contact: string; when: string; flight: string; pax: number; dest: string; vehicle?: string; driver?: string; driver_no?: string; terminal?: string; pickup?: string; xl?: Xl };
+/** a group taken from a UMS Excel (Import Excel): it has no check-in at this site, so what the row and its messages need is kept with the trip */
+export type Xl = { ums: Record<string, any>; gents: number; ladies: number; children: number; infants: number; total: number };
 export type Saved = { id: number; site: string; kind: Kind; sh: string; day: string; driver_id: number | null; vehicle: string; terminal: string; note: string; deleted: number; time: string; payment: string; info: Info | null; updated_at: string; updated_by: string | null };
 export type Trip = {
     key: string; kind: Kind; sh: string; day: string; slip: Slip | null;
@@ -68,6 +70,12 @@ export function tripsOf({ kind, day, site, slips, saved, byRoad }: { kind: Kind;
     // trips kept from before (the old sheet, or a group no longer on this day in the PMS)
     for (const x of saved) {
         if (x.kind !== kind || x.day !== day || pick.has(x.sh) || !x.info) continue;
+        if (x.info.xl) {   // from Excel: complete, as if from a slip
+            const e = x.info.xl, leg = e.ums.arrival;
+            out.push({ key: `${kind}|${x.sh}`, kind, sh: x.sh, day, slip: { ...e, sh_no: x.sh }, name: x.info.name, contact: x.info.contact, country: String(e.ums.country || ''), date: leg.date, flightTime: hm(leg.time), flight: leg.flight, port: portName(leg.port),
+                tripDate: leg.date, baseTime: hm(leg.time), time: x.time || hm(leg.time), pax: num(e.total), gents: num(e.gents), ladies: num(e.ladies), children: num(e.children), infants: num(e.infants), dest: x.info.dest, saved: x });
+            continue;
+        }
         const i = x.info, t0 = hm((/\d{1,2}:\d{2}/.exec(i.when || i.flight || '') || [''])[0]);
         out.push({ key: `${kind}|${x.sh}`, kind, sh: x.sh, day, slip: null, name: i.name, contact: i.contact, country: '', date: day, flightTime: t0, flight: i.flight, port: '',
             tripDate: day, baseTime: t0, time: x.time || t0, pax: num(i.pax), gents: 0, ladies: 0, children: 0, infants: 0, dest: i.dest, saved: x });
@@ -84,8 +92,35 @@ const flightOf = (t: Trip) => (t.slip ? `${t.flight}${t.port ? ` @ ${t.port}` : 
 /** what is kept with a saved trip, so the drivers' report can be made without the slips */
 export const infoOf = (t: Trip, driver: Driver | undefined): Info => {
     const c = choiceOf(t);
-    return { name: t.name, contact: t.contact, when: whenOf(t), flight: flightOf(t), pax: t.pax, dest: t.dest, vehicle: c.vehicle, driver: driver?.name, driver_no: driver ? phoneOf(driver.phone) : '', terminal: c.terminal };
+    return { name: t.name, contact: t.contact, when: whenOf(t), flight: flightOf(t), pax: t.pax, dest: t.dest, vehicle: c.vehicle, driver: driver?.name, driver_no: driver ? phoneOf(driver.phone) : '', terminal: c.terminal, ...(t.saved?.info?.xl ? { xl: t.saved.info.xl } : {}) };
 };
+
+/* ---- Import Excel: the groups of a UMS Group List that land at Jeddah and go straight to Madina. They are kept on this page only: no slip, no check-in. ---- */
+export const JED_MAD = 'JEDDAH TO MADINA';
+export type XlTrip = { sh: string; day: string; info: Info };
+export type XlPlan = { add: XlTrip[]; update: XlTrip[]; same: XlTrip[]; skipped: { sh: string; name: string; why: string }[] };
+/** the SHs whose airport arrival this page lists from this site's slips, whatever the day */
+export function listedArrivals(slips: Slip[], site: string, byRoad: (leg: Slip) => boolean): Set<string> {
+    return new Set(slips.flatMap(s => (s.ums?.arrival?.date ? tripsOf({ kind: 'arr', day: s.ums.arrival.date, site, slips: [s], saved: [], byRoad }).map(t => t.sh) : [])));
+}
+/** groups = parseUms().groups; listed = the SHs whose arrival this page already has from a slip (listedArrivals); saved = this site's saved trip of an SH, if any */
+export function planExcel(groups: Slip[], listed: Set<string>, saved: (sh: string) => Saved | undefined, byRoad: (leg: Slip) => boolean): XlPlan {
+    const out: XlPlan = { add: [], update: [], same: [], skipped: [] };
+    for (const g of groups) {
+        const a = g.arrival, o = g.operator || {}, sh = base(g.sh), name = String(o.name || '').trim(), skip = (why: string) => out.skipped.push({ sh, name, why });
+        if (byRoad(a)) { skip('comes by road'); continue; }
+        if (!/^JED/i.test(String(a.port || '').trim())) { skip(`lands at ${portName(a.port)}`); continue; }
+        if (g.noMadina || g.firstArrival !== 'MADINA') { skip('goes to Makkah first'); continue; }
+        const leg = (x: any) => (x ? { date: x.date, time: x.time, flight: x.flight, port: x.port } : undefined), contact = phoneOf(o.phone || o.glPhone || '');
+        const xl: Xl = { gents: num(g.gents), ladies: num(g.ladies), children: num(g.children), infants: num(g.infants), total: num(g.total), ums: { operator: name, country: g.country || '', arrival: leg(a), departure: leg(g.departure), madinaDate: g.madinaDate || undefined, makkahDate: g.makkahDate || undefined, depFromMadina: !!g.depFromMadina } };
+        const t: XlTrip = { sh, day: a.date, info: { name, contact, when: `${dmy(a.date)} ${hm(a.time)}`.trim(), flight: `${a.flight} @ ${portName(a.port)}`, pax: xl.total, dest: JED_MAD, xl } };
+        const was = saved(sh);
+        if (listed.has(sh) || (was && !was.info?.xl)) out.same.push(t);
+        else if (!was) out.add.push(t);
+        else (was.day === t.day && was.info!.name === name && was.info!.contact === contact && JSON.stringify(was.info!.xl) === JSON.stringify(xl) ? out.same : out.update).push(t);
+    }
+    return out;
+}
 
 const LINE = '-'.repeat(60);
 /** The messages a site can write in its own format (Message format tab; kept in the site's settings). {field} is filled in from the trip. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUS_FIELDS, DEFAULT_FORMATS, FIELDS, choiceOf, hotelsFor, messagesOf, reportOf, summaryOf, tripsOf, unknownFields, vehicleFor, type Saved } from './vehicles';
+import { BUS_FIELDS, DEFAULT_FORMATS, FIELDS, choiceOf, hotelsFor, infoOf, listedArrivals, messagesOf, planExcel, reportOf, summaryOf, tripsOf, unknownFields, vehicleFor, type Saved } from './vehicles';
 
 const byRoad = (l: any) => /^(CAR|BUS|TRAIN)\b/i.test(String(l?.flight || ''));
 const slip = (o: any) => ({ id: 1, sh_no: '43199', tour_name: 'TEST TOURS', gents: 1, ladies: 0, children: 0, infants: 0, total: 1, checkin_date: '2026-07-18', checkin_time: '05:00', checkout_date: '2026-07-25', checkout_time: '10:00',
@@ -67,5 +67,33 @@ describe('vehicles', () => {
         const [t] = tripsOf({ kind: 'arr', day: '2026-07-18', site: 'makkah', slips: [slip({})], saved, byRoad });
         const every = [...FIELDS, ...BUS_FIELDS].map(([k]) => `{${k}}`).join(' ');
         expect(JSON.stringify(messagesOf(t, undefined, hotelsFor('makkah'), { driver: every, guest: every, bus: every }))).not.toMatch(/voucher|cash/i);
+    });
+});
+
+describe('Vehicles: Import Excel, Jeddah to Madina', () => {
+    const g = (o: any = {}) => ({ sh: '500', operator: { name: 'TEST FAMILY', phone: '+15550000001' }, country: 'INDIA', arrival: { date: '2026-12-27', time: '14:10', flight: 'SAUDIA -SV771', port: 'JEDDAH' }, departure: { date: '2027-01-03', time: '17:30', flight: 'SAUDIA -SV772', port: 'JEDDAH' },
+        firstArrival: 'MADINA', noMadina: false, madinaDate: '2026-12-27', makkahDate: null, depFromMadina: false, gents: 1, ladies: 2, children: 0, infants: 0, total: 3, ...o });
+    const plan = (gs: any[], saved: Saved[] = [], slips: any[] = [], site = 'makkah') => planExcel(gs, listedArrivals(slips, site, byRoad), sh => saved.find(x => x.sh === sh), byRoad);
+    it('takes only groups landing at Jeddah and going straight to Madina', () => {
+        const p = plan([g(), g({ sh: '501', arrival: { ...g().arrival, port: 'MADINA' } }), g({ sh: '502', firstArrival: 'MAKKAH' }), g({ sh: '503', noMadina: true }), g({ sh: '504', arrival: { ...g().arrival, flight: 'CAR-CAR' } })]);
+        expect(p.add.map(t => [t.sh, t.day, t.info.dest, t.info.pax])).toEqual([['500', '2026-12-27', 'JEDDAH TO MADINA', 3]]);
+        expect(p.skipped.map(s => [s.sh, s.why])).toEqual([['501', 'lands at MADINA'], ['502', 'goes to Makkah first'], ['503', 'goes to Makkah first'], ['504', 'comes by road']]);
+    });
+    it('never twice: not when a slip lists it (even on another day), a saved trip has it, or the same file comes again', () => {
+        const s = slip({ sh_no: '500', site: 'medina', checkin_date: '2026-12-26', ums: { arrival: { ...g().arrival, date: '2026-12-26' } } });
+        expect(plan([g()], [], [s], 'medina')).toMatchObject({ add: [], same: [{ sh: '500' }] });
+        expect(plan([g()], [sv({ sh: '500' })])).toMatchObject({ add: [], update: [], same: [{ sh: '500' }] });
+        const [t] = plan([g()]).add, kept = sv({ sh: '500', day: t.day, driver_id: 4, info: JSON.parse(JSON.stringify(t.info)) });
+        expect(plan([g()], [kept])).toMatchObject({ add: [], update: [], same: [{ sh: '500' }] });
+        expect(plan([g({ arrival: { ...g().arrival, time: '16:00' } })], [kept])).toMatchObject({ add: [], same: [], update: [{ sh: '500' }] });
+        // a stay in Makkah that starts days after the landing is not this page's arrival: the group is still taken
+        expect(plan([g()], [], [slip({ sh_no: '500', checkin_date: '2026-12-30', ums: { arrival: g().arrival } })]).add).toHaveLength(1);
+    });
+    it('shows as a full arrival with its messages, and keeps its details when a desk saves it', () => {
+        const [x] = plan([g({ gents: 11, total: 13 })]).add, [t] = tripsOf({ kind: 'arr', day: '2026-12-27', site: 'makkah', slips: [], saved: [sv({ sh: '500', day: x.day, info: x.info })], byRoad });
+        expect(t).toMatchObject({ sh: '500', name: 'TEST FAMILY', country: 'INDIA', time: '14:10', port: 'JEDDAH', pax: 13, gents: 11, ladies: 2, dest: 'JEDDAH TO MADINA' });
+        const m = messagesOf(t, undefined, hotelsFor('makkah')); expect(m.driverMsg).toContain('Destination: *JEDDAH TO MADINA*'); expect(m.driverMsg).toContain('Flight details: *SAUDIA -SV771 @ JEDDAH*'); expect(m.bus).toContain('EXIT DATE WITH FLIGHT NO : 03-01-2027 17:30');
+        expect(infoOf(t, undefined).xl).toEqual(x.info.xl);
+        expect(summaryOf([t], [], () => '').arr).toMatchObject({ groups: 1, pax: 13 });
     });
 });
