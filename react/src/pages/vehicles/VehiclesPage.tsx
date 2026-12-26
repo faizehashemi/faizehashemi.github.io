@@ -65,7 +65,7 @@ export default function VehiclesPage() {
                     <Button variant="outline" size="icon" aria-label="The day before" onClick={() => setDay(shift(day, -1))}><ChevronLeft className="size-4" /></Button>
                     <Input type="date" className="w-40" value={day} onChange={e => e.target.value && setDay(e.target.value)} aria-label="Day" />
                     <Button variant="outline" size="icon" aria-label="The day after" onClick={() => setDay(shift(day, 1))}><ChevronRight className="size-4" /></Button>
-                    {canEdit && siteId === 'medina' && slips.data && <ImportExcel siteId={siteId} slips={slips.data} onDone={d => { setTab('arr'); if (d) setDay(d); }} />}
+                    {canEdit && slips.data && <ImportExcel siteId={siteId} slips={slips.data} onDone={d => { setTab('arr'); if (d) setDay(d); }} />}
                     {day !== today && <Button variant="ghost" onClick={() => setDay(today)}>Today</Button>}
                 </div>}
             </header>
