@@ -29,7 +29,7 @@ export const DEFAULT_SITE = 'makkah';
 // The menu bar, router and page frame as React (react/src/shell) instead of core/nav.js + legacy-shell.js. On for everybody since 2026-11-02 (approved after staging);
 // one browser: localStorage pms_react_shell = 1 (on) / 0 (off); one visit: ?shell=react / ?shell=legacy in the address (see main.js).
 export const REACT_SHELL = true;
-export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-wada','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','menu-planner','grouping','kg','mawaid','timeline','grid','checkins','transport','vehicles','store-requisition','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
+export const REACT_PAGES = (localStorage.getItem('pms_react_off') ? [] : ['paxchart','blank','slip-search','backups','changelog','key-cards','pending-checkouts','building-hisaab','slip-builder','reports','mr-summary','mr-namaz','mr-arkaan','mr-madino','mr-istiqbaal','mr-wada','mr-thaal','mr-menu','mr-majlis','mr-miqaat','mr-elaqaat','mr-nonregular','mr-challenges','mr-taabbudaat','hr','services','lost-found','menu-card','performance','occupancy','housekeeping','departures','tosha','roza','card-config','menu-planner','grouping','kg','mawaid','timeline','grid','checkins','transport','vehicles','store-requisition','transport-print','arrival','passport','transport-import','laundry-admin','signage-builder','notice-screens','laundry','admin','ums','login','settings','builder','setup','home','forecast','slip']);
 
 // Every page. `key` is its default Alt+<key> shortcut (each browser can change them in Settings);
 // `hint` shows in the menus.
@@ -55,6 +55,7 @@ export const VIEWS = [
     { id: 'menu-card',    label: 'Menu Card',          title: 'Menu Card',             hint: 'Breakfast, lunch & dinner menu image to download or copy' },
     { id: 'housekeeping', label: 'Room cleaning',      title: 'Room Cleaning',         hint: 'Which rooms housekeeping does first today, from check-ins and check-outs' },
     { id: 'key-cards',    label: 'Room Key Cards',     title: 'Room Key Cards',        hint: 'Key cards given to the rooms of each group and how many came back' },
+    { id: 'card-config',  label: 'Card configuration', title: 'Room Card Configuration', hint: 'Issue the hotel\'s own door cards on the existing locks; the desk-PC bridge download and setup' },
     { id: 'services',     label: 'Maintenance & services', title: 'Maintenance & Services', hint: 'Guest helpline and staff bot requests, live — waiting, being handled, done' },
     { id: 'lost-found',   label: 'Lost & Found',       title: 'Lost & Found',          hint: 'Items left in rooms: photo, custodian, hand-overs, returned to the guest' },
     { id: 'builder',      label: 'Rooms & Buildings',  title: 'Rooms & Buildings',     hint: 'Buildings, rooms and bed counts' },
@@ -102,7 +103,7 @@ export const VIEWS = [
 // Menu categories (top bar on laptops, drawer sections on phones)
 export const NAV = [
     { id: 'desk',   label: 'Front desk',     views: ['slip', 'checkins', 'departures', 'paxchart', 'print', 'slip-builder'] },
-    { id: 'rooms',  label: 'Rooms',          views: ['forecast', 'grid', 'timeline', 'occupancy', 'housekeeping', 'services', 'key-cards', 'lost-found', 'builder'] },
+    { id: 'rooms',  label: 'Rooms',          views: ['forecast', 'grid', 'timeline', 'occupancy', 'housekeeping', 'services', 'key-cards', 'card-config', 'lost-found', 'builder'] },
     { id: 'groups', label: 'Groups & meals', views: ['grouping', 'kg', 'mawaid', 'roza', 'tosha', 'menu-planner', 'store-requisition', 'menu-card'] },
     { id: 'transport', label: 'Transport',   views: ['transport', 'vehicles', 'transport-import', 'transport-print', 'arrival', 'notice-screens', 'signage-builder'] },
     { id: 'laundry', label: 'Laundry',       views: ['laundry', 'laundry-admin'] },

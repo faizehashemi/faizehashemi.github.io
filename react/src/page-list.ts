@@ -9,6 +9,7 @@ export const PAGES: Record<string, () => Promise<PageModule>> = {
     backups: () => import('@/pages/backups/BackupsPage'),
     changelog: () => import('@/pages/changelog/ChangelogPage'),
     'key-cards': () => import('@/pages/key-cards/KeyCardsPage'),
+    'card-config': () => import('@/pages/card-config/CardConfigPage'),
     'pending-checkouts': () => import('@/pages/pending-checkouts/PendingCheckoutsPage'),
     'building-hisaab': () => import('@/pages/building-hisaab/BuildingHisaabPage'),
     reports: () => import('@/pages/reports/ReportsPage'),
