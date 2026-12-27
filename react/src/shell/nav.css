@@ -159,20 +159,20 @@ a.sd-solo:hover{ background:#fbf1d8 } a.sd-solo[aria-current="page"]{ background
 @media (max-width:1460px){ .bar{ gap:10px } .cat{ padding:8px 7px } .tools{ gap:6px } .reqacc, .desk{ padding-left:9px; padding-right:9px } .brand{ letter-spacing:.1em } }
 .brand, .tools{ flex:none } .cats{ flex-wrap:wrap; min-width:0 }   /* a narrow laptop: the menu takes a second line, nothing runs off the screen */
 @media (max-width:1180px){ .sync #syncText{ display:none } .cat{ padding:8px 9px } }
-@media (max-width:900px){
-  .bar{ gap:8px; padding:6px 10px; min-height:52px }
-  .burger{ display:inline-grid; gap:4px; place-content:center; width:42px; height:42px; border:0; background:none; border-radius:4px; flex:none }
-  .burger span{ display:block; width:20px; height:2px; background:var(--ink); border-radius:2px }
-  .burger:hover{ background:#fbf1d8 }
-  .brand{ font-size:12.5px; letter-spacing:.1em }
-  .here{ display:block; font-weight:650; font-size:13px; color:#8a6512; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
-  .cats, .desk-dd{ display:none }
-  :host([data-layout="side"]) .bar{ display:flex }
-  :host([data-layout="side"]) .side{ display:none }
-  .quick{ padding:6px 10px }
-  .tools{ gap:6px }
-  .reqacc{ padding:0 8px; font-size:12px }
-  .sync #syncText{ display:none }
-}
+/* Phones get the ☰ drawer, never the wide top bar. SiteNav.tsx sets data-compact on the host for a narrow viewport, or a touch phone that
+   reports an over-wide viewport (landscape, an in-app browser, or "Request desktop site" — which can fake the width and pointer but not the touchscreen). */
+:host([data-compact]) .bar{ gap:8px; padding:6px 10px; min-height:52px }
+:host([data-compact]) .burger{ display:inline-grid; gap:4px; place-content:center; width:42px; height:42px; border:0; background:none; border-radius:4px; flex:none }
+:host([data-compact]) .burger span{ display:block; width:20px; height:2px; background:var(--ink); border-radius:2px }
+:host([data-compact]) .burger:hover{ background:#fbf1d8 }
+:host([data-compact]) .brand{ font-size:12.5px; letter-spacing:.1em }
+:host([data-compact]) .here{ display:block; font-weight:650; font-size:13px; color:#8a6512; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0 }
+:host([data-compact]) .cats, :host([data-compact]) .desk-dd{ display:none }
+:host([data-compact][data-layout="side"]) .bar{ display:flex }
+:host([data-compact][data-layout="side"]) .side{ display:none }
+:host([data-compact]) .quick{ padding:6px 10px }
+:host([data-compact]) .tools{ gap:6px }
+:host([data-compact]) .reqacc{ padding:0 8px; font-size:12px }
+:host([data-compact]) .sync #syncText{ display:none }
 @media (max-width:420px){ .bar .brand .b1{ display:none } }
 @media print{ :host{ display:none } }

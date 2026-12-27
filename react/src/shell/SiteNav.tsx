@@ -28,7 +28,11 @@ export type NavDeps = {
 };
 
 const isEditable = (el: Element | null) => !!el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || (el as HTMLElement).isContentEditable);
-const sideMq = () => window.matchMedia('(min-width: 901px)');
+// A phone gets the ☰ drawer, never the wide top bar: a narrow viewport, or a touch device (coarse pointer / a real touchscreen) up to ~1024px.
+// maxTouchPoints is read because "Request desktop site" (and some device settings) make the browser claim a desktop width — and even a fine
+// pointer — but cannot hide the touchscreen; so a phone forced to "desktop site" still collapses to the mobile bar. Drives nav.css via data-compact.
+const compactMq = () => window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse) and (max-width: 1000px)');
+const isCompact = () => compactMq().matches || ((navigator.maxTouchPoints || 0) > 0 && window.innerWidth <= 1024);
 
 export function SiteNav({ deps, siteId, viewId, desk, onSiteChange, onLogout }: {
     deps: NavDeps; siteId: string; viewId: string; desk: Desk | null; onSiteChange: (site: string) => void; onLogout: () => void;
@@ -37,22 +41,26 @@ export function SiteNav({ deps, siteId, viewId, desk, onSiteChange, onLogout }: 
     const [shadow, setShadow] = useState<ShadowRoot | null>(null);
     useLayoutEffect(() => { const h = hostRef.current!; setShadow(h.shadowRoot || h.attachShadow({ mode: 'open' })); }, []);
     const [prefs, setPrefs] = useState(() => deps.prefs.getPrefs());
-    const [wide, setWide] = useState(() => sideMq().matches);
+    const [compact, setCompact] = useState(isCompact);
+    const wide = !compact;
     const side = prefs.navLayout === 'side' && wide && !!desk;
     useEffect(() => {
         const onPrefs = () => setPrefs(deps.prefs.getPrefs());
-        const mq = sideMq(), onMq = () => setWide(mq.matches);
+        const mq = compactMq(), onChange = () => setCompact(isCompact());
         window.addEventListener('pms:prefs', onPrefs);
-        mq.addEventListener('change', onMq);
-        return () => { window.removeEventListener('pms:prefs', onPrefs); mq.removeEventListener('change', onMq); };
+        mq.addEventListener('change', onChange);
+        window.addEventListener('resize', onChange);
+        window.addEventListener('orientationchange', onChange);
+        return () => { window.removeEventListener('pms:prefs', onPrefs); mq.removeEventListener('change', onChange); window.removeEventListener('resize', onChange); window.removeEventListener('orientationchange', onChange); };
     }, []);   // eslint-disable-line react-hooks/exhaustive-deps
-    // the page moves right of the sidebar (core/responsive.css: html[data-nav="side"])
-    useEffect(() => {
+    // the page moves right of the sidebar (core/responsive.css: html[data-nav="side"]); data-compact drives the phone (☰) layout in nav.css
+    useLayoutEffect(() => {
         const h = hostRef.current!;
+        h.toggleAttribute('data-compact', compact);
         if (side) { h.setAttribute('data-layout', 'side'); document.documentElement.dataset.nav = 'side'; }
         else { h.removeAttribute('data-layout'); delete document.documentElement.dataset.nav; }
         h.toggleAttribute('data-no-sync-text', !prefs.showSyncText);
-    }, [side, prefs.showSyncText]);
+    }, [compact, side, prefs.showSyncText]);
 
     return (
         <site-nav ref={hostRef} data-shell="" hidden={!desk || undefined}>{/* React 18 writes hidden="false" on a custom element, which still hides it */}
