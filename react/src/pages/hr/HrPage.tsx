@@ -22,6 +22,7 @@ const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const fmtDay = (d: string) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
 const sel = 'h-9 rounded-md border bg-background px-2 text-sm';
 const shrink = (file: Blob, max = 360, q = 0.75) => new Promise<string>((res, rej) => { const i = new Image(); i.onload = () => { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d')!.drawImage(i, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', q)); }; i.onerror = rej; i.src = URL.createObjectURL(file); });
+const readDataUrl = (f: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
 const csv = (name: string, rows: (string | number)[][]) => { const t = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + t], { type: 'text/csv' })); a.download = name; a.click(); };
 
 export default function HrPage() {
@@ -468,7 +469,7 @@ function Leave(c: Ctx) {
                 <thead className="bg-muted/60 text-left"><tr><th className="p-2">Person</th><th className="p-2">Type</th><th className="p-2">Dates</th><th className="p-2 text-right">Days</th><th className="p-2">Reason</th><th className="p-2">Annual left</th><th className="p-2">Status</th><th className="p-2" /></tr></thead>
                 <tbody>{c.groups(list, l => person(l.staff_id)).flatMap(g => [<DeptRow key={'d' + g.dept} d={g.dept} span={9}>{g.items.filter(l => l.status === 'pending').length} waiting</DeptRow>, ...g.items.map(l => <tr key={l.id} className={cn('border-t', l.status === 'pending' && 'bg-amber-50 dark:bg-amber-950/30')}>
                     <td className="p-2">{name(l.staff_id)}{l.via === 'worker' && <span className="ml-1 text-xs text-muted-foreground" title="Asked by the person from the phone / HRM app">📱</span>}</td><td className="p-2">{l.type}</td><td className="p-2 whitespace-nowrap">{fmtDay(l.from_day)}{l.to_day !== l.from_day ? ` – ${fmtDay(l.to_day)}` : ''}</td><td className="p-2 text-right">{l.days}</td>
-                    <td className="p-2">{l.reason}{l.has_photo ? <button type="button" className="ml-1 text-primary underline" onClick={async () => setPhoto((await c.api('GET', `/api/hr/leaves/${l.id}/photo`)).photo)}>📎 note</button> : null}<small className="block text-muted-foreground">{l.via === 'worker' ? 'asked on the check-in page' : 'entered by a manager'}</small></td>
+                    <td className="p-2">{l.reason}{l.has_photo ? <button type="button" className="ml-1 text-primary underline" onClick={async () => setPhoto((await c.api('GET', `/api/hr/leaves/${l.id}/photo`)).photo)}>📎 file</button> : null}<small className="block text-muted-foreground">{l.via === 'worker' ? 'asked on the check-in page' : 'entered by a manager'}</small></td>
                     <td className={cn('p-2', (left(l.staff_id) ?? 0) < 0 && 'font-bold text-destructive')}>{left(l.staff_id) ?? 'Not set'}</td>
                     <td className="p-2"><Badge variant={l.status === 'approved' ? 'default' : 'outline'}>{l.status}</Badge>{l.decided_by && <small className="block text-muted-foreground">{l.decided_by}</small>}</td>
                     <td className="p-2 whitespace-nowrap">{c.p('leave.approve') && l.status === 'pending' && <><Button size="sm" onClick={() => void decide(l, 'approved')}>✔ Approve</Button> <Button size="sm" variant="outline" onClick={() => void decide(l, 'rejected')}>✖ Refuse</Button></>}
@@ -480,10 +481,15 @@ function Leave(c: Ctx) {
                 <div className="grid grid-cols-2 gap-2"><Input type="date" value={add.from_day} onChange={e => setAdd({ ...add, from_day: e.target.value })} /><Input type="date" value={add.to_day} onChange={e => setAdd({ ...add, to_day: e.target.value })} /></div>
                 <Input placeholder="Reason" value={add.reason ?? ''} onChange={e => setAdd({ ...add, reason: e.target.value })} />
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!add.approved} onChange={e => setAdd({ ...add, approved: e.target.checked })} />Approved</label>
+                <label className="grid gap-1 text-xs font-semibold">Leave certificate (image or PDF)
+                    <input type="file" accept="image/*,application/pdf" onChange={async e => { const file = e.target.files?.[0]; if (!file) return; try { const d = file.type === 'application/pdf' ? await readDataUrl(file) : await shrink(file, 1600, 0.72); if (d.length > 1.9e6) { setAdd(a => ({ ...a!, err: 'File too large — keep it under about 1.4 MB.' })); return; } setAdd(a => ({ ...a!, photo: d, err: undefined })); } catch { setAdd(a => ({ ...a!, err: 'Could not read the file.' })); } }} />
+                    {add.photo ? <span className="font-normal text-muted-foreground">✅ attached{String(add.photo).startsWith('data:application/pdf') ? ' (PDF)' : ''} — <button type="button" className="text-primary underline" onClick={() => setAdd({ ...add, photo: undefined })}>remove</button></span> : null}</label>
                 {add.type === 'annual' && add.staff_id ? <p className="text-sm text-muted-foreground">{left(add.staff_id) == null ? 'Annual leave days are not set for this person.' : `Annual leave left this year: ${left(add.staff_id)} of ${person(add.staff_id)?.leave_days} days.`}</p> : null}
                 {add.err && <p className="text-sm text-destructive">{add.err}</p>}
                 <Button onClick={async () => { try { await c.api('POST', '/api/hr/leaves', { site: c.siteId, ...add }); setAdd(null); await c.reload(); } catch (e: any) { setAdd({ ...add, err: e.message }); } }}>Save</Button></DialogContent></Dialog>}
-            {photo && <Dialog open onOpenChange={() => setPhoto(null)}><DialogContent><img src={photo} alt="Note" className="w-full rounded-xl" /></DialogContent></Dialog>}
+            {photo && <Dialog open onOpenChange={() => setPhoto(null)}><DialogContent className="max-w-2xl">{photo.startsWith('data:application/pdf')
+                ? <div className="grid gap-2"><iframe title="Certificate" src={photo} className="h-[70vh] w-full rounded-xl border" /><a href={photo} target="_blank" rel="noreferrer" className="text-sm text-primary underline">Open in a new tab</a></div>
+                : <img src={photo} alt="File" className="w-full rounded-xl" />}</DialogContent></Dialog>}
         </div>
     );
 }
