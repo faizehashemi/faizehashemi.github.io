@@ -6,6 +6,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { cn } from '@/lib/utils';
 import { dmy, natural } from '@/lib/format';
@@ -15,12 +16,16 @@ import './key-cards.css';
 import { cardsSheet, LAYOUTS } from './sheet';
 import { givenTo } from './cards';
 
-// Room Key Cards (Rooms): the key cards given to the rooms of every group leaving on a day (one card per assigned bed) and how many came back.
-// Groups and rooms come from the slips (core/stay.js departuresOf — a delayed group leaves room by room, so only the rooms leaving that day
-// show); the returned count is saved (GET / PUT /api/key-cards), per slip, room and day, shared by every desk of the site. In Madina a desk can also
-// write how many cards a room was really given (children often get none); empty = one card per bed.
-// Taps are saved after half a second, together.
-// Makkah keeps the first layout (the desks' sheet: rooms eight to a line, cards given under each room, − / + for the cards back); Madina has a tick box per room.
+// Room Key Cards (Rooms): the key cards given to the rooms of every group and how many came back.
+// One shared record per slip, room and departure day (GET / PUT /api/key-cards): `given` = cards really given (empty = one per
+// assigned bed), `returned` = cards back. Every desk of the site sees the same counts; taps are saved after half a second, together.
+//
+// Makkah keeps the one sheet: the groups leaving a day, rooms eight to a line, cards given under each room, − / + for the cards back.
+// Madina splits the module into three tabs:
+//   • Arrivals   — the groups arriving a day; a desk writes how many cards each room was given (saved to that room's departure day,
+//                  so Departures reconciles against it). Cards given only.
+//   • Departures — the groups leaving a day; a desk records how many cards came back against the cards given. Cards received only.
+//   • Analytics  — cards given / back / still out over a chosen period.
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -28,12 +33,15 @@ const shift = (day: string, n: number) => { const x = new Date(`${day}T12:00`); 
 const hm = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 const MAX = 99;
 const key = (slipId: number | string, room: string) => `${slipId}|${room}`;
+const dkey = (slipId: number | string, room: string, day: string) => `${slipId}|${room}|${day}`;
 
 type Slip = Record<string, any>;
 type Group = { slip: Slip; at: number; part: boolean; rooms: [string, number][]; beds: Map<string, number>; pax: number };
 type Pending = { slip_id: number; room_no: string; returned?: number; given?: number | null };
 
-export default function KeyCardsPage() {
+/* ======================================================================= Departures (and the Makkah sheet) */
+
+function DeparturesTab({ embedded = false }: { embedded?: boolean }) {
     const { cloud, stay, transport, ums } = useCore();
     const T = transport as any;
     const guard = useGuard();
@@ -41,6 +49,7 @@ export default function KeyCardsPage() {
     const { ask, dialog } = useConfirm();
     const writable = cloud.canWrite(siteId);
     const classic = siteId === 'makkah';
+    const hideGiven = embedded;   // Madina records cards given on the Arrivals tab
     const slips = useSlips(30_000);
 
     const [day, setDay] = useState(ymd(new Date()));
@@ -224,8 +233,10 @@ export default function KeyCardsPage() {
                                 {/* ticked = this room's cards are all back; a part count saved earlier stays visible as "n back" until the box is pressed */}
                                 <Checkbox className="size-6" disabled={!writable || (!iss && !n)} aria-label={`Cards of room ${room} back`} checked={iss > 0 && n >= iss ? true : n > 0 ? 'indeterminate' : false} onCheckedChange={() => setReturned(s.id, room, n >= iss ? 0 : iss)} />
                                 <span className="w-14 font-bold">{room}</span></label>
-                                <Input type="number" inputMode="numeric" min={0} max={MAX} disabled={!writable} aria-label={`Cards given to room ${room}`} className={cn('h-9 w-16 bg-white text-center text-base font-bold', iss !== beds && 'border-primary')} key={`${iss}-${beds}`} defaultValue={iss}
-                                    onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={e => { const v = e.target.value; e.target.value = String(v.trim() === '' ? beds : Math.max(0, Math.min(MAX, Math.round(Number(v) || 0)))); giveCards(g, room, iss, v); }} />
+                                {hideGiven
+                                    ? <span className="w-16 text-center text-base font-bold tabular-nums" title="cards given at arrival">{iss}</span>
+                                    : <Input type="number" inputMode="numeric" min={0} max={MAX} disabled={!writable} aria-label={`Cards given to room ${room}`} className={cn('h-9 w-16 bg-white text-center text-base font-bold', iss !== beds && 'border-primary')} key={`${iss}-${beds}`} defaultValue={iss}
+                                        onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={e => { const v = e.target.value; e.target.value = String(v.trim() === '' ? beds : Math.max(0, Math.min(MAX, Math.round(Number(v) || 0)))); giveCards(g, room, iss, v); }} />}
                                 <span className="text-sm text-muted-foreground">card{iss === 1 ? '' : 's'} given{iss !== beds && `, ${beds} bed${beds === 1 ? '' : 's'}`}</span>
                                 {n > 0 && n !== iss && <span className="ml-auto text-xs font-semibold">{n} back</span>}
                             </div>
@@ -249,10 +260,11 @@ export default function KeyCardsPage() {
     return (
         <div className="kc-print mx-auto grid grid-cols-[minmax(0,1fr)] max-w-[2400px] min-w-0 gap-3 px-3 pb-10 pt-4 sm:px-4 print:p-0">
             <header className="grid gap-3 print:hidden">
-                <div>
+                {!embedded && <div>
                     <h1 className="text-2xl font-bold text-primary">Room Key Cards</h1>
                     <p className="text-sm text-muted-foreground">Cards given to the rooms of every group leaving that day (one card per assigned bed). {classic ? '' : 'If a room got fewer or more cards, write the number given. '}Record how many came back.</p>
-                </div>
+                </div>}
+                {embedded && <p className="text-sm text-muted-foreground">The groups leaving that day. Record how many cards came back against the cards given at arrival.</p>}
                 <div className="flex flex-wrap items-end gap-3">
                     <div className="grid gap-1"><Label htmlFor="kcDay">Departure day</Label><Input id="kcDay" type="date" value={day} onChange={e => { void flush(); setDay(e.target.value || ymd(new Date())); setBld('all'); }} /></div>
                     <div className="flex gap-1.5">{[['Yesterday', -1], ['Today', 0], ['Tomorrow', 1]].map(([l, n]) => <Button key={l} variant="outline" onClick={() => { void flush(); setDay(shift(ymd(new Date()), n as number)); setBld('all'); }}>{l}</Button>)}</div>
@@ -294,6 +306,284 @@ export default function KeyCardsPage() {
                     </div>))) : <p className="col-span-full p-6 text-center text-muted-foreground">{slips.isLoading ? <SkLines /> : groups.length ? 'No group matches the filters.' : `No group with assigned rooms leaves on ${dmy(day)}.`}</p>}
             </section>
             {dialog}
+        </div>
+    );
+}
+
+/* ======================================================================= Arrivals (Madina) — cards given */
+
+type ARoom = { room: string; beds: number; depDay: string };
+type AGroup = { slip: Slip; at: number; pax: number; rooms: ARoom[] };
+
+function ArrivalsTab() {
+    const { cloud, stay } = useCore();
+    const guard = useGuard();
+    const { site, siteId } = useSite();
+    const writable = cloud.canWrite(siteId);
+    const slips = useSlips(30_000);
+
+    const [day, setDay] = useState(ymd(new Date()));
+    const [bld, setBld] = useState('all'), [find, setFind] = useState('');
+    const [given, setGiven] = useState<Map<string, number>>(new Map());   // slip|room|depDay → cards really given (only where a desk wrote a number)
+    const [msg, setMsg] = useState<{ text: string; bad?: boolean }>({ text: '' });
+    const saving = useRef(new Set<string>());
+    const say = (text: string, bad = false) => { setMsg({ text, bad }); if (text && !bad) setTimeout(() => setMsg(m => m.text === text ? { text: '' } : m), 2500); };
+
+    const arrivals = useMemo<AGroup[]>(() => {
+        const out: AGroup[] = [];
+        for (const s of slips.data ?? []) {
+            const start = stay.slipStart(s);
+            if (!start || ymd(new Date(start)) !== day) continue;
+            const rooms: ARoom[] = [];
+            for (const d of stay.departuresOf(s)) {   // each room with the departure day its cards reconcile against
+                const depDay = ymd(new Date(d.at));
+                const by = new Map<string, number>();
+                for (const r of d.rooms) { const n = String(r.room_no || '').trim(); if (n) by.set(n, (by.get(n) || 0) + (Number(r.beds) || 0)); }
+                for (const [room, beds] of by) if (beds > 0) rooms.push({ room, beds, depDay });
+            }
+            rooms.sort((a, b) => natural(a.room, b.room));
+            if (!rooms.length) continue;
+            const beds = rooms.reduce((n, r) => n + r.beds, 0);
+            out.push({ slip: s, at: start, pax: Number(s.total) || beds, rooms });
+        }
+        return out.sort((a, b) => a.at - b.at || natural(a.slip.tour_name || '', b.slip.tour_name || '') || natural(a.slip.sh_no, b.slip.sh_no));
+    }, [slips.data, day, stay]);
+
+    // cards given are kept on each room's departure-day record, so the Departures tab reconciles against them — load by slip id (any day)
+    const load = useCallback(async () => {
+        const ids = [...new Set(arrivals.map(g => Number(g.slip.id)))];
+        if (!ids.length) { setGiven(new Map()); return; }
+        try {
+            const r: any = await guard(cloud.request('GET', `/api/key-cards?site=${siteId}&slips=${ids.join(',')}`));
+            const own = new Map<string, number>();
+            for (const x of r.rows) if (x.given != null) own.set(dkey(x.slip_id, x.room_no, x.day), x.given);
+            setGiven(own);
+        } catch (e) { say(e instanceof cloud.UserError ? e.message : 'Could not load the cards.', true); }
+    }, [arrivals, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { void load(); }, [load]);
+
+    const givenOf = (g: AGroup, r: ARoom) => given.get(dkey(g.slip.id, r.room, r.depDay)) ?? r.beds;
+    // save the cards given to one room against its departure day; empty or the bed count goes back to one card per bed
+    const giveCards = async (g: AGroup, r: ARoom, was: number, typed: string) => {
+        const n = typed.trim() === '' ? r.beds : Math.max(0, Math.min(MAX, Math.round(Number(typed) || 0)));
+        if (n === was) return;
+        const k = dkey(g.slip.id, r.room, r.depDay);
+        setGiven(m => { const x = new Map(m); if (n === r.beds) x.delete(k); else x.set(k, n); return x; });
+        if (saving.current.has(k)) return;
+        saving.current.add(k);
+        try {
+            await guard(cloud.request('PUT', '/api/key-cards', { site: siteId, day: r.depDay, items: [{ slip_id: Number(g.slip.id), room_no: r.room, given: n === r.beds ? null : n }] }));
+            say('Saved.');
+        } catch (e) { say(e instanceof cloud.UserError ? e.message : 'Could not save — check the connection.', true); void load(); }
+        finally { saving.current.delete(k); }
+    };
+
+    const buildings = useMemo(() => [...new Set(arrivals.map(g => g.slip.building || '').filter(Boolean))].sort(natural), [arrivals]);
+    const list = arrivals.filter(g => (bld === 'all' || (g.slip.building || '') === bld)
+        && (!find.trim() || [g.slip.tour_name, g.slip.group_leader, g.slip.sh_no, ...g.rooms.map(r => r.room)].some(x => String(x || '').toLowerCase().includes(find.trim().toLowerCase()))));
+    const rooms = list.reduce((n, g) => n + g.rooms.length, 0);
+    const cards = list.reduce((n, g) => n + g.rooms.reduce((m, r) => m + givenOf(g, r), 0), 0);
+    const kpis: [string, string | number, string][] = [
+        ['Groups arriving', list.length, dmy(day)],
+        ['Rooms', rooms, rooms ? 'to hand cards to' : ''],
+        ['Cards to give', cards, 'one per bed unless changed'],
+    ];
+
+    return (
+        <div className="mx-auto grid max-w-[2400px] min-w-0 gap-3 px-3 pb-10 pt-4 sm:px-4">
+            <header className="grid gap-3">
+                <p className="text-sm text-muted-foreground">The groups arriving that day. Write how many cards each room was given — one per assigned bed unless you change it. The count carries to the Departures tab the day they leave.</p>
+                <div className="flex flex-wrap items-end gap-3">
+                    <div className="grid gap-1"><Label htmlFor="kaDay">Arrival day</Label><Input id="kaDay" type="date" value={day} onChange={e => { setDay(e.target.value || ymd(new Date())); setBld('all'); }} /></div>
+                    <div className="flex gap-1.5">{[['Yesterday', -1], ['Today', 0], ['Tomorrow', 1]].map(([l, n]) => <Button key={l} variant="outline" onClick={() => { setDay(shift(ymd(new Date()), n as number)); setBld('all'); }}>{l}</Button>)}</div>
+                    <div className="grid gap-1"><Label htmlFor="kaBld">Building</Label>
+                        <Select value={bld} onValueChange={setBld}><SelectTrigger id="kaBld" className="min-w-40"><SelectValue /></SelectTrigger>
+                            <SelectContent><SelectItem value="all">All buildings</SelectItem>{buildings.map(b => <SelectItem key={b} value={b}>{b}</SelectItem>)}</SelectContent></Select></div>
+                    <div className="grid gap-1"><Label htmlFor="kaFind">Find</Label><Input id="kaFind" type="search" placeholder="Group, leader, SH, room" autoComplete="off" value={find} onChange={e => setFind(e.target.value)} /></div>
+                </div>
+            </header>
+            {!writable && <p className="text-sm font-semibold text-muted-foreground">View only — this login cannot record cards for {site.label}.</p>}
+            {msg.text && <p role="status" className={cn('text-sm font-semibold', msg.bad ? 'text-destructive' : 'text-ok')}>{msg.text}</p>}
+
+            <section className="grid grid-cols-3 gap-2 sm:max-w-xl">
+                {kpis.map(([l, v, sub]) => (
+                    <div key={l} className="grid gap-0.5 rounded-xl border bg-card p-3">
+                        <span className="text-xs text-muted-foreground">{l}</span>
+                        <b className="text-2xl">{v}</b>
+                        <small className="text-xs text-muted-foreground">{sub}</small>
+                    </div>
+                ))}
+            </section>
+
+            <section className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {list.length ? list.map(g => {
+                    const s = g.slip;
+                    return (
+                        <article key={s.id} className="overflow-hidden rounded border-[1.5px] border-foreground bg-white">
+                            <div className="border-b bg-muted px-3 py-2 font-bold">
+                                {s.tour_name || '—'}{s.group_leader ? ` (${s.group_leader})` : ''} {g.pax}pax
+                                <small className="block text-xs font-normal text-muted-foreground">SH {s.sh_no || '—'} · {s.building || 'no building'} · arrives {hm(g.at)}</small>
+                            </div>
+                            <div className="grid gap-1 px-3 py-2">
+                                {g.rooms.map(r => {
+                                    const iss = givenOf(g, r);
+                                    return (
+                                        <div key={`${r.room}-${r.depDay}`} className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md border px-2 py-1.5', iss !== r.beds && 'bg-warn-soft')}>
+                                            <span className="w-14 font-bold">{r.room}</span>
+                                            <Input type="number" inputMode="numeric" min={0} max={MAX} disabled={!writable} aria-label={`Cards given to room ${r.room}`} className={cn('h-9 w-16 bg-white text-center text-base font-bold', iss !== r.beds && 'border-primary')} key={`${iss}-${r.beds}`} defaultValue={iss}
+                                                onFocus={e => e.target.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} onBlur={e => { const v = e.target.value; e.target.value = String(v.trim() === '' ? r.beds : Math.max(0, Math.min(MAX, Math.round(Number(v) || 0)))); void giveCards(g, r, iss, v); }} />
+                                            <span className="text-sm text-muted-foreground">card{iss === 1 ? '' : 's'} given{iss !== r.beds && `, ${r.beds} bed${r.beds === 1 ? '' : 's'}`}</span>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </article>
+                    );
+                }) : <p className="col-span-full p-6 text-center text-muted-foreground">{slips.isLoading ? <SkLines /> : `No group with assigned rooms arrives on ${dmy(day)}.`}</p>}
+            </section>
+        </div>
+    );
+}
+
+/* ======================================================================= Analytics (Madina) — over a period */
+
+function AnalyticsTab() {
+    const { cloud, stay } = useCore();
+    const guard = useGuard();
+    const { siteId } = useSite();
+    const slips = useSlips(60_000);
+
+    const today = ymd(new Date());
+    const [from, setFrom] = useState(shift(today, -29));
+    const [to, setTo] = useState(today);
+    const [rows, setRows] = useState<any[] | null>(null);
+    const [msg, setMsg] = useState('');
+
+    useEffect(() => {
+        let alive = true;
+        setRows(null); setMsg('');
+        void (async () => {
+            try {
+                const r: any = await guard(cloud.request('GET', `/api/key-cards?site=${siteId}&from=${from}&to=${to}`));
+                if (alive) setRows(r.rows || []);
+            } catch (e) { if (alive) { setRows([]); setMsg(e instanceof cloud.UserError ? e.message : 'Could not load the period.'); } }
+        })();
+        return () => { alive = false; };
+    }, [from, to, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    // beds per slip|room|departure-day from the live slips, to know the cards expected where no number was written
+    const bedsOf = useMemo(() => {
+        const m = new Map<string, number>();
+        for (const s of slips.data ?? []) for (const d of stay.departuresOf(s)) {
+            const depDay = ymd(new Date(d.at));
+            for (const r of d.rooms) { const n = String(r.room_no || '').trim(); if (n) m.set(dkey(s.id, n, depDay), (m.get(dkey(s.id, n, depDay)) || 0) + (Number(r.beds) || 0)); }
+        }
+        return m;
+    }, [slips.data, stay]);
+
+    const expectedOf = (x: any) => (x.given != null ? x.given : (bedsOf.get(dkey(x.slip_id, x.room_no, x.day)) ?? Math.max(0, x.returned || 0)));
+
+    const agg = useMemo(() => {
+        const byDay = new Map<string, { given: number; back: number; out: number; rooms: number }>();
+        let given = 0, back = 0, out = 0, roomsOut = 0;
+        for (const x of rows ?? []) {
+            const exp = expectedOf(x), got = Math.max(0, Number(x.returned) || 0), o = Math.max(0, exp - got);
+            given += exp; back += got; out += o; if (o > 0) roomsOut++;
+            const e = byDay.get(x.day) || { given: 0, back: 0, out: 0, rooms: 0 };
+            e.given += exp; e.back += got; e.out += o; e.rooms++;
+            byDay.set(x.day, e);
+        }
+        const days = [...byDay.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1));   // most recent first
+        return { given, back, out, roomsOut, rooms: (rows ?? []).length, days };
+    }, [rows, bedsOf]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    const pct = agg.given ? Math.round(agg.back / agg.given * 100) : 0;
+    const kpis: [string, string | number, string, string][] = [
+        ['Cards given', agg.given, `${agg.rooms} room record${agg.rooms === 1 ? '' : 's'}`, ''],
+        ['Cards back', agg.back, agg.given ? `${pct}% collected` : '', agg.back ? 'ok' : ''],
+        ['Still out', agg.out, agg.roomsOut ? `${agg.roomsOut} room${agg.roomsOut === 1 ? '' : 's'}` : 'all collected', agg.out ? 'bad' : 'ok'],
+        ['Days with returns', agg.days.filter(d => d[1].back > 0).length, '', ''],
+    ];
+    const setRange = (nFrom: number) => { setFrom(shift(today, nFrom)); setTo(today); };
+    const thisMonth = () => { const d = new Date(); setFrom(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-01`); setTo(today); };
+
+    return (
+        <div className="mx-auto grid max-w-[2400px] min-w-0 gap-3 px-3 pb-10 pt-4 sm:px-4">
+            <header className="grid gap-3">
+                <p className="text-sm text-muted-foreground">Cards given, back and still out across a chosen period (by departure day).</p>
+                <div className="flex flex-wrap items-end gap-3">
+                    <div className="grid gap-1"><Label htmlFor="kyFrom">From</Label><Input id="kyFrom" type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} /></div>
+                    <div className="grid gap-1"><Label htmlFor="kyTo">To</Label><Input id="kyTo" type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} /></div>
+                    <div className="flex gap-1.5 pb-0.5">
+                        <Button variant="outline" onClick={() => setRange(-6)}>Last 7 days</Button>
+                        <Button variant="outline" onClick={() => setRange(-29)}>Last 30 days</Button>
+                        <Button variant="outline" onClick={thisMonth}>This month</Button>
+                    </div>
+                </div>
+            </header>
+            {msg && <p role="status" className="text-sm font-semibold text-destructive">{msg}</p>}
+
+            <section className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {kpis.map(([l, v, sub, c]) => (
+                    <div key={l} className={cn('grid gap-0.5 rounded-xl border bg-card p-3', c === 'ok' && 'border-ok/40', c === 'bad' && 'border-destructive/40')}>
+                        <span className="text-xs text-muted-foreground">{l}</span>
+                        <b className={cn('text-2xl', c === 'ok' && 'text-ok', c === 'bad' && 'text-destructive')}>{rows === null ? '—' : v}</b>
+                        <small className="text-xs text-muted-foreground">{sub}</small>
+                    </div>
+                ))}
+            </section>
+
+            <section className="overflow-x-auto rounded-xl border bg-card">
+                <table className="w-full min-w-[420px] text-sm">
+                    <thead><tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
+                        <th className="px-3 py-2 font-semibold">Departure day</th>
+                        <th className="px-3 py-2 text-right font-semibold">Rooms</th>
+                        <th className="px-3 py-2 text-right font-semibold">Given</th>
+                        <th className="px-3 py-2 text-right font-semibold">Back</th>
+                        <th className="px-3 py-2 text-right font-semibold">Still out</th>
+                        <th className="px-3 py-2 text-right font-semibold">Collected</th>
+                    </tr></thead>
+                    <tbody>
+                        {rows === null ? <tr><td colSpan={6} className="p-4"><SkLines /></td></tr>
+                            : agg.days.length ? agg.days.map(([d, v]) => (
+                                <tr key={d} className="border-b last:border-0">
+                                    <td className="px-3 py-2 font-semibold">{dmy(d)}</td>
+                                    <td className="px-3 py-2 text-right tabular-nums">{v.rooms}</td>
+                                    <td className="px-3 py-2 text-right tabular-nums">{v.given}</td>
+                                    <td className="px-3 py-2 text-right tabular-nums">{v.back}</td>
+                                    <td className={cn('px-3 py-2 text-right tabular-nums font-semibold', v.out ? 'text-destructive' : 'text-ok')}>{v.out || '✓'}</td>
+                                    <td className="px-3 py-2 text-right tabular-nums">{v.given ? `${Math.round(v.back / v.given * 100)}%` : '—'}</td>
+                                </tr>
+                            )) : <tr><td colSpan={6} className="p-6 text-center text-muted-foreground">No cards recorded in this period.</td></tr>}
+                    </tbody>
+                </table>
+            </section>
+        </div>
+    );
+}
+
+/* ======================================================================= Page */
+
+type Mode = 'arrivals' | 'departures' | 'analytics';
+
+export default function KeyCardsPage() {
+    const { siteId } = useSite();
+    const classic = siteId === 'makkah';
+    const [tab, setTab] = useState<Mode>('arrivals');
+    if (classic) return <DeparturesTab />;
+    return (
+        <div className="mx-auto grid max-w-[2400px] min-w-0 gap-2 px-3 pt-4 sm:px-4">
+            <h1 className="text-2xl font-bold text-primary">Room Key Cards</h1>
+            <Tabs value={tab} onValueChange={v => setTab(v as Mode)}>
+                <TabsList variant="underline" className="flex-wrap">
+                    <TabsTrigger value="arrivals">🛬 Arrivals</TabsTrigger>
+                    <TabsTrigger value="departures">🛫 Departures</TabsTrigger>
+                    <TabsTrigger value="analytics">📊 Analytics</TabsTrigger>
+                </TabsList>
+                <TabsContent value="arrivals"><ArrivalsTab /></TabsContent>
+                <TabsContent value="departures"><DeparturesTab embedded /></TabsContent>
+                <TabsContent value="analytics"><AnalyticsTab /></TabsContent>
+            </Tabs>
         </div>
     );
 }
