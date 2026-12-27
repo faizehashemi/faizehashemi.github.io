@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light only">
     <meta name="theme-color" content="#ffffff">
-    <meta name="description" content="Mohammedi Makan Helpline — maintenance, room service, live chat, information and more.">
+    <meta name="description" content="Mohammedi Makan Helpline — maintenance, room service, information and more.">
     <title>Mohammedi Makan Helpline</title>
 <link rel="stylesheet" href="app/core/icons.css">
     <style>
@@ -448,7 +448,6 @@ const PLACES = {
 const HOME_REQUESTS = [
     { id: "maintenance", em: "🛠️", name: "Maintenance", sub: "AC, lights, water…" },
     { id: "roomservice", em: "🛏️", name: "Room Services", sub: "Pillow, cleaning…" },
-    { id: "livechat", em: "💬", name: "Live Chat", sub: "We call you back" },
     { id: "feedback", em: "✍️", name: "Feedback", sub: "Tell us anything" },
 ];
 const HOME_GUIDE = [
@@ -468,10 +467,6 @@ const MESSAGES = {
         + `📌 *Service*: ${r.item}\n`
         + `🏨 *Room Number*: ${userRoomNumber}\n\n`
         + `📩 *Please assist as soon as possible!*`,
-    livechat: (r) => `📞 *Live Chat Request* 📞\n\n`
-        + `📱 *Phone Number*: ${r.item}\n`
-        + `🏨 *Room Number*: ${userRoomNumber}\n\n`
-        + `⚡ *Please connect this guest to a live agent ASAP.*`,
     feedback: (r) => `📝 *New Feedback Received* 📝\n\n`
         + `💬 *Feedback*: ${r.item}\n`
         + `🏨 *Room Number*: ${userRoomNumber}\n\n`
@@ -539,7 +534,6 @@ const TITLES = {
     maintenance: ["Maintenance", "Report an issue"],
     roomservice: ["Room Services", "Request an item or service"],
     slots: ["Choose a time", ""],
-    livechat: ["Live Chat", "Talk to our team"],
     feedback: ["Feedback", "We are listening"],
     review: ["Confirm request", ""],
     done: ["Request received", ""],
@@ -565,7 +559,7 @@ function render() {
 
     ({
         home: renderHome, maintenance: renderMaintenance, roomservice: renderRoomService, slots: renderSlots,
-        livechat: renderLiveChat, feedback: renderFeedback, review: renderReview, done: renderDone,
+        feedback: renderFeedback, review: renderReview, done: renderDone,
         information: renderInformation, discover: renderDiscover, discoverItem: renderDiscoverItem,
         places: renderPlaces, mansak: renderMansak, noroom: renderNoRoom,
     }[view.name] || renderHome)();
@@ -691,37 +685,6 @@ function renderSlots() {
     });
 }
 
-/* ----- Live chat ----- */
-function renderLiveChat() {
-    $app.innerHTML = `
-    <section class="view">
-        <h2>Connect with a live agent</h2>
-        <p class="lead">To connect you with a live agent, please enter your phone number. Our team will contact you shortly.</p>
-        <div class="field">
-            <label for="phone">Phone number</label>
-            <input class="input" id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. +966 5X XXX XXXX" value="${esc(draft.kind === 'livechat' ? draft.item : '')}">
-            <div class="error-text" id="phoneError" hidden>Please enter a valid phone number.</div>
-            <div class="help">Include your country code if your number is not Saudi.</div>
-        </div>
-        <div class="sticky-actions"><button class="btn btn-primary" type="button" id="next">Continue</button></div>
-    </section>`;
-    const input = document.getElementById('phone');
-    const submit = () => {
-        const phone = input.value.replace(/[\s\-().]/g, "");
-        if (/^\+?\d{7,15}$/.test(phone)) {
-            draft = { kind: "livechat", item: phone, label: phone, em: "📞" };
-            go({ name: "review" });
-        } else {
-            input.classList.add('invalid');
-            document.getElementById('phoneError').hidden = false;
-            input.focus();
-        }
-    };
-    input.addEventListener('input', () => { input.classList.remove('invalid'); document.getElementById('phoneError').hidden = true; });
-    input.addEventListener('keydown', e => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
-    document.getElementById('next').onclick = submit;
-}
-
 /* ----- Feedback ----- */
 function renderFeedback() {
     $app.innerHTML = `
@@ -746,11 +709,10 @@ function renderFeedback() {
 }
 
 /* ----- Review & send ----- */
-const KIND_LABEL = { maintenance: "Maintenance", roomservice: "Room service", livechat: "Live chat", feedback: "Feedback" };
+const KIND_LABEL = { maintenance: "Maintenance", roomservice: "Room service", feedback: "Feedback" };
 const QUESTION = {
     maintenance: () => `Are you sure you want to report "${draft.label}" for Room ${userRoomNumber}?`,
     roomservice: () => `Are you sure you want to request "${draft.item}" for Room ${userRoomNumber}?`,
-    livechat: () => `Would you like to start a live chat using this phone number: ${draft.item}?`,
     feedback: () => `Are you sure you want to submit this feedback?`,
 };
 
@@ -758,7 +720,6 @@ function renderReview() {
     if (!draft.kind || !userRoomNumber) return go({ name: "home" }, false);
     const rows = [];
     if (draft.kind === "roomservice" && draft.slot) rows.push(["Time", draft.slot]);
-    if (draft.kind === "livechat") rows.push(["Phone", draft.item]);
     if (draft.kind === "feedback") rows.push(["Message", draft.item]);
     rows.push(["Room", userRoomNumber]);
     $app.innerHTML = `
@@ -766,7 +727,7 @@ function renderReview() {
         <div class="review">
             <div class="head">
                 <span class="em" aria-hidden="true">${draft.em}</span>
-                <div><div class="k">${KIND_LABEL[draft.kind]}</div><div class="v">${esc(draft.kind === "feedback" ? "Your feedback" : draft.kind === "livechat" ? "Call me back" : draft.label)}</div></div>
+                <div><div class="k">${KIND_LABEL[draft.kind]}</div><div class="v">${esc(draft.kind === "feedback" ? "Your feedback" : draft.label)}</div></div>
             </div>
             <dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         </div>
@@ -790,8 +751,8 @@ async function submitRequest() {
     document.getElementById('err').innerHTML = "";
     try {
         const [tg, pms] = await Promise.allSettled([sendToTelegram(MESSAGES[draft.kind](draft)), sendToPMS({ source: "helpline", kind: draft.kind, room: userRoomNumber,
-            item: draft.kind === "livechat" || draft.kind === "feedback" ? "" : draft.label, slot: draft.slot || "",
-            phone: draft.kind === "livechat" ? draft.item : "", text: draft.kind === "feedback" ? draft.item : "" })]);
+            item: draft.kind === "feedback" ? "" : draft.label, slot: draft.slot || "",
+            text: draft.kind === "feedback" ? draft.item : "" })]);
         if (tg.status === "rejected") console.error("Telegram Error:", tg.reason);
         if (pms.status === "rejected") console.error("PMS Error:", pms.reason);
         if (tg.status === "rejected" && pms.status === "rejected") throw tg.reason;
@@ -814,7 +775,6 @@ function renderDone() {
     const text = {
         maintenance: `Thank you! Your issue "${draft.label}" has been reported for Room ${userRoomNumber}.`,
         roomservice: `Thank you! Your request "${draft.item}" has been reported for Room ${userRoomNumber}.`,
-        livechat: `Thank you! Our team will contact you shortly at ${draft.item}.`,
         feedback: `Thank you for your feedback!`,
     }[draft.kind] || "Your request has been successfully submitted.";
     $app.innerHTML = `
