@@ -53,7 +53,7 @@ describe('store requisition', () => {
     });
     it('the labour menu is a whole meal: rice, dal and meat in the proportion of the sheets', () => {
         const l = linesOf('labour_lunch', dishesOf(bookOf([]), 'Rice\nMasoor Dal\nChicken Tarkari'), 120 / 8), kg = (r: string) => parseFloat(l.find(x => x.row === r)!.auto);
-        expect(kg('RICE')).toBeGreaterThan(17); expect(kg('RICE')).toBeLessThan(23); expect(kg('DAL')).toBeGreaterThan(5); expect(kg('DAL')).toBeLessThan(9.5); expect(kg('CHICKEN')).toBeGreaterThan(14); expect(kg('CHICKEN')).toBeLessThan(18);
+        expect(kg('RICE')).toBeGreaterThan(23); expect(kg('RICE')).toBeLessThan(27); expect(kg('DAL')).toBeGreaterThan(5); expect(kg('DAL')).toBeLessThan(9.5); expect(kg('CHICKEN')).toBeGreaterThan(14); expect(kg('CHICKEN')).toBeLessThan(18);   // rice raised to WHOLE_MEAL.r=5 (labour +~2 kg/50, 29 Dec)
     });
     it('rounds up to what can be weighed or counted', () => {
         expect([qtyText(11.5, 'kg'), qtyText(11.52, 'kg'), qtyText(0.344, 'kg'), qtyText(2.31, 'ltr'), qtyText(4.1, 'tin'), qtyText(1200, 'g'), qtyText(0, 'kg')]).toEqual(['11.5 kg', '12 kg', '350 g', '2.4 ltr', '5 tin', '1.2 kg', '']);
