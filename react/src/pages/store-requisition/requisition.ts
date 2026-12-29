@@ -87,7 +87,8 @@ export function qtyText(q: number, u: string): string {
 export type Line = { row: string; auto: string; from: string[]; printed: boolean; bulk: boolean };
 const courseOf = (d: Dish): Course => estimate(key(d.recipe?.name || d.text))?.course ?? estimate(key(d.text))?.course ?? 'x';
 /** the labour menu is one rice with one dal or tarkari, the whole meal of a man: on the sheets 20 kg of rice, 8 kg of dal and 16 kg of chicken, against a thaal of seven dishes */
-const WHOLE_MEAL: Partial<Record<Course, number>> = { r: 4, d: 3.5, t: 2.2, b: 1.5, s: 1.5 };
+// rice raised 4 → 5 on 29 Dec 2026: the kitchen added ~2 kg per 50 labourers to the labour rice on 27–29 Dec (8.3 → ~10.3 kg)
+const WHOLE_MEAL: Partial<Record<Course, number>> = { r: 5, d: 3.5, t: 2.2, b: 1.5, s: 1.5 };
 /** what each dish gets of its full recipe. An estimated recipe is one tarkari, one kharaas or one rice of a thaal: with two of them in a meal each is less.
  *  A recipe a desk wrote is used as it is written. */
 export function sharesOf(section: SectionId, dishes: Dish[]): number[] {
