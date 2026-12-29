@@ -89,6 +89,8 @@ const courseOf = (d: Dish): Course => estimate(key(d.recipe?.name || d.text))?.c
 /** the labour menu is one rice with one dal or tarkari, the whole meal of a man: on the sheets 20 kg of rice, 8 kg of dal and 16 kg of chicken, against a thaal of seven dishes */
 // rice raised 4 → 5 on 29 Dec 2026: the kitchen added ~2 kg per 50 labourers to the labour rice on 27–29 Dec (8.3 → ~10.3 kg)
 const WHOLE_MEAL: Partial<Record<Course, number>> = { r: 5, d: 3.5, t: 2.2, b: 1.5, s: 1.5 };
+// the kitchen bulks up the cauliflower in the LABOUR mix vegetable: on 28–29 Dec it ran 7.6 and 11.6 kg / 50 against a 1.6 kg base, so ~6.35× the recipe's gobi — labour sheets only (the pilgrims' mix veg is unchanged). 0.11 × 6.35 × (50/8) × 2.2 ≈ 9.6 kg / 50
+const LABOUR_GOBI = 6.35;
 /** what each dish gets of its full recipe. An estimated recipe is one tarkari, one kharaas or one rice of a thaal: with two of them in a meal each is less.
  *  A recipe a desk wrote is used as it is written. */
 export function sharesOf(section: SectionId, dishes: Dish[]): number[] {
@@ -108,7 +110,8 @@ export function linesOf(section: SectionId, dishes: Dish[], thaal: number): Line
             if (withRice && d.recipe.est && i.n === 'Chawal (rice)' && courseOf(d) === 'd') continue;   // Hashmo brings its own rice, unless the menu names one
             const row = rowOf(i.n, section), s = sum.get(row) ?? { units: new Map<string, number>(), from: [] };
             const [u, q] = i.u === 'g' ? ['kg', i.q / 1000] : [i.u, i.q];
-            s.units.set(u, (s.units.get(u) || 0) + q * thaal * part[n]); if (!s.from.includes(d.recipe.name)) s.from.push(d.recipe.name); sum.set(row, s);
+            const bump = section.startsWith('labour') && i.n === 'Phool gobi' ? LABOUR_GOBI : 1;   // labour mix veg only; see LABOUR_GOBI
+            s.units.set(u, (s.units.get(u) || 0) + q * thaal * part[n] * bump); if (!s.from.includes(d.recipe.name)) s.from.push(d.recipe.name); sum.set(row, s);
         }
     }
     const line = (row: string, printed: boolean): Line => { const s = sum.get(row); return { row, printed, bulk: !printed && BULK.has(row), from: s?.from ?? [], auto: s ? [...s.units].map(([u, q]) => qtyText(q, u)).filter(Boolean).join(' + ') : '' }; };
