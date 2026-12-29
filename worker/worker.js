@@ -574,6 +574,8 @@ async function route(req, env) {
 
     if (p === '/api/key-cards' && m === 'GET') return getKeyCards(url, env, me);
     if (p === '/api/key-cards' && m === 'PUT') return putKeyCards(req, env, me);
+    if (p === '/api/card-checks' && m === 'GET') return getCardChecks(url, env, me);
+    if (p === '/api/card-checks' && m === 'PUT') return putCardChecks(req, env, me);
 
     if (p === '/api/alloc-log' && m === 'GET') return getAllocLog(env, String(url.searchParams.get('site') || me.site));
     if (p === '/api/alloc-log' && m === 'POST') return addAllocLog(req, env, me);
@@ -3227,6 +3229,53 @@ async function putKeyCards(req, env, me) {
          ON CONFLICT(slip_id, room_no, day) DO UPDATE SET returned = excluded.returned, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
         .bind(i.slip_id, i.room_no, d, site, i.returned, at, me.id)));
     return getKeyCards(new URL(`https://x/api/key-cards?site=${site}&day=${d}`), env, me);
+}
+
+// "Rooms checked by" for each arrival / departure card (Madina Cards management). One checker name per (site, slip, kind, day); kept so it shows on
+// every device and after a reload, and past days can be looked back at. Read: any login · write: desk of the site, admin.
+//   GET /api/card-checks?site=&slips=1,2,3   checks for those slips (Arrivals, whose records sit on each slip's arrival day)
+//   GET /api/card-checks?site=&day=          checks on one day (Departures)
+//   GET /api/card-checks?site=&from=&to=     a date range
+//   every GET also returns `names`: the site's checker names, most recent first, for the shared dropdown
+//   PUT /api/card-checks { site, items:[{slip_id, kind:'arrival'|'departure', day, checked_by}] }  (empty checked_by clears the row)
+async function getCardChecks(url, env, me) {
+    const site = String(url.searchParams.get('site') || me.site);
+    if (!SITES[site]) throw new HttpError(400, `Unknown site "${site}".`);
+    const sel = `SELECT c.slip_id, c.kind, c.day, c.checked_by, c.updated_at, COALESCE(d.name, x.name || ' (deleted)') AS by_name
+         FROM card_checks c LEFT JOIN desks d ON d.id = c.updated_by LEFT JOIN deleted_desks x ON x.id = c.updated_by`;
+    const slipsParam = String(url.searchParams.get('slips') || '').trim();
+    const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+    let rows;
+    if (slipsParam) {
+        const ids = [...new Set(slipsParam.split(',').map(s => Number(s)).filter(n => Number.isInteger(n) && n > 0))].slice(0, 2000);
+        rows = ids.length ? (await env.DB.prepare(`${sel} WHERE c.site = ? AND c.slip_id IN (${ids.map(() => '?').join(',')})`).bind(site, ...ids).all()).results : [];
+    } else if (from || to) {
+        const a = transportDay(from), b = transportDay(to), [lo, hi] = a <= b ? [a, b] : [b, a];
+        rows = (await env.DB.prepare(`${sel} WHERE c.site = ? AND c.day BETWEEN ? AND ?`).bind(site, lo, hi).all()).results;
+    } else {
+        const day = transportDay(url.searchParams.get('day'));
+        rows = (await env.DB.prepare(`${sel} WHERE c.site = ? AND c.day = ?`).bind(site, day).all()).results;
+    }
+    const names = (await env.DB.prepare(`SELECT checked_by, MAX(updated_at) AS t FROM card_checks WHERE site = ? AND checked_by <> '' GROUP BY checked_by ORDER BY t DESC`).bind(site).all()).results.map(r => r.checked_by);
+    return json({ site, rows, names });
+}
+async function putCardChecks(req, env, me) {
+    const { site, items } = await body(req);
+    assertWrite(me, site);
+    if (!Array.isArray(items) || !items.length) throw new HttpError(400, 'Nothing to save.');
+    if (items.length > MAX_BULK) throw new HttpError(413, `At most ${MAX_BULK} cards at once.`);
+    const clean = items.map(i => ({ slip_id: Number(i && i.slip_id), kind: String(i && i.kind) === 'departure' ? 'departure' : 'arrival', day: transportDay(i && i.day), checked_by: text(i && i.checked_by, 60).replace(/\s+/g, ' ').trim() }));
+    if (clean.some(i => !Number.isInteger(i.slip_id) || i.slip_id <= 0)) throw new HttpError(400, 'Each card needs a slip, a kind and a day.');
+    const ids = [...new Set(clean.map(i => i.slip_id))];
+    const ok = new Set((await env.DB.prepare(`SELECT id FROM slips WHERE site = ? AND id IN (${ids.map(() => '?').join(',')})`).bind(site, ...ids).all()).results.map(r => r.id));
+    if (clean.some(i => !ok.has(i.slip_id))) throw new HttpError(400, `One of those slips is not a ${SITES[site]} slip.`);
+    const at = now();
+    await env.DB.batch(clean.map(i => i.checked_by
+        ? env.DB.prepare(`INSERT INTO card_checks (site, slip_id, kind, day, checked_by, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(site, slip_id, kind, day) DO UPDATE SET checked_by = excluded.checked_by, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+            .bind(site, i.slip_id, i.kind, i.day, i.checked_by, at, me.id)
+        : env.DB.prepare(`DELETE FROM card_checks WHERE site = ? AND slip_id = ? AND kind = ? AND day = ?`).bind(site, i.slip_id, i.kind, i.day)));
+    return getCardChecks(new URL(`https://x/api/card-checks?site=${site}&slips=${ids.join(',')}`), env, me);
 }
 
 /* ---------------------------------- KG roster ---------------------------------- */

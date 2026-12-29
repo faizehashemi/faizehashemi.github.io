@@ -500,6 +500,20 @@ CREATE TABLE IF NOT EXISTS key_cards (
 );
 CREATE INDEX IF NOT EXISTS key_cards_site_day ON key_cards(site, day);
 
+-- "Rooms checked by" for each arrival / departure card (Madina Cards management → Arrivals / Departures). One checker name per
+-- site, slip, kind ('arrival' | 'departure') and day; shown on every device, saved for look-back, and fed into a shared name dropdown.
+CREATE TABLE IF NOT EXISTS card_checks (
+    site        TEXT NOT NULL,
+    slip_id     INTEGER NOT NULL,
+    kind        TEXT NOT NULL,              -- 'arrival' | 'departure'
+    day         TEXT NOT NULL,              -- the arrival day or the departure day (YYYY-MM-DD)
+    checked_by  TEXT NOT NULL,              -- the person who checked the rooms
+    updated_at  TEXT NOT NULL,
+    updated_by  INTEGER,
+    PRIMARY KEY (site, slip_id, kind, day)
+);
+CREATE INDEX IF NOT EXISTS card_checks_site ON card_checks(site);
+
 -- "Facing an issue?" reports (pms/app/core/issue-report.js → POST /api/issues): the desk's words, a JPEG of the screen and a diagnostics record (JSON);
 -- read on the Performance page. The Worker also creates this table on first use. Kept 180 days.
 CREATE TABLE IF NOT EXISTS issue_reports (

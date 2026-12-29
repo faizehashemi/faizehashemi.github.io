@@ -39,6 +39,69 @@ type Slip = Record<string, any>;
 type Group = { slip: Slip; at: number; part: boolean; rooms: [string, number][]; beds: Map<string, number>; pax: number };
 type Pending = { slip_id: number; room_no: string; returned?: number; given?: number | null };
 
+/* ---------------- Rooms checked by (Madina) ---------------- */
+// One checker name per arrival / departure card, saved on the server (GET / PUT /api/card-checks) so it shows on every device, is kept for
+// look-back, and feeds a shared name dropdown. Key: slip | kind | day. Medina only — the Departures tab passes a query only when embedded.
+type Kind = 'arrival' | 'departure';
+const ckey = (slipId: number | string, kind: Kind, day: string) => `${slipId}|${kind}|${day}`;
+
+function useCardChecks(query: string | null) {
+    const { cloud } = useCore();
+    const guard = useGuard();
+    const { siteId } = useSite();
+    const [checks, setChecks] = useState<Map<string, string>>(new Map());
+    const [names, setNames] = useState<string[]>([]);
+    const saving = useRef(new Set<string>());
+    const reload = useCallback(async () => {
+        if (!query) { setChecks(new Map()); return; }
+        try {
+            const r: any = await guard(cloud.request('GET', `/api/card-checks?site=${siteId}&${query}`));
+            const c = new Map<string, string>();
+            for (const x of r.rows) c.set(ckey(x.slip_id, x.kind, x.day), x.checked_by);
+            setChecks(c); setNames(r.names || []);
+        } catch { /* keep what is shown */ }
+    }, [query, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { void reload(); }, [reload]);
+    const save = async (slipId: number, kind: Kind, day: string, name: string) => {
+        const v = name.replace(/\s+/g, ' ').trim().slice(0, 60);
+        const k = ckey(slipId, kind, day);
+        if ((checks.get(k) || '') === v) return;
+        setChecks(m => { const x = new Map(m); if (v) x.set(k, v); else x.delete(k); return x; });
+        if (v && !names.some(n => n.toLowerCase() === v.toLowerCase())) setNames(ns => [v, ...ns]);
+        if (saving.current.has(k)) return;
+        saving.current.add(k);
+        try { const r: any = await guard(cloud.request('PUT', '/api/card-checks', { site: siteId, items: [{ slip_id: Number(slipId), kind, day, checked_by: v }] })); if (r.names) setNames(r.names); }
+        catch (e) { void reload(); throw e; }   // put back what the server actually has
+        finally { saving.current.delete(k); }
+    };
+    // the dropdown: names with no two differing only by capitals (newest capitalisation kept)
+    const list = useMemo(() => { const seen = new Set<string>(), out: string[] = []; for (const n of names) { const low = n.toLowerCase(); if (!seen.has(low)) { seen.add(low); out.push(n); } } return out; }, [names]);
+    return { checks, list, save };
+}
+
+function CheckedByRow({ api, slipId, kind, day, writable, listId }: {
+    api: ReturnType<typeof useCardChecks>; slipId: number; kind: Kind; day: string; writable: boolean; listId: string;
+}) {
+    const v = api.checks.get(ckey(slipId, kind, day)) || '';
+    const [msg, setMsg] = useState<{ t: string; bad?: boolean }>({ t: '' });
+    return (
+        <div className="border-t px-3 py-2">
+            <label className="grid gap-1 text-xs font-semibold text-muted-foreground">Rooms checked by
+                <input list={listId} type="text" autoComplete="off" disabled={!writable} key={v} defaultValue={v} placeholder="Type or pick a name"
+                    className="h-10 w-full rounded-md border bg-white px-3 text-base font-semibold text-foreground disabled:cursor-not-allowed disabled:opacity-60"
+                    onFocus={e => e.currentTarget.select()} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                    onBlur={async e => {
+                        const nv = e.target.value.replace(/\s+/g, ' ').trim(); e.target.value = nv;
+                        if (nv === v) return;
+                        try { await api.save(slipId, kind, day, nv); setMsg({ t: nv ? 'Saved ✓' : 'Cleared' }); } catch { setMsg({ t: 'Not saved — check the connection', bad: true }); }
+                        setTimeout(() => setMsg({ t: '' }), 2000);
+                    }} />
+            </label>
+            {msg.t && <small className={cn('mt-1 block text-xs font-semibold', msg.bad ? 'text-destructive' : 'text-ok')}>{msg.t}</small>}
+        </div>
+    );
+}
+
 /* ======================================================================= Departures (and the Makkah sheet) */
 
 function DeparturesTab({ embedded = false }: { embedded?: boolean }) {
@@ -53,6 +116,7 @@ function DeparturesTab({ embedded = false }: { embedded?: boolean }) {
     const slips = useSlips(30_000);
 
     const [day, setDay] = useState(ymd(new Date()));
+    const checks = useCardChecks(embedded ? `day=${day}` : null);   // "Rooms checked by" — Madina only
     const [bld, setBld] = useState('all'), [find, setFind] = useState(''), [onlyOut, setOnlyOut] = useState(false);
     const [layout, setLayout] = useState(() => { try { const v = localStorage.getItem('pms_kc_paper'); return LAYOUTS.some(l => l.id === v) ? v! : 'portrait'; } catch { return 'portrait'; } });
     const pickLayout = (v: string) => { setLayout(v); try { localStorage.setItem('pms_kc_paper', v); } catch { /* not saved */ } };
@@ -243,6 +307,7 @@ function DeparturesTab({ embedded = false }: { embedded?: boolean }) {
                         );
                     })}
                 </div>}
+                {embedded && <CheckedByRow api={checks} slipId={s.id} kind="departure" day={day} writable={writable} listId="kc-checkers" />}
                 <div className="flex flex-wrap items-center gap-2 border-t bg-muted/40 px-3 py-2 text-sm">
                     <span className={cn('whitespace-nowrap font-semibold', complete ? 'text-ok' : st.got ? 'text-warn' : '')}>{st.got} / {st.issued} cards back{st.out ? ` · ${st.out} still out` : ' ✓'}</span>
                     <span className="h-1.5 min-w-16 flex-1 overflow-hidden rounded-full bg-border print:hidden"><i className={cn('block h-full', complete ? 'bg-ok' : 'bg-gold')} style={{ width: `${st.issued ? Math.min(100, Math.round(st.got / st.issued * 100)) : 0}%` }} /></span>
@@ -259,6 +324,7 @@ function DeparturesTab({ embedded = false }: { embedded?: boolean }) {
 
     return (
         <div className="kc-print mx-auto grid grid-cols-[minmax(0,1fr)] max-w-[2400px] min-w-0 gap-3 px-3 pb-10 pt-4 sm:px-4 print:p-0">
+            {embedded && <datalist id="kc-checkers">{checks.list.map(n => <option key={n} value={n} />)}</datalist>}
             <header className="grid gap-3 print:hidden">
                 {!embedded && <div>
                     <h1 className="text-2xl font-bold text-primary">Room Key Cards</h1>
@@ -349,6 +415,9 @@ function ArrivalsTab() {
         return out.sort((a, b) => a.at - b.at || natural(a.slip.tour_name || '', b.slip.tour_name || '') || natural(a.slip.sh_no, b.slip.sh_no));
     }, [slips.data, day, stay]);
 
+    // "Rooms checked by" — each arrival keyed on its own arrival day; loaded for every arriving slip
+    const checks = useCardChecks(useMemo(() => { const ids = [...new Set(arrivals.map(g => Number(g.slip.id)))]; return ids.length ? `slips=${ids.join(',')}` : null; }, [arrivals]));
+
     // cards given are kept on each room's departure-day record, so the Departures tab reconciles against them — load by slip id (any day)
     const load = useCallback(async () => {
         const ids = [...new Set(arrivals.map(g => Number(g.slip.id)))];
@@ -391,6 +460,7 @@ function ArrivalsTab() {
 
     return (
         <div className="mx-auto grid max-w-[2400px] min-w-0 gap-3 px-3 pb-10 pt-4 sm:px-4">
+            <datalist id="kc-checkers">{checks.list.map(n => <option key={n} value={n} />)}</datalist>
             <header className="grid gap-3">
                 <p className="text-sm text-muted-foreground">The groups arriving that day. Write how many cards each room was given — one per assigned bed unless you change it. The count carries to the Departures tab the day they leave.</p>
                 <div className="flex flex-wrap items-end gap-3">
@@ -437,6 +507,7 @@ function ArrivalsTab() {
                                     );
                                 })}
                             </div>
+                            <CheckedByRow api={checks} slipId={s.id} kind="arrival" day={day} writable={writable} listId="kc-checkers" />
                         </article>
                     );
                 }) : <p className="col-span-full p-6 text-center text-muted-foreground">{slips.isLoading ? <SkLines /> : `No group with assigned rooms arrives on ${dmy(day)}.`}</p>}
