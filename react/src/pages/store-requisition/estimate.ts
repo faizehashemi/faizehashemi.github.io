@@ -74,6 +74,8 @@ const SALAD = 'kakdi 240 lettuce 70 tomato 60 lemon 15 salt 3', SOUFFLE = 'wcrea
 type Rule = [RegExp, Course, string];
 export const BULK = new Set(`salt haldi lal dhaniya garam khada jeera adhaniya ajwain rai miri sauf til kalonji elaichi soth tandoori chaat bmasala pbmasala kmethi hing kesar smirchi mdana knamak rang kewra gulabjal vanilla oregano cflakes dalchini soda`.split(' ').map(k => I[k][0].toUpperCase()));
 const SHEETS: Rule[] = [
+    // 27–29 December 2026: the Madina (5:30 AM) Chicken Biryani is made with boneless chicken (the kitchen marked it boneless on three days); other biryanis unchanged
+    [/^chicken biryani$/, 'r', 'boneless 500 $biryani'],
     // 25 December 2026: the store department's corrections on the printed sheet (58 thaals at lunch, 73 at dinner); they count before the older sheets
     [/^aloo gosht/, 't', 'mutton 530 potato 180 $gravy'], [/gosht (bateta|aloo)/, 't', 'mutton 530 potato 150 $gravy'], [/(chop ?suey|chop suay|chopsuey)/, 'k', 'noodles 200 boneless 325 cabbage 120 carrot 121 beans 75 $chinese ketchup 0.1'],
     [/^(?!.*(mal(ee|i)do|kheema)).*(chicken.*methi|methi.*chicken)/, 't', 'chicken 465 methi 1 kmethi 12.3 ccream 68 $white'], [/bhajiya.*(kadhi|curry)|(kadhi|curry) bhajiya/, 's', 'dahi 227 besan 120 onion 40 oil 70 rai 2 jeera 2 patta 0.1 mirchi 6 haldi 2 gol 8 salt 6'],
