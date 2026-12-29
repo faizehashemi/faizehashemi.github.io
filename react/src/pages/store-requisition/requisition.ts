@@ -89,8 +89,11 @@ const courseOf = (d: Dish): Course => estimate(key(d.recipe?.name || d.text))?.c
 /** the labour menu is one rice with one dal or tarkari, the whole meal of a man: on the sheets 20 kg of rice, 8 kg of dal and 16 kg of chicken, against a thaal of seven dishes */
 // rice raised 4 → 5 on 29 Dec 2026: the kitchen added ~2 kg per 50 labourers to the labour rice on 27–29 Dec (8.3 → ~10.3 kg)
 const WHOLE_MEAL: Partial<Record<Course, number>> = { r: 5, d: 3.5, t: 2.2, b: 1.5, s: 1.5 };
-// the kitchen bulks up the cauliflower in the LABOUR mix vegetable: on 28–29 Dec it ran 7.6 and 11.6 kg / 50 against a 1.6 kg base, so ~6.35× the recipe's gobi — labour sheets only (the pilgrims' mix veg is unchanged). 0.11 × 6.35 × (50/8) × 2.2 ≈ 9.6 kg / 50
+// the kitchen bulks up the cauliflower in the LABOUR mix vegetable: on 28–29 Dec it ran 7.6 and 11.6 kg / 50 against a 1.6 kg base, so ~6.35× the recipe's gobi — labour
+// mix vegetable only (not Aloo Gobi, Gobhi Tarkari, korma, biryani, pulao; and only an estimated recipe, never one a desk wrote). 0.11 × 6.35 × (50/8) × 2.2 ≈ 9.6 kg / 50
 const LABOUR_GOBI = 6.35;
+// the mix vegetable dish, in the spellings used (recipe book "Mix Veg" / "Mix Vegetable [Tarkari]" and the sheet's "MIX VEGITABLE"); not the pulao or biryani versions
+const MIX_VEG = /^mix veg(etable|itable)?( tarkari| trakari)?$/i;   // key() upper-cases, so match case-insensitively
 /** what each dish gets of its full recipe. An estimated recipe is one tarkari, one kharaas or one rice of a thaal: with two of them in a meal each is less.
  *  A recipe a desk wrote is used as it is written. */
 export function sharesOf(section: SectionId, dishes: Dish[]): number[] {
@@ -106,11 +109,13 @@ export function linesOf(section: SectionId, dishes: Dish[], thaal: number): Line
     const sum = new Map<string, { units: Map<string, number>; from: string[] }>();
     for (const [n, d] of dishes.entries()) {
         if (!d.recipe) continue;
+        // the cauliflower bump applies only to the labour mix vegetable, and only when it is an estimated recipe (a desk's own recipe is used as written)
+        const labourMixVeg = section.startsWith('labour') && !!d.recipe.est && (MIX_VEG.test(key(d.recipe.name)) || MIX_VEG.test(key(d.text)));
         for (const i of d.recipe.items) {
             if (withRice && d.recipe.est && i.n === 'Chawal (rice)' && courseOf(d) === 'd') continue;   // Hashmo brings its own rice, unless the menu names one
             const row = rowOf(i.n, section), s = sum.get(row) ?? { units: new Map<string, number>(), from: [] };
             const [u, q] = i.u === 'g' ? ['kg', i.q / 1000] : [i.u, i.q];
-            const bump = section.startsWith('labour') && i.n === 'Phool gobi' ? LABOUR_GOBI : 1;   // labour mix veg only; see LABOUR_GOBI
+            const bump = labourMixVeg && i.n === 'Phool gobi' ? LABOUR_GOBI : 1;   // see LABOUR_GOBI / MIX_VEG
             s.units.set(u, (s.units.get(u) || 0) + q * thaal * part[n] * bump); if (!s.from.includes(d.recipe.name)) s.from.push(d.recipe.name); sum.set(row, s);
         }
     }
