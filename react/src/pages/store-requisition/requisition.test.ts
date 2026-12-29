@@ -55,10 +55,11 @@ describe('store requisition', () => {
         const l = linesOf('labour_lunch', dishesOf(bookOf([]), 'Rice\nMasoor Dal\nChicken Tarkari'), 120 / 8), kg = (r: string) => parseFloat(l.find(x => x.row === r)!.auto);
         expect(kg('RICE')).toBeGreaterThan(23); expect(kg('RICE')).toBeLessThan(27); expect(kg('DAL')).toBeGreaterThan(5); expect(kg('DAL')).toBeLessThan(9.5); expect(kg('CHICKEN')).toBeGreaterThan(14); expect(kg('CHICKEN')).toBeLessThan(18);   // rice raised to WHOLE_MEAL.r=5 (labour +~2 kg/50, 29 Dec)
     });
-    it('bulks up the cauliflower in the labour menu but not the pilgrims\' same dish (29 Dec)', () => {
-        const gobi = (sec: 'labour_lunch' | 'lunch', thaal: number) => parseFloat(linesOf(sec, dishesOf(bookOf([]), 'Aloo Gobi'), thaal).find(x => /GOBI/.test(x.row))!.auto);
-        expect(gobi('labour_lunch', 50 / 8)).toBeGreaterThan(15);   // LABOUR_GOBI ~6.35x: ~26 kg / 50 (would be ~4 kg without the bump)
-        expect(gobi('lunch', 50 / 8)).toBeLessThan(6);              // same thaal count, pilgrims' tarkari: no bump
+    it('bulks up the cauliflower in the labour MIX VEGETABLE only, not other labour gobi dishes, and not the pilgrims\' mix veg (29 Dec)', () => {
+        const gobi = (sec: 'labour_lunch' | 'lunch', dish: string) => { const a = linesOf(sec, dishesOf(bookOf([]), dish), 50 / 8).find(x => /GOBI/.test(x.row))!.auto; const m = a.match(/([\d.]+)\s*(kg|g)/)!; return m[2] === 'g' ? parseFloat(m[1]) / 1000 : parseFloat(m[1]); };   // kg
+        expect(gobi('labour_lunch', 'Mix Veg')).toBeGreaterThan(8); expect(gobi('labour_lunch', 'Mix Veg')).toBeLessThan(11);   // bumped ~6.35x → ~9.6 kg / 50
+        expect(gobi('labour_lunch', 'Aloo Gobi')).toBeLessThan(6);     // other labour gobi dishes are back to normal (~4 kg / 50)
+        expect(gobi('lunch', 'Mix Veg')).toBeLessThan(2);              // pilgrims' mix veg unchanged (~0.7 kg at this thaal count)
     });
     it('rounds up to what can be weighed or counted', () => {
         expect([qtyText(11.5, 'kg'), qtyText(11.52, 'kg'), qtyText(0.344, 'kg'), qtyText(2.31, 'ltr'), qtyText(4.1, 'tin'), qtyText(1200, 'g'), qtyText(0, 'kg')]).toEqual(['11.5 kg', '12 kg', '350 g', '2.4 ltr', '5 tin', '1.2 kg', '']);
