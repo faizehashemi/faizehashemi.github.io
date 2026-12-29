@@ -46,7 +46,7 @@ const NOTICE_2 = {
             table: '# Daily Shuttle (Except Friday)\nTo Haram | DAY:- 08:00 Am To 09:30 Am\n^ | NIGHT:- 08:00 Pm To 9:30 Pm\nTo Hotel | DAY:- 12:30 Pm To 01:15 Pm\n^ | NIGHT:- 11:30 Pm To 01:30 Am\n# Thursday & Friday Timing\nTo Haram | 07:30am And 08:30am\nTo Hotel | **AFTER NAMAZ 02:30PM**\n^ | !!*NIGHT TIMING ARE SAME*!!',
             note: '**For Shuttle Query- 0546356413 ,052689883**',
         }),
-        sec('🍽️', 'Mawaid Timings', '#c9a9ec', 'Mawaid on the PR floor ,The timings are as follows:\n🥐 Breakfast: 07:30 - 09:00 AM\n🍛 Lunch : 01:30 PM\n!!Thursday & Friday:- 01:00 PM!!\n🍲 Dinner : 07:00 PM\n⏰ Please be punctual and attend on time.'),
+        sec('🍽️', 'Mawaid Timings', '#c9a9ec', 'Mawaid on the PR floor ,The timings are as follows:\n🥐 Breakfast: 07:30 - 09:00 AM\n🍛 Lunch : 01:30 PM\n!!Thursday & Friday:- 01:00 PM!!\n🍲 Dinner : 07:30 PM\n⏰ Please be punctual and attend on time.'),
     ],
 };
 const noticeSlide = (notice) => ({ id: 'notice', kind: 'notice', name: 'Important Notice', on: true, seconds: 30, fit: 'contain', bg: '#000000', media: [], notice, sched: { on: false } });
@@ -358,7 +358,7 @@ export const DESIGN_PRESETS = [
         T({ text: '🍽️', x: 440, y: 50, w: 200, h: 160, size: 120, pad: 0 }),
         T({ text: 'Mawaid Timings', x: 60, y: 210, w: 960, h: 150, font: 'Playfair Display', size: 104, color: '#ffffff', bold: true }),
         T({ text: 'PR Floor', x: 290, y: 470, w: 500, h: 100, font: 'Poppins', size: 54, color: '#8a6a1f', bold: true, bg: '#f5e6c0', radius: 50 }),
-        TB({ x: 70, y: 660, w: 940, h: 700, size: 52, cells: [['Meal', 'Time'], ['🥐 Breakfast', '7:30 – 9:00 AM'], ['🍛 Lunch', '1:30 PM'], ['🍲 Dinner', '7:00 PM']], headBg: '#8a6a1f', headColor: '#ffffff', cellBg: '#f5e6c0', altBg: '#fbf0d4', color: '#3b2a08' }),
+        TB({ x: 70, y: 660, w: 940, h: 700, size: 52, cells: [['Meal', 'Time'], ['🥐 Breakfast', '7:30 – 9:00 AM'], ['🍛 Lunch', '1:30 PM'], ['🍲 Dinner', '7:30 PM']], headBg: '#8a6a1f', headColor: '#ffffff', cellBg: '#f5e6c0', altBg: '#fbf0d4', color: '#3b2a08' }),
         T({ text: 'Thursday & Friday lunch: 1:00 PM', x: 70, y: 1420, w: 940, h: 110, font: 'Poppins', size: 46, color: '#c8102e', bold: true }),
         T({ text: '⏰ Please be punctual and attend on time.', x: 70, y: 1600, w: 940, h: 120, font: 'Poppins', size: 44, color: '#3b3226' }),
     ] }) },
