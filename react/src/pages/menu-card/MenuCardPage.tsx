@@ -33,6 +33,7 @@ export default function MenuCardPage() {
     const loadCore = useLoadCore();
     const { cloud } = useCore() as any;
     const saved = useRef<{ date: string; breakfast: string; lunch: string; dinner: string; site?: string } | null>(null), saveTimer = useRef<any>(null), pendingPut = useRef<any>(null);
+    const mtSaved = useRef<string>(''), mtTimer = useRef<any>(null);   // the meal times last synced with the server
     const canvas = useRef<HTMLCanvasElement>(null);
     const store = useRef<Store>(readStore());
     const [hijri, setHijriLib] = useState<any>(null);
@@ -109,6 +110,29 @@ export default function MenuCardPage() {
             cloud.request('PUT', '/api/menus', b).then(() => onServer(b)).catch(() => { saved.current = s0; });
         }, 1200);
     }, [breakfast, lunch, dinner]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+    // the meal times are a standing site value set only here: load the server's, then save changes (they rewrite the Mawaid rows on the notice screen and the floor screen)
+    useEffect(() => {
+        let live = true;
+        guard(cloud.request('GET', `/api/mawaid-times?site=${siteId}`)).then((t: any) => {
+            if (!live || !t) return;
+            const b = t.breakfast || breakfastTime, l = t.lunch || lunchTime, d = t.dinner || dinnerTime;
+            mtSaved.current = JSON.stringify({ b, l, d });
+            if (t.breakfast) setBreakfastTime(t.breakfast);
+            if (t.lunch) setLunchTime(t.lunch);
+            if (t.dinner) setDinnerTime(t.dinner);
+        }).catch(() => { });
+        return () => { live = false; };
+    }, [siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        const cur = JSON.stringify({ b: breakfastTime, l: lunchTime, d: dinnerTime });
+        if (!mtSaved.current || cur === mtSaved.current) return;   // before the first load, or unchanged
+        clearTimeout(mtTimer.current);
+        mtTimer.current = setTimeout(() => {
+            mtSaved.current = cur;
+            cloud.request('PUT', '/api/mawaid-times', { site: siteId, breakfast: breakfastTime, lunch: lunchTime, dinner: dinnerTime }).catch(() => { });
+        }, 1200);
+    }, [breakfastTime, lunchTime, dinnerTime, siteId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
     // draw as you type
     useEffect(() => {
