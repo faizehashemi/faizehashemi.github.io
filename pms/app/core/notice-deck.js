@@ -34,7 +34,7 @@ const pages = () => [
     ]),
     page('mawaid', 'Mawaid timings', 'meals', 'Mawaid Timings', 18, [
         pill('PR Floor', 500),
-        table([['Meal', 'Time'], ['Breakfast', '7:30 – 9:00 AM'], ['Lunch', '1:30 – 2:30 PM'], ['Tea', '3:30 – 5:30 PM'], ['Dinner', '7:30 – 8:15 PM'], ['Night Tea\nUG Floor', '11:30 PM –\n1:30 AM']], 650, 810, { size: 52 }),
+        table([['Meal', 'Time'], ['Breakfast', '7:30 AM'], ['Lunch', '1:30 PM'], ['Tea', '3:30 PM'], ['Dinner', '7:30 PM'], ['Night Tea\nUG Floor', '11:30 PM']], 650, 810, { size: 52 }),
         text('Thursday & Friday lunch: 1:00 PM', 70, 1510, 940, 100, 50, { bold: true, color: RED }),
         text('Please be punctual and attend on time.', 70, 1640, 940, 100, 44, { color: SOFT }),
     ]),
