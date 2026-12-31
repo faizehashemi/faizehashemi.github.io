@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { LiveFeed, isQuietView } from './LiveFeed';
 import { MenuReminder } from './MenuReminder';
+import { WhatsNew } from './WhatsNew';
 import { PmsProvider } from '@/pms/PmsContext';
 import type { CoreModules, PmsCtx } from '@/pms/types';
 import { PAGES } from '@/page-list';
@@ -128,7 +129,8 @@ function ShellRoot({ deps }: { deps: ShellDeps }) {
                 {r && <PageFrame key={`${r.key}#${r.nonce}`} r={r} deps={deps} />}
             </div>
             <div className="pms-react"><Toaster />{asking && desk && r && <Suspense fallback={null}><RequestAccess cloud={cloud} config={deps.config as any} desk={desk as any} siteId={r.siteId} onClose={() => setAsking(false)} /></Suspense>}{desk && r?.siteId && <LiveFeed key={`${desk.id}|${r.siteId}`} cloud={cloud} siteId={r.siteId} deskId={desk.id} quiet={isQuietView(r.view.id)} />}
-                {desk && r?.siteId === 'makkah' && !isQuietView(r.view.id) && cloud.canWrite('makkah') && cloud.canOpen('menu-card', desk) && <MenuReminder key={desk.id} cloud={cloud} siteId="makkah" />}</div>
+                {desk && r?.siteId === 'makkah' && !isQuietView(r.view.id) && cloud.canWrite('makkah') && cloud.canOpen('menu-card', desk) && <MenuReminder key={desk.id} cloud={cloud} siteId="makkah" />}
+                {desk && r?.siteId && !isQuietView(r.view.id) && <WhatsNew loadApp={deps.loadApp} siteId={r.siteId} />}</div>
         </TooltipProvider>
     );
 }
