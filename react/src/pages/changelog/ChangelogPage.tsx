@@ -73,7 +73,7 @@ export default function ChangelogPage() {
                 return (
                     <div key={d} className="grid gap-1.5">{head}
                         <h3 className="font-bold">{dayLong(d)}</h3>
-                        <ul className="grid gap-1.5 text-sm">{rows.filter(c => c.d === d).map((c, i) => <li key={i} className="flex flex-wrap items-start gap-2"><Badge variant="secondary">{FEATURES[c.f] || c.f}</Badge><span className="min-w-0 flex-1 break-words">{c.m}<Commit c={c} /></span></li>)}</ul>
+                        <ul className="grid gap-1.5 text-sm">{rows.filter(c => c.d === d).reverse().map((c, i) => <li key={i} className="flex flex-wrap items-start gap-2"><Badge variant="secondary">{FEATURES[c.f] || c.f}</Badge><span className="min-w-0 flex-1 break-words">{c.m}<Commit c={c} /></span></li>)}</ul>
                     </div>
                 );
             })}</CardContent></Card>
@@ -95,6 +95,18 @@ export default function ChangelogPage() {
                 <Kpi label="Features" value={view.features} sub="areas of the PMS" />
                 <Kpi label="Latest" value={dmy(days[days.length - 1])} sub={`${view.lastCount} change(s) that day`} />
             </section>
+            {(() => {
+                const latestDay = days[days.length - 1];
+                const latest = CHANGES.filter(c => c.d === latestDay).reverse();
+                return (
+                    <Card className="border-primary/40 bg-primary/5">
+                        <CardContent className="grid gap-2">
+                            <div className="flex flex-wrap items-center gap-2"><Badge>Latest update</Badge><b>{dayLong(latestDay)}</b><small className="text-muted-foreground">{latest.length} change(s) in the newest update</small></div>
+                            <ul className="grid gap-1.5 text-sm">{latest.map((c, i) => <li key={i} className="flex flex-wrap items-start gap-2"><Badge variant="secondary" className="shrink-0">{FEATURES[c.f] || c.f}</Badge><span className="min-w-0 flex-1 break-words">{c.m}<Commit c={c} /></span></li>)}</ul>
+                        </CardContent>
+                    </Card>
+                );
+            })()}
             {body}
             <Card className="gap-2"><CardContent className="grid gap-2">
                 <h2 className="text-base font-bold text-primary">Latest Cloudflare deploys</h2>
