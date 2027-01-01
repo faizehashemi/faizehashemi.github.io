@@ -61,6 +61,7 @@ export function ChangeRoom({ row, form, gents, ladies, mine, slips, buildings, n
                     <select id="crBld" className="h-9 rounded-md border bg-background px-2 text-sm" value={bld} onChange={e => { setBld(e.target.value); setPick(''); }}>{[...new Set([here, ...names])].map(n => <option key={n} value={n}>{n}</option>)}</select></div>
                 {problem ? <p className="text-sm text-destructive">{problem}</p> : <div className="grid gap-1"><Label htmlFor="crRoom">New room</Label>
                     <select id="crRoom" size={8} className="rounded-md border bg-background p-1 text-sm" value={pick} onChange={e => setPick(e.target.value)}>
+                        <option value="" disabled>Select a room…</option>
                         {list.map(x => <option key={x.no} value={x.no} disabled={!!x.why}>{x.no} — {x.why || `${x.free} of ${x.cap} beds free`}</option>)}</select>
                     {!list.length && <span className="text-sm text-muted-foreground">No rooms set up for this building in Rooms &amp; Buildings.</span>}
                     <span className="text-xs text-muted-foreground">Rooms that would clash with another stay cannot be chosen.</span></div>}
