@@ -65,6 +65,7 @@ export function staffStatementHtml(bills: Row[], site: string, from = '', to = '
     const range = start && endd ? (start === endd ? day(start) : `${day(start)} – ${day(endd)}`) : 'All dates';
     const single = people.length === 1;
     return `<!doctype html><html><head><meta charset="utf-8"><title>Laundry bills · ${esc(site)}</title>${FONTS}<style>@page { size: A4 portrait; margin: 12mm; } ${BASE}
+body { background: #fff; } @media screen { .sheet { margin: 16px auto; box-shadow: none; } }
 .sheet { max-width: 186mm; padding: 0; }
 .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; border-bottom: 2px solid #0b1020; padding-bottom: 3mm; margin-bottom: 4mm; }
 .top h1 { font: 900 22pt/1 Fraunces, Georgia, serif; color: #0b1020; margin: 1mm 0 0; }
@@ -75,7 +76,7 @@ export function staffStatementHtml(bills: Row[], site: string, from = '', to = '
 .ph { display: flex; justify-content: space-between; align-items: baseline; padding: 1.5mm 0; border-bottom: 1px solid #e7e0d2; }
 .ph h2 { margin: 0; font: 800 12pt Fraunces, Georgia, serif; color: #0b1020; } .ph span { color: #57534e; font-size: 8pt; }
 .ph b { font: 800 11pt Fraunces, Georgia, serif; color: #8a6a1f; }
-table.t td, table.t th { padding: 1.2mm 2.5mm; } table.t th { font-size: 6.5pt; } table.t td { font-size: 8.5pt; }
+table.t td, table.t th { padding: 0.5mm 2.5mm; line-height: 1.15; } table.t th { font-size: 6.5pt; } table.t td { font-size: 8.5pt; }
 table.t tr { break-inside: avoid; } table.t thead { display: table-header-group; }
 .grand { display: flex; justify-content: space-between; align-items: center; padding: 2.5mm 4mm; border-radius: 2mm; background: #0b1020; color: #fff; margin-top: 3mm; break-inside: avoid; }
 .grand b { font: 900 16pt Fraunces, Georgia, serif; color: #f5d78e; } .grand span { font: 600 7.5pt Inter, sans-serif; letter-spacing: .2em; text-transform: uppercase; }
