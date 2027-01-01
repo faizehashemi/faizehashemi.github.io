@@ -131,8 +131,8 @@ export function BillsTab({ who = 'guest' }: { who?: 'guest' | 'staff' }) {
                 <Button size="sm" variant="outline" onClick={pickByAmount}>Select bills for this amount</Button>
                 <span className="ml-auto text-sm font-bold">{picked.length} selected · {sar(sum(picked))} SAR</span>
                 <Button size="sm" disabled={!picked.length} onClick={() => void settle([...sel])}>✔ Mark selected paid</Button></div>}
-            {staffPart && <div className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={!unpaid.length} onClick={() => { if (!printHtml(staffStatementHtml(unpaid, siteLabel))) setNote('Allow pop-ups to print.'); }}>🖨 Print all unpaid ({unpaid.length})</Button>
-                <small className="text-muted-foreground">One A4 statement, person by person · or 🖨 on a bill for its own invoice.</small></div>}
+            {staffPart && <div className="flex flex-wrap items-center gap-2"><Button variant="outline" disabled={!unpaid.length} onClick={() => { if (!printHtml(staffStatementHtml(unpaid, siteLabel, from ?? '', to))) setNote('Allow pop-ups to print.'); }}>🖨 Print all unpaid ({unpaid.length})</Button>
+                <small className="text-muted-foreground">A compact one-page statement, person by person · or 🖨 on a bill for its own invoice.</small></div>}
             {note && <p className="text-sm text-muted-foreground">{note}</p>}
             {bills.length ? <Table>
                 <TableHeader><TableRow>{canPay && <TableHead />}<TableHead>Date</TableHead><TableHead>Time</TableHead><TableHead>Receipt</TableHead><TableHead>{staffPart ? 'Staff · room' : 'Building · room'}</TableHead><TableHead className="text-right">Items</TableHead><TableHead className="text-right">Amount SAR</TableHead><TableHead>Worker</TableHead><TableHead>Status</TableHead>{canPay && <TableHead />}{staffPart && <TableHead />}</TableRow></TableHeader>
