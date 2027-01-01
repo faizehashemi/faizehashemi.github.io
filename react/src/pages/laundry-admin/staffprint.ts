@@ -51,31 +51,41 @@ export function staffBillHtml(b: Row, site: string) {
 <div class="foot">Thank you · Keep this invoice until it is settled</div></div></body></html>`;
 }
 
-/** Every unpaid staff bill: an A4 statement, person by person, with each person's total and the grand total */
-export function staffStatementHtml(bills: Row[], site: string) {
+/** Staff laundry bills as a compact statement: a heading, the date range and the breakdown of every receipt, person by person.
+ *  Built to fit one A4 page — it flows onto another page only if the rows themselves overflow (no big header, KPI cards or
+ *  signature block that used to push a near-empty second and a blank third page). */
+export function staffStatementHtml(bills: Row[], site: string, from = '', to = '') {
     const by = new Map<string, Row[]>();
     for (const b of bills) { const k = `${b.staff_id}`; by.set(k, [...(by.get(k) || []), b]); }
     const people = [...by.values()].map(list => ({ name: who(list[0]), room: list[0].customer?.room || '', list: [...list].sort((a, z) => a.given_at.localeCompare(z.given_at)) }))
         .sort((a, z) => a.name.localeCompare(z.name));
     const total = bills.reduce((n, b) => n + b.paid, 0), pcs = bills.reduce((n, b) => n + b.items, 0);
-    const made = new Date().toLocaleString('en-GB', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-    return `<!doctype html><html><head><meta charset="utf-8"><title>Unpaid staff laundry · ${esc(site)}</title>${FONTS}<style>@page { size: A4 portrait; margin: 12mm 12mm 14mm; } ${BASE}
-.sheet { max-width: 186mm; padding: 0 0 8mm; } .band { padding: 13mm 12mm 12mm; } .band h1 { font-size: 30pt; } .body { padding: 0 12mm; }
-.kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin: -7mm 0 7mm; position: relative; z-index: 1; }
-.kpi { background: #fff; border-radius: 3mm; box-shadow: 0 2mm 6mm #0b10201f; padding: 4mm; border-top: 1.2mm solid #b8912f; } .kpi b { display: block; font: 800 20pt/1.1 Fraunces, Georgia, serif; color: #0b1020; }
-.person { break-inside: avoid; margin: 0 0 7mm; border: 1px solid #e7e0d2; border-radius: 3mm; overflow: hidden; }
-.ph { display: flex; justify-content: space-between; align-items: baseline; padding: 3mm 4mm; background: linear-gradient(90deg, #f5ecd7, #fffdf8); border-bottom: 1px solid #e7e0d2; }
-.ph h2 { margin: 0; font: 800 14pt Fraunces, Georgia, serif; color: #0b1020; } .ph span { color: #57534e; font-size: 8.5pt; }
-.ph b { font: 800 13pt Fraunces, Georgia, serif; color: #8a6a1f; }
-.grand { display: flex; justify-content: space-between; align-items: center; padding: 5mm 6mm; border-radius: 3mm; background: #0b1020; color: #fff; margin-top: 4mm; break-inside: avoid; }
-.grand b { font: 900 24pt Fraunces, Georgia, serif; color: #f5d78e; } .grand span { font: 600 8pt Inter, sans-serif; letter-spacing: .22em; text-transform: uppercase; }
-.foot { margin: 8mm 12mm 0; padding-top: 3mm; border-top: 1px solid #e7e0d2; display: flex; justify-content: space-between; font-size: 7.5pt; color: #a8a29e; }</style></head><body>
-<div class="sheet"><div class="band"><div class="eyebrow">Mohammedi Makan · ${esc(site)} · Laundry</div><h1>Unpaid Staff Laundry</h1><div style="font:500 12pt Fraunces,Georgia,serif;color:#fde7b0">Statement as of ${esc(made)}</div><div class="gold"></div></div>
-<div class="body"><div class="kpis"><div class="kpi"><b>${sar(total)}</b><span class="lbl">SAR due</span></div><div class="kpi"><b>${people.length}</b><span class="lbl">Staff</span></div><div class="kpi"><b>${pcs}</b><span class="lbl">Pieces · ${bills.length} bills</span></div></div>
+    const days = bills.map(b => b.day).filter(Boolean).sort();
+    const start = from || days[0] || '', endd = to || days[days.length - 1] || '';
+    const range = start && endd ? (start === endd ? day(start) : `${day(start)} – ${day(endd)}`) : 'All dates';
+    const single = people.length === 1;
+    return `<!doctype html><html><head><meta charset="utf-8"><title>Laundry bills · ${esc(site)}</title>${FONTS}<style>@page { size: A4 portrait; margin: 12mm; } ${BASE}
+.sheet { max-width: 186mm; padding: 0; }
+.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 8mm; border-bottom: 2px solid #0b1020; padding-bottom: 3mm; margin-bottom: 4mm; }
+.top h1 { font: 900 22pt/1 Fraunces, Georgia, serif; color: #0b1020; margin: 1mm 0 0; }
+.top .meta { text-align: right; white-space: nowrap; }
+.top .meta .range { font: 700 11pt Fraunces, Georgia, serif; color: #8a6a1f; }
+.top .meta .sum { font-size: 8.5pt; color: #57534e; margin-top: 1mm; }
+.person { margin: 0 0 4mm; }
+.ph { display: flex; justify-content: space-between; align-items: baseline; padding: 1.5mm 0; border-bottom: 1px solid #e7e0d2; }
+.ph h2 { margin: 0; font: 800 12pt Fraunces, Georgia, serif; color: #0b1020; } .ph span { color: #57534e; font-size: 8pt; }
+.ph b { font: 800 11pt Fraunces, Georgia, serif; color: #8a6a1f; }
+table.t td, table.t th { padding: 1.2mm 2.5mm; } table.t th { font-size: 6.5pt; } table.t td { font-size: 8.5pt; }
+table.t tr { break-inside: avoid; } table.t thead { display: table-header-group; }
+.grand { display: flex; justify-content: space-between; align-items: center; padding: 2.5mm 4mm; border-radius: 2mm; background: #0b1020; color: #fff; margin-top: 3mm; break-inside: avoid; }
+.grand b { font: 900 16pt Fraunces, Georgia, serif; color: #f5d78e; } .grand span { font: 600 7.5pt Inter, sans-serif; letter-spacing: .2em; text-transform: uppercase; }
+.foot { margin-top: 4mm; padding-top: 2mm; border-top: 1px solid #e7e0d2; display: flex; justify-content: space-between; font-size: 7pt; color: #a8a29e; }</style></head><body>
+<div class="sheet">
+<div class="top"><div><div class="eyebrow" style="color:#8a6a1f">Mohammedi Makan · ${esc(site)} · Laundry</div><h1>Laundry Bills</h1></div>
+<div class="meta"><div class="range">${esc(range)}</div><div class="sum">${sar(total)} SAR · ${pcs} pieces · ${bills.length} bill${bills.length === 1 ? '' : 's'}${single ? '' : ` · ${people.length} staff`}</div></div></div>
 ${people.map(p => `<div class="person"><div class="ph"><div><h2>${esc(p.name)}</h2><span>${p.room ? 'Room ' + esc(p.room) + ' · ' : ''}${p.list.length} bill${p.list.length === 1 ? '' : 's'} · ${p.list.reduce((n, b) => n + b.items, 0)} pieces</span></div><b>${sar(p.list.reduce((n, b) => n + b.paid, 0))} SAR</b></div>
-<table class="t"><thead><tr><th>Receipt</th><th>Date</th><th class="n">Pieces</th><th class="n">SAR</th></tr></thead><tbody>${p.list.map(b => `<tr><td style="font-family:Consolas,monospace;font-size:8.5pt">${esc(b.receipt_no)}</td><td>${esc(day(b.day))}</td><td class="n">${b.items}</td><td class="n"><b>${sar(b.paid)}</b></td></tr>`).join('')}</tbody></table></div>`).join('') || '<p>No unpaid staff bills.</p>'}
-<div class="grand"><span>Grand total due</span><b>${sar(total)} SAR</b></div>
-<div class="sign"><div>Prepared by</div><div>Laundry admin</div></div></div>
+<table class="t"><thead><tr><th>Receipt</th><th>Date</th><th class="n">Pieces</th><th class="n">SAR</th></tr></thead><tbody>${p.list.map(b => `<tr><td style="font-family:Consolas,monospace;font-size:8pt">${esc(b.receipt_no)}</td><td>${esc(day(b.day))}</td><td class="n">${b.items}</td><td class="n"><b>${sar(b.paid)}</b></td></tr>`).join('')}</tbody></table></div>`).join('') || '<p>No staff bills.</p>'}
+${single ? '' : `<div class="grand"><span>Grand total</span><b>${sar(total)} SAR</b></div>`}
 <div class="foot"><span>Staff laundry · 1 SAR a piece</span><span>${esc(site)}</span></div></div></body></html>`;
 }
 
